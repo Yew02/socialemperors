@@ -21,6 +21,12 @@ from constants import Constant
 from get_game_config import get_game_config
 from avatars import assign_random_avatar
 from bundle import VILLAGES_DIR, SAVES_DIR, ENEMIES_DIR, FRIENDS_DIR
+import storage
+
+# Save backups, older server_config.json files don't have this section
+_backup_config = get_server_config().get("saves", {})
+_BACKUP_INTERVAL = int(_backup_config.get("backup_interval_minutes", 15) * 60)
+_BACKUP_KEEP = int(_backup_config.get("backup_keep", 30))
 
 __villages = {}  # ALL static neighbors (excluding friend/ and enemy/)
 __saves = {}  # ALL saved villages
@@ -148,20 +154,35 @@ def load_static_villages(add_to_pvp = False):
 				pvp_pool_add(USERID, village, SESSION_VILLAGE, 0)
 			#log.info("Ok.")
 
+def _read_save(path):
+	file = os.path.basename(path)
+	try:
+		save = storage.read_json(path)
+		if is_valid_village(save):
+			return save
+		log.warning(f" * Player data invalid -> {file}")
+	except ValueError:
+		log.warning(f" * Player data corrupted -> {file}")
+
+	save = storage.recover_from_backup(path, is_valid_village)
+	if save is None:
+		log.warning(f" * No usable backup for {file}, skipping it")
+	return save
+
 def load_saves(add_to_pvp = False):
 	# Saves in /saves
 	for file in os.listdir(SAVES_DIR):
 		if not file.endswith(".save.json"):
 			continue
 		
-		try:
-			save = json.load(open(os.path.join(SAVES_DIR, file)))
-		except json.decoder.JSONDecodeError as e:
-			log.info(f" * Player data corrupted -> {file}")
+		path = os.path.join(SAVES_DIR, file)
+		save = _read_save(path)
+		if save is None:
 			continue
-		if not is_valid_village(save):
-			log.info(f" * Player data invalid -> {file}")
-			continue
+		if "version" in save:
+			# conversion can't be undone, always keep the original
+			backup = storage.backup_before_migration(path)
+			log.info(f" * Old save, original kept in {backup}")
 		show_player_info(save, "Player")
 		USERID = save["playerInfo"]["pid"]
 		__saves[str(USERID)] = save
@@ -215,8 +236,8 @@ def load_friends(add_to_pvp = False):
 				migrate_loaded_save(village)
 				if __assign_avatars:
 					assign_random_avatar(village)
-				with open(os.path.join(FRIENDS_DIR, file), 'w') as f:
-					json.dump(village, f, indent='\t')
+				storage.backup_before_migration(os.path.join(FRIENDS_DIR, file))
+				storage.write_json(os.path.join(FRIENDS_DIR, file), village)
 
 			__friend_info[USERID] = fb_friend_info(village["playerInfo"])
 			__friend_info_neighbor[USERID] = neighbor_data(village, 0)
@@ -250,8 +271,8 @@ def load_enemies(add_to_pvp = False):
 			if "version" in village:
 				log.info(f"migrating enemy file for {USERID}...")
 				migrate_loaded_save(village)
-				with open(os.path.join(ENEMIES_DIR, file), 'w') as f:
-					json.dump(village, f, indent='\t')
+				storage.backup_before_migration(os.path.join(ENEMIES_DIR, file))
+				storage.write_json(os.path.join(ENEMIES_DIR, file), village)
 
 			if add_to_pvp:
 				pvp_pool_add(USERID, village, SESSION_ENEMY, 0)
@@ -324,13 +345,13 @@ def new_village(username, skip_tutorial = False, draggy = None, avatar = ""):
 	return USERID
 
 def check_player_name(playername):
-	if len(playername) < 3 or len(playername) > 16:
-		return redirect("/")
-
 	name = playername.strip()
+	if len(name) < 3 or len(name) > 16:
+		return { "ok": False, "msg": "Player Name must be between 3 - 16 characters" }
+
 	valid = re.match(r'^[A-Za-z0-9 ]+', name)
 	if not valid:
-		return { "ok": False, "msg": "Player Name be between 3 - 16 characters and contain only letters and numbers" }
+		return { "ok": False, "msg": "Player Name must be between 3 - 16 characters and contain only letters and numbers" }
 	if valid.group() != name or len(name) < 3:
 		return { "ok": False, "msg": "Player Name must be between 3 - 16 characters and contain only letters and numbers" }
 
@@ -824,6 +845,8 @@ def neighbor_data(player, town_id = 0):
 # The reason why this was implemented is to warn the user if a save game from Social Wars was used by accident
 
 def is_valid_village(save: dict):
+	if type(save) != dict:
+		return False
 	if "playerInfo" not in save or "maps" not in save or "privateState" not in save:
 		# These are obvious
 		return False
@@ -841,24 +864,18 @@ def is_valid_village(save: dict):
 
 # Persistency
 
-def backup_session(USERID: str):
-	# TODO 
-	return
-
 def save_session(USERID, write_ts = True):
-	# TODO 
-	file = f"{USERID}.save.json"
 	save = session(USERID)
 
 	# update timestamp
 	if write_ts:
 		save["playerInfo"]["last_logged_in"] = timestamp_now()
 
-	with open(os.path.join(SAVES_DIR, file), 'w') as f:
-		json.dump(save, f, indent='\t')
+	save_session_path(USERID, save, SAVES_DIR)
 
 def save_session_path(USERID: str, save: dict, path: str):
-	# TODO
-	file = f"{USERID}.save.json"
-	with open(os.path.join(path, file), 'w') as f:
-		json.dump(save, f, indent='\t')
+	file = os.path.join(path, f"{USERID}.save.json")
+	if path == SAVES_DIR:
+		# keeps the version that is about to be replaced
+		storage.backup_periodic(file, _BACKUP_INTERVAL, _BACKUP_KEEP)
+	storage.write_json(file, save)

@@ -6,6 +6,11 @@
 		"write_logs":						false,
 		"allow_save_reloading":				false
 	},
+	"saves": 
+	{
+		"backup_interval_minutes":			15,
+		"backup_keep":						30
+	},
 	"pvp": 
 	{
 		"shield_hours_after_attack_pvp":	12,

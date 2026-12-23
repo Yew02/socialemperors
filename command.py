@@ -1,9 +1,11 @@
 import json
 import logging
+import pickle
 import traceback
 
 from datetime import datetime
 from sessions import session, save_session
+from storage import lock
 from op import *
 
 CMD_STATUS_OK = 0
@@ -200,6 +202,11 @@ commands = {
 }
 
 def command(USERID, data, gameversion, last_town_id):
+	# one batch at a time, commands and rollbacks must not mix with another request
+	with lock:
+		return _command(USERID, data, gameversion, last_town_id)
+
+def _command(USERID, data, gameversion, last_town_id):
 	timestamp = data["ts"]
 	first_number = data["first_number"]
 	accessToken = data["accessToken"]
@@ -207,12 +214,21 @@ def command(USERID, data, gameversion, last_town_id):
 	publishActions = data["publishActions"]
 	commands = data["commands"]
 
+	save = session(USERID)
+
 	for i, comm in enumerate(commands):
 		cmd = comm["cmd"]
 		args = comm["args"]
+		snapshot = pickle.dumps(save)
 		status = do_command(USERID, cmd, args, gameversion, last_town_id)
 		if status == CMD_STATUS_ERROR or status == CMD_STATUS_FAIL:
-			# error out on these instantly
+			# error out on these instantly, undo whatever the failed command changed
+			# in place, because other modules hold references to this save
+			save.clear()
+			save.update(pickle.loads(snapshot))
+			# the commands before it were fine, don't lose them
+			if i > 0:
+				save_session(USERID)
 			return status
 
 	save_session(USERID) # Save session
