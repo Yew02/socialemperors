@@ -4,7 +4,8 @@
 		"ip":								"127.0.0.1",
 		"port":								5050,
 		"write_logs":						false,
-		"allow_save_reloading":				false
+		"allow_save_reloading":				false,
+		"send_interval_seconds":			3
 	},
 	"saves": 
 	{

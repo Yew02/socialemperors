@@ -49,6 +49,10 @@ from server_config import get_server_config
 
 host = get_server_config()["server"]["ip"]
 port = get_server_config()["server"]["port"]
+
+# The game keeps player actions in memory and only sends them once per interval, anything not sent yet is lost
+# when the page closes. The original game used 30 seconds, the game client only accepts 3 - 60.
+push_time = min(60, max(3, int(get_server_config()["server"].get("send_interval_seconds", 3))))
 if get_server_config()["server"]["write_logs"]:
 	_logging_setup(logging.FileHandler(_logging_filename(), mode='a'))
 
@@ -183,7 +187,7 @@ async def play():
 	GAMEVERSION = flasksession['GAMEVERSION']
 	log.info(f"[PLAY] USERID={USERID}, GAMEVERSION={GAMEVERSION}")
 
-	return render_template("play.html", save_info=save_info(USERID, True), serverTime=timestamp_now(), friendsInfo=fb_friends_str(USERID), version=version_name, GAMEVERSION=GAMEVERSION, SERVERIP=host, PORT=port, offers=get_version_settings(GAMEVERSION)["show_offers"])
+	return render_template("play.html", save_info=save_info(USERID, True), serverTime=timestamp_now(), friendsInfo=fb_friends_str(USERID), version=version_name, GAMEVERSION=GAMEVERSION, SERVERIP=host, PORT=port, push_time=push_time, offers=get_version_settings(GAMEVERSION)["show_offers"])
 
 @app.route("/play/ruffle")
 async def ruffle():
@@ -202,7 +206,7 @@ async def ruffle():
 	
 	log.info(f"[RUFFLE] USERID={USERID}, GAMEVERSION={GAMEVERSION}")
 
-	return render_template("ruffle.html", save_info=save_info(USERID, True), serverTime=timestamp_now(), friendsInfo=fb_friends_str(USERID), version=version_name, GAMEVERSION=GAMEVERSION, SERVERIP=host, PORT=port, offers=get_version_settings(GAMEVERSION)["show_offers"])
+	return render_template("ruffle.html", save_info=save_info(USERID, True), serverTime=timestamp_now(), friendsInfo=fb_friends_str(USERID), version=version_name, GAMEVERSION=GAMEVERSION, SERVERIP=host, PORT=port, push_time=push_time, offers=get_version_settings(GAMEVERSION)["show_offers"])
 
 
 @app.route("/new")
@@ -622,7 +626,7 @@ async def sync_error_track_response():
 	description = request.values['description']
 	user_id = request.values['user_id']
 
-	#log.info(f"sync_error_track: USERID: {USERID}. [Error: {error}] tries: {tries}. --", request.values)
+	log.warning(f"[C] CLIENT SYNC ERROR: {USERID} -> error={error}, tries={tries}, description={description}")
 	return ("", 200)
 
 @app.route("/null")
@@ -663,6 +667,7 @@ async def command_response():
 
 	# STOP REPLAYING COMMANDS IF DESYNC ERROR
 	if "tries" not in data:
+		log.warning(f"[C] REJECTED: {USERID} -> no tries in request")
 		return ({"result": "error", "error": "json", "description": "desync detected"}, 403)
 
 	if "CMDERR" in flasksession:
@@ -670,6 +675,7 @@ async def command_response():
 			# new session so clear this flag
 			flasksession.pop('CMDERR', default=None)
 		else:
+			log.warning(f"[C] REJECTED: {USERID} -> replay after a failed command (try {data['tries']})")
 			# the client is stupid and will tell the server to replay the commands, this can cause data corruption
 			return ({"result": "error", "error": "json", "description": "desync detected"}, 403)
 

@@ -108,6 +108,14 @@ class ServerTest(unittest.TestCase):
 			data={"USERID": self.uid, "user_key": "", "language": "en", "client_id": 0})
 		self.assertEqual(json.loads(info.text.split(";", 1)[1])["playerInfo"]["name"], "Tester")
 
+	def test_actions_are_sent_often_and_before_logout(self):
+		for page in ("/play", "/play/ruffle"):
+			text = self.client.get(page).text
+			self.assertIn("&push_time=3&", text)
+			self.assertIn('onclick="return logout(this, 3)"', text)
+			self.assertIn('src="/js/external_interface.js"', text)
+		self.assertIn("function logout(", self.client.get("/js/external_interface.js").text)
+
 	def test_bad_player_name_shows_message(self):
 		count = len(sessions.all_saves_userid())
 		for name in ("ab", "x" * 17, "   a   ", "bad!name"):

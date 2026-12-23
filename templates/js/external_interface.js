@@ -1,3 +1,16 @@
+// Logout
+// The game sends player actions to the server every few seconds and has no way to do it on demand,
+// so stay on the page until the next send is done. The game must stay visible or it may be slowed down.
+function logout(link, interval)
+{
+	if (!link.getAttribute("data-saving"))
+	{
+		link.setAttribute("data-saving", "1");
+		link.innerHTML = "saving, please wait...";
+		setTimeout(function () { window.location.href = link.href; }, (interval + 1) * 1000);
+	}
+	return false;
+}
 // PVP Ranking
 function showLeaderboard(...param)
 {
