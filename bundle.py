@@ -22,4 +22,6 @@ SAVES_DIR = os.path.join(BASE_DIR, "saves")
 ENEMIES_DIR = os.path.join(BASE_DIR, "enemy")
 FRIENDS_DIR = os.path.join(BASE_DIR, "friend")
 CACHE_DIR = os.path.join(BASE_DIR, "cache")
+# absolute, because Flask resolves relative folders from the app folder instead of the working directory
+DOWNLOADS_DIR = os.path.abspath(os.path.join(BASE_DIR, "download_assets", "assets"))
 LOGS_DIR = os.path.join(BASE_DIR, "logs")

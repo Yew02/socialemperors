@@ -1,13 +1,15 @@
 import os
 import json
-import urllib
 import logging
 import asyncio
 
 from flask import Flask, render_template, send_from_directory, request, redirect
 from flask import session as flasksession
 from flask.debughelpers import attach_enctype_error_multidict
-from bundle import ASSETS_DIR, STUB_DIR, TEMPLATES_DIR, BASE_DIR, CACHE_DIR, LOGS_DIR
+from bundle import ASSETS_DIR, STUB_DIR, TEMPLATES_DIR, BASE_DIR, CACHE_DIR, LOGS_DIR, DOWNLOADS_DIR
+from werkzeug.utils import safe_join
+from downloads import download_file
+from storage import lock
 
 app = Flask(__name__, template_folder=TEMPLATES_DIR)
 
@@ -127,9 +129,7 @@ async def new_player_register():
 
 	result = check_player_name(request.values["playername"])
 	if not result["ok"]:
-		# TODO: show msg to user
-		#log.info(result["msg"])
-		return redirect("/reg")
+		return render_template("new_empire.html", version=version_name, avatars=get_avatars(), error=result["msg"])
 
 	playername = request.values["playername"].strip()
 	# skiptutorial = 0
@@ -246,33 +246,23 @@ async def similar_05122012_dynamic():
 
 @app.route("/default01.static.socialpointgames.com/static/socialempires/<path:path>")
 async def static_assets_loader(path):
-	# return send_from_directory(ASSETS_DIR, path)
-	if not os.path.exists(ASSETS_DIR + "/"+ path):
-		# File does not exists in provided assets
-		if not os.path.exists(f"{ASSETS_DIR}/../download_assets/assets/{path}"):
-			# Download file from SP's CDN if it doesn't exist
+	if safe_join(ASSETS_DIR, path) is None:
+		return ("", 404)
 
-			# Make directory
-			directory = os.path.dirname(f"{ASSETS_DIR}/../download_assets/assets/{path}")
-			if not os.path.exists(directory):
-				os.makedirs(directory)
-
-			# Download File
-			URL = f"https://static.socialpointgames.com/static/socialempires/assets/{path}"
-			try:
-				response = urllib.request.urlretrieve(URL, f"{ASSETS_DIR}/../download_assets/assets/{path}")
-			except urllib.error.HTTPError:
-				return ("", 404)
-
-			log.info(f"====== DOWNLOADED ASSET: {URL}")
-			return send_from_directory("{ASSETS_DIR}/../download_assets/assets", path)
-		else:
-			# Use downloaded CDN asset
-			log.info(f"====== USING EXTERNAL: download_assets/assets/{path}")
-			return send_from_directory("{ASSETS_DIR}/../download_assets/assets", path)
-	else:
+	if os.path.exists(os.path.join(ASSETS_DIR, path)):
 		# Use provided asset
 		return send_from_directory(ASSETS_DIR, path)
+
+	# File does not exist in provided assets, download it from SP's CDN
+	if not os.path.exists(os.path.join(DOWNLOADS_DIR, path)):
+		URL = f"https://static.socialpointgames.com/static/socialempires/assets/{path}"
+		if not download_file(URL, os.path.join(DOWNLOADS_DIR, path)):
+			return ("", 404)
+		log.info(f"====== DOWNLOADED ASSET: {URL}")
+	else:
+		log.info(f"====== USING EXTERNAL: download_assets/assets/{path}")
+
+	return send_from_directory(DOWNLOADS_DIR, path)
 
 ## GAME DYNAMIC
 
@@ -386,7 +376,8 @@ async def pvp_end():
 	if not correct:
 		return ("", 403)
 
-	pvp_modify_victim(data, 0)
+	with lock:
+		pvp_modify_victim(data, 0)
 
 	return ("", 200)
 
@@ -506,10 +497,8 @@ def image_cache(url, userid):
 			os.mkdir(CACHE_DIR)
 
 		dest = f"{userid}.png"
-		try:
-			response = urllib.request.urlretrieve(url, os.path.join(CACHE_DIR, dest))
-		except urllib.error.HTTPError:
-			return ("", 404)
+		if not download_file(url, os.path.join(CACHE_DIR, dest)):
+			return None
 		__image_cache.append(url)
 		__image_cache_filename.append(dest)
 		image_cache_save()
