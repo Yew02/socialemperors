@@ -299,6 +299,9 @@ async def units_pack_get_data():
 		await asyncio.sleep(0.1)
 		state = pop_unit_pack_state(USERID)
 
+	# the client picks the units, one store_add_items for each should follow
+	log.info(f"[UNIT PACK] {USERID} -> {state['n']} units to open")
+
 	if state["n"] != int(data["n"]):
 		return (construct_hash_and_payload({
 			"result": "error"

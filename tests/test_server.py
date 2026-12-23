@@ -77,6 +77,21 @@ class ServerTest(unittest.TestCase):
 					self.assertNotIn("junk", save["privateState"])
 					self.assertEqual(save["privateState"]["strategy"], strategy)
 
+	def test_buy_unit_pack(self):
+		self.save["playerInfo"]["cash"] = 1000
+		self.assertEqual(self.send(("buy_unit_pack", [4, 8])).status_code, 200)
+		self.assertEqual(self.save["playerInfo"]["cash"], 1000 - 170)	# 8 * 25 with 15% discount
+		result = self.client.post(API + "get_up_data.php", data={"USERID": self.uid, "user_key": "", "language": "en",
+			"data": server.construct_hash_and_payload({"n": 8})})
+		self.assertEqual(result.status_code, 200)
+		self.assertEqual(len(json.loads(result.text.split(";", 1)[1])["data"]), 8)
+
+	def test_client_does_not_preload_unit_packs(self):
+		from tools.patch_unit_pack_preload import patch
+		with open(os.path.join(REPO, "assets", "flash", VERSION), "rb") as f:
+			swf = f.read()
+		self.assertEqual(patch(swf), swf)	# already patched
+
 	# loading -------------------------------------------------------------------------------------
 	def test_corrupted_save_is_restored(self):
 		self.send(("set_strategy", [9]))	# backs up the version from new_village()
