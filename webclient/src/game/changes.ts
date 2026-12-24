@@ -46,5 +46,6 @@ export function exchange(targets: ReadonlyMap<Unit, { readonly x: number; readon
 		[unit.server, other.server] = [other.server, unit.server];
 		[unit.orientation, other.orientation] = [other.orientation, unit.orientation];
 		[unit.ready, other.ready] = [other.ready, unit.ready];
+		[unit.own, other.own] = [other.own, unit.own];
 	}
 }

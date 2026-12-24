@@ -105,7 +105,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			if (!path) return;
 			const unit = group[i]!, end = path.at(-1)!;
 			unit.walk(path, grid);
-			if (!unit.server || !queue || closed) return;
+			if (!unit.server || !unit.own || !queue || closed) return;
 			queue.forgetOrders(unit);
 			targets.set(unit, { x: tileX(end), y: tileY(end) });
 		});
@@ -232,10 +232,12 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	}
 
 	function update(thing: Entity, item: ItemData, job: Job) {
-		const { x, y, orientation, ready } = item;
+		const { x, y, orientation, ready, own } = item;
 		thing.server = item;
 		thing.ready = ready;
+		thing.own = own;
 		if (thing instanceof Unit) {
+			if (!own) queue!.dropOrders(thing);
 			thing.orientation = orientation;
 			const ordered = job.type === "walk" && job.targets.has(thing) || queue!.hasOrder(thing);
 			if (!ordered && !thing.wandering && (thing.endX !== x || thing.endY !== y)) thing.place(x, y);
@@ -279,7 +281,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				setSelection(select(selection, action.ids, action.add ?? false, things));
 				break;
 			case "walk": {
-				let group = [...selection].map(id => things.get(id)).filter(thing => thing instanceof Unit && thing.kind.velocity > 0) as Unit[];
+				let group = [...selection].map(id => things.get(id)).filter(thing => thing instanceof Unit && thing.own && thing.kind.velocity > 0) as Unit[];
 				if (closed && group.some(unit => unit.server)) {
 					refuse(closed);
 					group = group.filter(unit => !unit.server);
@@ -290,14 +292,16 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			}
 			case "collect": {
 				const thing = things.get(action.id);
-				if (!thing?.server || !thing.kind.collect || thing.ready === null || thing.ready > time()) return;
+				if (!thing?.server) return;
+				if (!thing.own) return refuse(refusal() ?? "notAllowed");
+				if (!thing.kind.collect || thing.ready === null || thing.ready > time()) return;
 				if (!queue?.has(job => job.type === "collect" && job.thing === thing)) request({ type: "collect", thing });
 				break;
 			}
 			case "sell": {
 				const thing = things.get(action.id);
 				if (!thing?.server || queue?.has(job => job.type === "sell" && job.thing === thing)) return;
-				if (thing.kind.sell || refusal()) request({ type: "sell", thing });
+				if (thing.own && thing.kind.sell || refusal()) request({ type: "sell", thing });
 				else refuse("notAllowed");
 				break;
 			}
@@ -309,6 +313,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			case "startMoving": {
 				const thing = things.get(action.id);
 				if (!(thing instanceof Building)) return;
+				if (!thing.own) return refuse(refusal() ?? "notAllowed");
 				endPlacement();
 				setSelection([]);
 				placing.move(thing);
@@ -335,7 +340,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				if (!largest.length) return;
 				for (let i = 0; i < action.count; i++) {
 					const kind = largest[i % largest.length]!.id;
-					add({ kind, x: 38 + random() * 24, y: 38 + random() * 24, orientation: 0, ready: null }, false);
+					add({ kind, x: 38 + random() * 24, y: 38 + random() * 24, orientation: 0, ready: null, own: true }, false);
 				}
 				break;
 			}
@@ -383,7 +388,7 @@ function rehearse(finder: Pathfinder) {
 	if (rehearsed) return;
 	rehearsed = true;
 	const kind: Kind = { id: 0, name: "", image: "", unit: true, width: 1, height: 1, orientations: 1, velocity: 1, life: 1, attack: 0, sell: null, collect: null };
-	const group = Array.from({ length: 50 }, (_, i) => new Unit(0, kind, { kind: 0, x: i * 2, y: i * 37 % SIZE, orientation: 0, ready: null }, false));
+	const group = Array.from({ length: 50 }, (_, i) => new Unit(0, kind, { kind: 0, x: i * 2, y: i * 37 % SIZE, orientation: 0, ready: null, own: true }, false));
 	for (let i = 0; i < REHEARSALS; i++) {
 		finder.spread(group, { x: i * 7 % SIZE, y: i * 41 % SIZE }).forEach((path, n) => { if (path) group[n]!.walk(path, finder.grid); });
 	}

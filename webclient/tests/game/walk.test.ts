@@ -228,7 +228,7 @@ describe("buildings that change", () => {
 		world.dispatch({ type: "sell", id: 2 });
 		order(world, [1], 60, 50);
 		run(world, 1);
-		await accept([{ type: "added", item: { kind: HOUSE, x: 51, y: 51, orientation: 0, ready: null } }]);
+		await accept([{ type: "added", item: { kind: HOUSE, x: 51, y: 51, orientation: 0, ready: null, own: true } }]);
 		arrive(world, 20);
 		expect(at(world, 0)).toMatchObject({ x: 60, y: 50 });
 	});
@@ -238,7 +238,7 @@ describe("buildings that change", () => {
 		world.dispatch({ type: "sell", id: 2 });
 		order(world, [1], 50, 50);
 		run(world, 1);
-		await accept([{ type: "added", item: { kind: HOUSE, x: 51, y: 51, orientation: 0, ready: null } }]);
+		await accept([{ type: "added", item: { kind: HOUSE, x: 51, y: 51, orientation: 0, ready: null, own: true } }]);
 		expect(commands).toHaveLength(2);
 		await acceptMove();
 		arrive(world, 20);
@@ -255,7 +255,7 @@ describe("buildings that change", () => {
 		order(world, [1], 50, 50);
 		run(world, 2);
 		expect(at(world, 0)).toMatchObject({ x: 50, y: 50, animation: 0 });
-		await accept([{ type: "added", item: { kind: HOUSE, x: 52, y: 51, orientation: 0, ready: null } }]);
+		await accept([{ type: "added", item: { kind: HOUSE, x: 52, y: 51, orientation: 0, ready: null, own: true } }]);
 		run(world, 3);
 		const { x, y } = at(world, 0);
 		expect(covered(world, x, y)).toBe(false);

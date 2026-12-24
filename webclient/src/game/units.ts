@@ -22,6 +22,7 @@ export class Building implements Thing {
 	y: Tile;
 	orientation: Orientation;
 	ready: Time | null;
+	own: boolean;
 
 	constructor(readonly id: number, readonly kind: Kind, item: ItemData) {
 		this.server = item;
@@ -29,6 +30,7 @@ export class Building implements Thing {
 		this.y = item.y;
 		this.orientation = item.orientation;
 		this.ready = item.ready;
+		this.own = item.own;
 	}
 
 	get direction() { return this.orientation as Direction; }
@@ -45,6 +47,7 @@ export class Unit implements Thing {
 	y: number;
 	orientation: Orientation;
 	ready: Time | null;
+	own: boolean;
 	wandering = false;
 
 	#path: Path | null = null;
@@ -60,6 +63,7 @@ export class Unit implements Thing {
 		this.y = item.y;
 		this.orientation = item.orientation;
 		this.ready = item.ready;
+		this.own = item.own;
 	}
 
 	get walking() { return this.#path !== null; }

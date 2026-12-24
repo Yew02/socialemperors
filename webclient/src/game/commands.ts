@@ -55,6 +55,11 @@ export class CommandQueue {
 		}
 	}
 
+	/** Forgets all orders that were not sent yet, because the unit does not take any now. */
+	dropOrders(unit: Unit) {
+		for (const job of this.#waiting) if (job.type === "walk") job.targets.delete(unit);
+	}
+
 	/** Forgets a job if it was not sent yet. */
 	withdraw(job: Job) {
 		const index = this.#waiting.indexOf(job);
