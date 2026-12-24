@@ -1,0 +1,45 @@
+// What main.ts knows about the user interface. It is plain HTML on top of the canvas.
+import type { Action } from "../game/types.ts";
+
+/** Numbers to show, the same as RenderStats. */
+export interface PanelStats {
+	readonly fps: number;
+	readonly slowest: number;
+	readonly cpu: number;
+	readonly things: number;
+	readonly visible: number;
+	readonly atlases: number;
+	readonly textureBytes: number;
+	readonly budgetBytes: number;
+	readonly gpu: string;
+}
+
+export interface Settings {
+	readonly footprints: boolean;
+	/** MB, null: automatic */
+	readonly textureBudget: number | null;
+}
+
+export interface UiOptions {
+	/** The only way to change the game. */
+	readonly dispatch: (action: Action) => void;
+	/** Called once at the start with the stored settings, and after every change. */
+	readonly onSettings: (settings: Settings) => void;
+	readonly storage?: Pick<Storage, "getItem" | "setItem">;	// default: localStorage
+}
+
+export interface Ui {
+	showStats(stats: PanelStats): void;
+	/** Text at the bottom of the screen, null removes it. */
+	showMessage(message: Message | null): void;
+	destroy(): void;
+}
+
+export type Message =
+	| { readonly type: "loading" }
+	| { readonly type: "loaded"; readonly seconds: number; readonly missing: readonly string[] }
+	| { readonly type: "retrying"; readonly attempt: number }
+	| { readonly type: "error"; readonly reason: "offline" | "noVillage" | "badData" | "graphics"; readonly detail?: string };
+
+/** src/ui/ui.ts exports: createUi */
+export type CreateUi = (parent: HTMLElement, options: UiOptions) => Ui;

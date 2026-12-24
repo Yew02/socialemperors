@@ -19,3 +19,6 @@ Scripts/
 pyvenv.cfg
 # made by webclient/convert/convert.py
 webclient/atlas/
+# web client: npm install, npm run build
+webclient/node_modules/
+webclient/dist/
