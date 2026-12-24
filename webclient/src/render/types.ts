@@ -52,6 +52,29 @@ export interface RenderStats {
 	readonly gpu: string;	// name of the graphics card, "" if unknown
 }
 
+/** What is under the mouse or finger. */
+export interface Pick {
+	/** Whole tile, can be outside of the map. */
+	readonly x: number;
+	readonly y: number;
+	/** Id of the thing whose picture is there (the front one), null: only ground */
+	readonly thing: number | null;
+}
+
+export interface Modifiers { readonly shift: boolean; readonly ctrl: boolean }
+
+/** The renderer moves the camera itself (drag, wheel). Everything else is told to this, see src/input.ts. */
+export interface PointerHandler {
+	/** Main button without dragging. */
+	click(at: Pick, modifiers: Modifiers): void;
+	/** Shift and dragging: units inside of the box, at the end. */
+	box(units: readonly number[], modifiers: Modifiers): void;
+	/** At most once per frame, and also when the camera moves. */
+	hover(at: Pick): void;
+	/** Other button without dragging. */
+	alternate(at: Pick, modifiers: Modifiers): void;
+}
+
 export interface Renderer {
 	readonly canvas: HTMLCanvasElement;
 	/** Draws a frame. main.ts calls it from requestAnimationFrame, after World.update. */
@@ -65,6 +88,7 @@ export interface Renderer {
 	showFootprints(visible: boolean): void;
 	/** null: choose by the graphics card */
 	setBudget(bytes: number | null): void;
+	setPointerHandler(handler: PointerHandler | null): void;
 	/** Moves the camera to a tile. */
 	look(x: number, y: number, zoom?: number): void;
 	destroy(): void;

@@ -1,5 +1,5 @@
 // What main.ts knows about the network.
-import type { VillageData } from "../game/types.ts";
+import type { CatalogEntry, Command, CommandResult, VillageData } from "../game/types.ts";
 import type { AssetSource } from "../render/types.ts";
 
 export type NetErrorReason = "offline" | "noVillage" | "badData";
@@ -9,9 +9,19 @@ export interface NetErrorShape extends Error {
 	readonly reason: NetErrorReason;
 }
 
+export interface Player { readonly id: string; readonly name: string; readonly level: number }
+
 export interface Api extends AssetSource {
-	/** Newest village of serve.py. Tries again if the server can not be reached, throws a NetError. */
-	loadVillage(): Promise<VillageData>;
+	/** Tries again if the server can not be reached, throws a NetError. The same for open(). */
+	players(): Promise<Player[]>;
+	/** Opens a village and takes control of it. undefined: the newest */
+	open(player?: string): Promise<VillageData>;
+	/** One after the other, in the order of the calls. Never rejects and never sends a command twice. */
+	send(command: Command): Promise<CommandResult>;
+	/** Throws a NetError. */
+	catalog(): Promise<CatalogEntry[]>;
+	/** For <img src>. */
+	thumbnail(image: string): string;
 }
 
 export interface ApiOptions {

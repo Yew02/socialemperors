@@ -1,5 +1,6 @@
 // The only file that knows all layers: creates and connects them.
 import { createWorld } from "./game/world.ts";
+import { connectInput } from "./input.ts";
 import { createApi, NetError } from "./net/api.ts";
 import { createRenderer } from "./render/renderer.ts";
 import type { Renderer } from "./render/types.ts";
@@ -21,10 +22,14 @@ function apply() {
 async function start(ui: Ui) {
 	const begun = performance.now();
 	ui.showMessage({ type: "loading" });
-	const api = createApi({ onRetry: attempt => ui.showMessage({ type: "retrying", attempt }) });
-	const village = await api.loadVillage();
-	const game = world = createWorld(village);
+	const players = await api.players();
+	const wanted = new URLSearchParams(location.search).get("player");
+	const player = players.find(({ id }) => id === wanted) ?? (players.length > 1 ? null : players[0]);
+	const village = await api.open(player === null ? await ui.choosePlayer(players) : player?.id);
+	const game = world = createWorld(village, { send: village.readOnly ? undefined : api.send });
 	const drawing = renderer = await createRenderer(game, api, root);
+	connectInput(game, drawing);
+	ui.attach(game);
 	apply();
 
 	let last = performance.now(), shown = last;
@@ -45,7 +50,11 @@ async function start(ui: Ui) {
 	window.game = { world: game, renderer: drawing };	// for tests
 }
 
+const api = createApi({ onRetry: attempt => ui.showMessage({ type: "retrying", attempt }) });
 const ui = createUi(root, {
+	loadCatalog: () => api.catalog(),
+	thumbnail: image => api.thumbnail(image),
+	onReload: () => location.reload(),
 	dispatch: action => world?.dispatch(action),
 	onSettings: value => { settings = value; apply(); },
 });
