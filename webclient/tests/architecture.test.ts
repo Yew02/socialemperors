@@ -13,7 +13,7 @@ const ALLOWED: Record<string, string[]> = {
 	net: ["game/types.ts", "render/types.ts"],
 };
 const FORBIDDEN: Record<string, RegExp> = {
-	game: /\b(document|window|fetch|localStorage|requestAnimationFrame|PIXI)\b|pixi\.js/,
+	game: /\b(document|window(?=\s*[.[])|fetch|localStorage|requestAnimationFrame|PIXI)\b|pixi\.js/,
 	render: /\b(fetch|localStorage)\s*\(|XMLHttpRequest/,
 	ui: /\bfetch\s*\(|pixi\.js/,
 	net: /\bdocument\b|pixi\.js/,

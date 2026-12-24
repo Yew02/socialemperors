@@ -1,6 +1,6 @@
 // Everything that comes from the server.
 import type { Command, CommandResult, Refusal } from "../game/types.ts";
-import { checkAtlas, checkCatalog, checkOpened, checkPlayers, checkResult } from "./check.ts";
+import { checkAtlas, checkCatalog, checkOpened, checkPlayers, checkResult, type KnownKinds } from "./check.ts";
 import type { Api, CreateApi, NetErrorReason, NetErrorShape } from "./types.ts";
 
 const START_WAITS = [500, 1000, 2000, 4000, 5000, 5000, 5000];	// ms before the attempts 2 - 8
@@ -36,6 +36,7 @@ interface Session {
 	readonly number: number;
 	readonly player: string;
 	readonly token: string;
+	readonly known: KnownKinds;
 	/** Set when nothing can be sent any more, all other commands get this answer. */
 	stopped: Refusal | null;
 	/** Of the next command. The server does a number only once, also if the browser repeats the request. */
@@ -152,7 +153,7 @@ export const createApi: CreateApi = (options = {}) => {
 				}
 				if (!response.ok) throw new Error(`status ${response.status}`);
 				from.next++;
-				return checkResult(JSON.parse(await response.text()));
+				return checkResult(JSON.parse(await response.text()), from.known);
 			});
 			if (!result.ok && (result.reason === "takenOver" || result.reason === "readOnly")) from.stopped = result.reason;
 			return result;
@@ -173,8 +174,8 @@ export const createApi: CreateApi = (options = {}) => {
 			// An answer that was overtaken by the one of a later call must not replace it.
 			if (!session || session.number < number) {
 				if (session) session.stopped ??= "takenOver";
-				const { village } = opened;
-				session = { number, player: village.player?.id ?? "", token: opened.session, stopped: village.readOnly ? "readOnly" : null, next: 1 };
+				const { village, known } = opened;
+				session = { number, player: village.player?.id ?? "", token: opened.session, known, stopped: village.readOnly ? "readOnly" : null, next: 1 };
 			}
 			return opened.village;
 		},

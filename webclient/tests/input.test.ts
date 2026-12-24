@@ -2,16 +2,25 @@ import { expect, test } from "vitest";
 import type { Action, Kind, Placement, Thing } from "../src/game/types.ts";
 import { createPointerHandler, keyAction } from "../src/input.ts";
 
-const kind = (unit: boolean): Kind => ({
+const kind = (unit: boolean, more: Partial<Kind> = {}): Kind => ({
 	id: 1, name: "", image: "", unit, width: 1, height: 1, orientations: 1, velocity: 0, life: 1, attack: 0, sell: null, collect: null,
+	accepts: null, trains: null, upgrade: null, worker: false, harvest: false, window: null, ...more,
 });
-const thing = (id: number, unit: boolean, ready: number | null = null): Thing => ({
-	id, kind: kind(unit), x: 0, y: 0, orientation: 0, direction: 0, mirrored: false, animation: 0, ready, own: true,
+const thing = (id: number, ofKind: Kind, more: Partial<Thing> = {}): Thing => ({
+	id, kind: ofKind, x: 0, y: 0, orientation: 0, direction: 0, mirrored: false, animation: 0, ready: null, activity: null, own: true, ...more,
 });
 
 const UNIT = 1, HOUSE = 2, READY = 3, READY_NOW = 4, NOT_READY = 5, GONE = 99;
-const THINGS = [thing(UNIT, true), thing(HOUSE, false), thing(READY, false, 50), thing(READY_NOW, false, 100), thing(NOT_READY, false, 101)];
-const PLACEMENT: Placement = { kind: kind(false), thing: null, x: 4, y: 5, orientation: 0, allowed: true, waiting: false };
+const WORKER = 6, ENEMY_WORKER = 7, MINE = 8, BARRACKS = 9, ENEMY_MINE = 10, TREE = 11, READY_TREE = 12;
+const THINGS = [
+	thing(UNIT, kind(true)), thing(HOUSE, kind(false)),
+	thing(READY, kind(false), { ready: 50 }), thing(READY_NOW, kind(false), { ready: 100 }), thing(NOT_READY, kind(false), { ready: 101 }),
+	thing(WORKER, kind(true, { worker: true })), thing(ENEMY_WORKER, kind(true, { worker: true }), { own: false }),
+	thing(MINE, kind(false, { accepts: "workers" })), thing(BARRACKS, kind(false, { accepts: "units" })),
+	thing(ENEMY_MINE, kind(false, { accepts: "workers" }), { own: false }),
+	thing(TREE, kind(false, { harvest: true }), { own: false }), thing(READY_TREE, kind(false, { harvest: true }), { own: false, ready: 50 }),
+];
+const PLACEMENT: Placement = { kind: kind(false), thing: null, stored: false, x: 4, y: 5, orientation: 0, allowed: true, waiting: false };
 const NONE = { shift: false, ctrl: false }, SHIFT = { shift: true, ctrl: false }, CTRL = { shift: false, ctrl: true };
 
 function setup({ selection = [], placement = null }: { selection?: number[]; placement?: Placement | null } = {}) {
@@ -63,6 +72,34 @@ test.each([SHIFT, CTRL])("%j adds to the selection, also what is ready", modifie
 	handler.click(at(READY), modifiers);
 	handler.click(at(UNIT), modifiers);
 	expect(actions).toEqual([{ type: "select", ids: [READY], add: true }, { type: "select", ids: [UNIT], add: true }]);
+});
+
+test.each<[string, number, number[], boolean]>([
+	["a worker works", MINE, [WORKER], true],
+	["one worker is enough", MINE, [HOUSE, UNIT, WORKER], true],
+	["other units do not work", MINE, [UNIT], false],
+	["workers of others do not work", MINE, [ENEMY_WORKER], false],
+	["nobody is selected", MINE, [], false],
+	["the selected one is gone", MINE, [GONE], false],
+	["any unit can be stored", BARRACKS, [UNIT], true],
+	["a building can not be stored", BARRACKS, [HOUSE], false],
+	["units of others can not be stored", BARRACKS, [ENEMY_WORKER], false],
+	["buildings of others are closed", ENEMY_MINE, [WORKER], false],
+	["trees belong to nobody", TREE, [WORKER], true],
+	["only workers harvest", TREE, [UNIT], false],
+	["nothing to do in a house", HOUSE, [WORKER], false],
+])("enter: %s", (_, id, selection, enters) => {
+	const { handler, actions } = setup({ selection });
+	handler.click(at(id), NONE);
+	expect(actions).toEqual([enters ? { type: "enter", id } : { type: "select", ids: [id], add: false }]);
+});
+
+test("collecting is more important than entering, shift and ctrl always select", () => {
+	const { handler, actions } = setup({ selection: [WORKER] });
+	handler.click(at(READY_TREE), NONE);
+	handler.click(at(MINE), SHIFT);
+	handler.click(at(TREE), CTRL);
+	expect(actions).toEqual([{ type: "collect", id: READY_TREE }, { type: "select", ids: [MINE], add: true }, { type: "select", ids: [TREE], add: true }]);
 });
 
 // ---- box, hover, alternate ----

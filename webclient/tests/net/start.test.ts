@@ -1,11 +1,13 @@
 // players, open, catalog and thumbnail
 import { afterEach, expect, test, vi } from "vitest";
-import { broken, change, failure, json, KIND, offline, OPENED, setup, status, VILLAGE } from "./helpers.ts";
+import type { Activity } from "../../src/game/types.ts";
+import { checkVillage } from "../../src/net/check.ts";
+import { ACTIVITY, broken, change, failure, fieldName, json, KIND, offline, OPENED, setup, status, VILLAGE, WRONG_STATUS } from "./helpers.ts";
 
 const PLAYERS = { players: [{ id: "p1", name: "Ana", level: 7 }, { id: "p2", name: "", level: 1 }] };
 const CATALOG = { entries: [
 	{ kind: { id: 1, ...KIND }, price: { resource: "wood", amount: 50 }, level: 3, category: "houses", left: null },
-	{ kind: { id: 2, ...KIND, sell: null, collect: null }, price: { resource: "cash", amount: 1 }, level: 1, category: "other", left: 0 },
+	{ kind: { id: 2, ...KIND, sell: null, collect: null, accepts: null, trains: null, upgrade: null, window: null }, price: { resource: "cash", amount: 1 }, level: 1, category: "other", left: 0 },
 ] };
 const ATTEMPTS = ["fetch", ...[500, 1000, 2000, 4000, 5000, 5000, 5000].flatMap((time, i) => [`wait ${time}`, `retry ${i + 1}`, "fetch"])];
 
@@ -108,7 +110,7 @@ test.each(LOADERS)("$name: infinite numbers and text that is not JSON are bad da
 	}
 });
 
-test.each<[typeof LOADERS[number]["name"], unknown, string, unknown]>([
+const WRONG: [typeof LOADERS[number]["name"], unknown, string, unknown][] = [
 	["players", PLAYERS, "players", {}],
 	["players", PLAYERS, "players.1", null],
 	["players", PLAYERS, "players.0.id", 1],
@@ -118,17 +120,26 @@ test.each<[typeof LOADERS[number]["name"], unknown, string, unknown]>([
 	["open", OPENED, "session", ""],
 	["open", OPENED, "village", []],
 	...([
-		["player", null], ["player.id", 5], ["player.name", undefined], ["readOnly", undefined], ["time", null], ["level", "7"], ["xp", null],
-		["nextLevel", undefined], ["levelStart", null], ["resources", []], ["resources.gold", "1"], ["resources.wood", null], ["resources.stone", undefined],
-		["resources.food", undefined], ["resources.cash", undefined], ["land", undefined], ["land.0", [0, 0, 1, 1]], ["land.0.x", null],
-		["land.0.y", "0"], ["land.0.width", undefined], ["land.0.height", undefined], ["items", {}], ["items.1", [1, 1, 1, 0]],
-		["items.0.kind", "1"], ["items.0.x", null], ["items.0.y", undefined], ["items.0.orientation", undefined], ["items.0.ready", undefined], ["items.0.own", null],
+		["player", null], ["player.id", 5], ["player.name", undefined], ["readOnly", undefined], ["time", null],
+		...WRONG_STATUS,
+		["items", {}], ["items.1", [1, 1, 1, 0]],
+		["items.0.kind", "1"], ["items.0.x", null], ["items.0.y", undefined], ["items.0.orientation", undefined], ["items.0.ready", undefined], ["items.0.own", null], ["items.0.activity", undefined],
+		["items.0.activity.inside", null], ["items.0.activity.inside.1", "1"], ["items.0.activity.capacity", null], ["items.0.activity.amount", undefined],
+		["items.0.activity.hours", undefined], ["items.0.activity.hours.0", 1], ["items.0.activity.hours.0.choice", null],
+		["items.0.activity.hours.0.seconds", "1"], ["items.0.activity.hours.0.amount", undefined], ["items.0.activity.helpers", undefined],
+		["items.0.activity.helpers.names", null], ["items.0.activity.helpers.names.0", 5], ["items.0.activity.helpers.hired", null],
+		["items.0.activity.helpers.price", null], ["items.0.activity.training", undefined], ["items.0.activity.training.kind", "1"],
+		["items.0.activity.training.count", null], ["items.0.activity.training.started", null], ["items.0.activity.training.ready", null],
+		["items.0.activity.training.speedUp", null], ["items.0.activity.training.speedUp.amount", null],
 		["items.1.ready", "5"], ["kinds", []], ["kinds.1", null], ["kinds.1.name", 5], ["kinds.1.image", undefined], ["kinds.1.unit", 1],
 		["kinds.1.width", "3"], ["kinds.1.height", null], ["kinds.1.orientations", undefined], ["kinds.1.velocity", undefined],
 		["kinds.1.life", undefined], ["kinds.1.attack", "0"], ["kinds.1.sell", undefined], ["kinds.1.sell.resource", "xp"],
 		["kinds.1.sell.amount", null], ["kinds.1.collect", undefined], ["kinds.1.collect.resource", "toString"],
 		["kinds.1.collect.amount", "1"], ["kinds.1.collect.seconds", undefined],
-	] as const).map(([path, value]) => ["open", OPENED, `village.${path}`, value] as ["open", unknown, string, unknown]),
+		["kinds.1.accepts", undefined], ["kinds.1.accepts", "all"], ["kinds.1.trains", undefined], ["kinds.1.upgrade", undefined],
+		["kinds.1.upgrade.kind", null], ["kinds.1.upgrade.name", null], ["kinds.1.upgrade.price", null], ["kinds.1.upgrade.level", "2"],
+		["kinds.1.worker", null], ["kinds.1.harvest", undefined], ["kinds.1.window", undefined], ["kinds.1.window", "shop"],
+	] as (readonly [string, unknown])[]).map(([path, value]) => ["open", OPENED, `village.${path}`, value] as ["open", unknown, string, unknown]),
 	["catalog", CATALOG, "entries", undefined],
 	["catalog", CATALOG, "entries.1", 5],
 	["catalog", CATALOG, "entries.0.kind", null],
@@ -140,11 +151,12 @@ test.each<[typeof LOADERS[number]["name"], unknown, string, unknown]>([
 	["catalog", CATALOG, "entries.0.level", null],
 	["catalog", CATALOG, "entries.0.category", "units"],
 	["catalog", CATALOG, "entries.0.left", undefined],
-])("%s: wrong data is named (%#: %3$s)", async (name, good, path, value) => {
+];
+test.each(WRONG.map(([name, good, path, value]) => [name, path, value, good] as const))("%s: a wrong %s is named (%j)", async (name, path, value, good) => {
 	const { api, log } = setup(() => json(change(good, path, value)));
 	const error = await failure(api[name]());
 	expect(error.reason).toBe("badData");
-	const field = path === "village" ? "the village" : path.replace(/^village\./, "").replace(/(land|items|players|entries)\.(\d)/, "$1[$2]");
+	const field = path === "village" ? "the village" : fieldName(path.replace(/^village\./, ""));
 	expect(error.message).toContain(`: ${field} is not `);
 	expect(log).toEqual(["fetch"]);
 });
@@ -156,11 +168,52 @@ test.each(LOADERS)("$name: an answer that is not an object is bad data", async (
 });
 
 test("unknown extra fields, the highest level and empty lists are fine", async () => {
-	const village = { ...VILLAGE, nextLevel: null, items: [], land: [], kinds: {}, weather: "rain" };
+	const village = { ...VILLAGE, nextLevel: null, items: [], land: [], kinds: {}, training: {}, storage: [], unitStorage: null, landOffer: null, market: null, weather: "rain" };
 	expect(await setup(() => json({ ...OPENED, village, extra: 1 })).api.open()).toEqual(village);
 });
 
 test("a read-only village needs no player and no session", async () => {
 	const village = { ...VILLAGE, readOnly: true, player: null };
 	expect(await setup(() => json({ village })).api.open()).toEqual(village);
+});
+
+test("everything that can be null in an activity and the market", async () => {
+	const activity: Activity = { inside: [], capacity: 0, hours: null, amount: null, helpers: null, training: null };
+	const village = { ...VILLAGE, items: [{ ...VILLAGE.items[0], activity }], market: { ...VILLAGE.market, left: null, until: null } };
+	expect(await setup(() => json({ ...OPENED, village })).api.open()).toEqual(village);
+});
+
+test("unknown kinds are allowed and reported in one warning, those of items are not reported", async () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const stored = (kind: number) => ({ kind, count: 1, sell: null });
+	const village = {
+		...VILLAGE,
+		items: [{ ...VILLAGE.items[1], activity: { ...ACTIVITY, inside: [1, 51, 51], training: { ...ACTIVITY.training, kind: 52 } } }],
+		training: { ...VILLAGE.training, 53: VILLAGE.training[1] },
+		storage: [stored(54), stored(51)],
+		unitStorage: { units: [stored(55)], capacity: 1 },
+	};
+	expect(await setup(() => json({ ...OPENED, village })).api.open()).toEqual(village);
+	expect(warn).toHaveBeenCalledTimes(1);
+	expect(warn.mock.calls[0]![0].match(/\d+/g).sort()).toEqual(["51", "52", "53", "54", "55"]);
+	warn.mockClear();
+	await setup(() => json(OPENED)).api.open();	// has an item of the unknown kind 99
+	expect(warn).not.toHaveBeenCalled();
+	warn.mockRestore();
+});
+
+test("a large village is checked in less than 20 ms", () => {
+	const kinds = Object.fromEntries(Array.from({ length: 300 }, (_, id) => [id, KIND]));
+	const text = JSON.stringify({
+		...VILLAGE,
+		kinds,
+		items: Array.from({ length: 1000 }, (_, i) => ({ ...VILLAGE.items[0], kind: i % 300 })),
+		storage: Array.from({ length: 300 }, (_, kind) => ({ kind, count: 1, sell: KIND.sell })),
+	});
+	const times = Array.from({ length: 5 }, () => {
+		const data: unknown = JSON.parse(text), begun = performance.now();
+		checkVillage(data);
+		return performance.now() - begun;
+	});
+	expect(Math.min(...times)).toBeLessThan(20);	// the best one: other programs can disturb the rest
 });

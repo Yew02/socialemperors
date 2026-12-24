@@ -1,15 +1,16 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Command, CommandResult } from "../../src/game/types.ts";
 import type { ApiOptions } from "../../src/net/types.ts";
-import { broken, change, failure, json, KIND, offline, OPENED, PROGRESS, settle, setup, status, VILLAGE } from "./helpers.ts";
+import { ACTIVITY, broken, change, failure, fieldName, json, KIND, offline, OPENED, settle, setup, STATUS, status, VILLAGE, WRONG_STATUS } from "./helpers.ts";
 
 const collect = (x: number): Command => ({ type: "collect", item: { kind: 1, x, y: 1 } });
 const DONE: CommandResult = {
-	ok: true, time: 1001, status: PROGRESS, kinds: { 5: KIND },
+	ok: true, time: 1001, status: STATUS, kinds: { 5: KIND },
+	levels: [{ level: 8, name: "Baron", reward: { resource: "cash", amount: 1 }, unlocked: [1, 5] }, { level: 9, name: "Count", reward: null, unlocked: [] }],
 	changes: [
-		{ type: "added", item: { kind: 5, x: 1, y: 1, orientation: 0, ready: null, own: true } },
+		{ type: "added", item: { kind: 5, x: 1, y: 1, orientation: 0, ready: null, own: true, activity: null } },
 		{ type: "removed", item: { kind: 1, x: 2, y: 2 } },
-		{ type: "changed", from: { kind: 1, x: 3, y: 3 }, item: { kind: 1, x: 4, y: 4, orientation: 1, ready: 1100, own: true } },
+		{ type: "changed", from: { kind: 1, x: 3, y: 3 }, item: { kind: 1, x: 4, y: 4, orientation: 1, ready: 1100, own: true, activity: ACTIVITY } },
 	],
 };
 const OFFLINE = { ok: false, time: null, reason: "offline" };
@@ -65,6 +66,23 @@ test("a normal refusal is passed on and does not stop the next command", async (
 	const { api, sent } = await opened(count => json(count === 1 ? refusal : DONE));
 	expect(await Promise.all([api.send(collect(1)), api.send(collect(2))])).toEqual([refusal, DONE]);
 	expect(sent()).toHaveLength(2);
+});
+
+test.each(["population", "full"])("%s is a known reason", async reason => {
+	const { api } = await opened(() => json({ ok: false, time: 1, reason }));
+	expect(await api.send(collect(1))).toEqual({ ok: false, time: 1, reason });
+	expect(warn).not.toHaveBeenCalled();
+});
+
+test("kinds of the village and of earlier results are known, others are reported once", async () => {
+	const unlocks = (...unlocked: number[]) => ({ ...DONE, kinds: {}, levels: [{ level: 8, name: "", reward: null, unlocked }] });
+	const answers = [DONE, unlocks(1, 5), unlocks(77, 78), unlocks(77)];
+	const { api } = await opened(count => json(answers[count - 1]));
+	for (const [i, warnings] of [0, 0, 1, 1].entries()) {
+		expect(await api.send(collect(i))).toEqual(answers[i]);
+		expect(warn).toHaveBeenCalledTimes(warnings);
+	}
+	expect(warn.mock.calls[0]![0]).toContain("77, 78");
 });
 
 test("an unknown reason becomes notAllowed", async () => {
@@ -216,15 +234,11 @@ test("the last call of open counts, not the last answer", async () => {
 
 // ---- broken answers ----
 
-test.each<[unknown, string, unknown]>([
+const WRONG: [unknown, string, unknown][] = [
 	[DONE, "ok", 1],
 	[DONE, "time", null],
 	[DONE, "status", undefined],
-	[DONE, "status.level", "1"],
-	[DONE, "status.xp", undefined],
-	[DONE, "status.nextLevel", undefined],
-	[DONE, "status.resources", null],
-	[DONE, "status.resources.cash", undefined],
+	...WRONG_STATUS.map(([path, value]) => [DONE, `status.${path}`, value] as [unknown, string, unknown]),
 	[DONE, "changes", {}],
 	[DONE, "changes.0", null],
 	[DONE, "changes.0.type", "moved"],
@@ -234,15 +248,26 @@ test.each<[unknown, string, unknown]>([
 	[DONE, "changes.2.from", undefined],
 	[DONE, "changes.2.from.y", "3"],
 	[DONE, "changes.2.item.orientation", undefined],
+	[DONE, "changes.0.item.activity", undefined],
+	[DONE, "changes.2.item.activity.capacity", null],
+	[DONE, "levels", undefined],
+	[DONE, "levels.0", null],
+	[DONE, "levels.0.level", "8"],
+	[DONE, "levels.0.name", null],
+	[DONE, "levels.0.reward", undefined],
+	[DONE, "levels.0.reward.resource", "xp"],
+	[DONE, "levels.0.unlocked", null],
+	[DONE, "levels.0.unlocked.1", "5"],
 	[DONE, "kinds", []],
 	[DONE, "kinds.5.life", undefined],
 	[TAKEN, "time", undefined],
 	[TAKEN, "reason", undefined],
 	[TAKEN, "resource", "xp"],
-])("a wrong result is offline and named (%#: %2$s)", async (good, path, value) => {
+];
+test.each(WRONG.map(([good, path, value]) => [path, value, good] as const))("a wrong %s is offline and named (%j)", async (path, value, good) => {
 	const { api, sent } = await opened(() => json(change(good, path, value)));
 	expect(await api.send(collect(1))).toEqual(OFFLINE);
-	expect(String(warn.mock.lastCall![1])).toContain(`${path.replace(/changes\.(\d)/, "changes[$1]")} is not `);
+	expect(String(warn.mock.lastCall![1])).toContain(`${fieldName(path)} is not `);
 	expect(sent()).toHaveLength(1);
 });
 
