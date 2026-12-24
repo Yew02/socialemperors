@@ -1,6 +1,6 @@
 // Pictures made by webclient/convert/convert.py. There are two kinds, both give views with show(frame).
 import { loadPage } from "./textures.js";
-import { rigFrames, RigView } from "./rig.js";
+import { rigFrames, rigParts, RigView } from "./rig.js";
 
 const DIRECTIONS = 5;
 
@@ -83,9 +83,8 @@ class RigAtlas extends Atlas {
 		this.shared ??= Promise.all([
 			fetch(`atlas/${this.name}.bin`).then(response => response.arrayBuffer()),
 			Promise.all(this.data.pages.map((_, i) => this.page(i))),
-		]);
-		const [vertices, sources] = await this.shared;
-		return rigFrames(states, vertices, sources);
+		]).then(([vertices, sources]) => rigParts(vertices, sources));
+		return rigFrames(states, await this.shared);
 	}
 
 	createView(parent) { return new RigView(parent); }

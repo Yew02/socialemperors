@@ -1,3 +1,5 @@
+import { stats } from "./textures.js";
+
 // Units made of parts. The corners of all parts in all frames are on the GPU, showing a frame is one draw call.
 const STRIDE = 28;	// see pack_rig() in convert.py
 
@@ -32,11 +34,20 @@ function program(pages) {
 	return programs.get(pages);
 }
 
+/** What all animations of a unit have in common. */
+export function rigParts(vertices, sources) {
+	stats.bytes += vertices.byteLength;
+	return {
+		buffer: new PIXI.Buffer({ data: new Uint8Array(vertices), usage: PIXI.BufferUsage.VERTEX | PIXI.BufferUsage.COPY_DST }),
+		shader: new PIXI.Shader({
+			glProgram: program(sources.length),
+			resources: Object.fromEntries(sources.map((source, i) => [`uPage${i}`, source])),
+		}),
+	};
+}
+
 /** Turns the ranges of an atlas into frames: [[first part, number of parts]] -> geometries, made when first shown. */
-export function rigFrames(ranges, vertices, sources) {
-	const buffer = new PIXI.Buffer({ data: new Uint8Array(vertices), usage: PIXI.BufferUsage.VERTEX | PIXI.BufferUsage.COPY_DST });
-	const resources = Object.fromEntries(sources.map((source, i) => [`uPage${i}`, source]));
-	const shader = new PIXI.Shader({ glProgram: program(sources.length), resources });
+export function rigFrames(ranges, { buffer, shader }) {
 	return ranges.map(frames => frames.map(([first, count]) => ({ first, count, buffer, shader, geometry: null })));
 }
 

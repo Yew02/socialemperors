@@ -94,9 +94,12 @@ function ground() {
 
 async function start() {
 	const app = new PIXI.Application();
-	await app.init({ resizeTo: window, background: 0x2f5d73, antialias: false, autoDensity: true, resolution: window.devicePixelRatio, preference: "webgl" });
+	await app.init({ resizeTo: window, background: 0x2f5d73, antialias: false, autoDensity: true, resolution: window.devicePixelRatio, preference: "webgl", powerPreference: "high-performance" });
 	document.body.prepend(app.canvas);
 	useRenderer(app.renderer);
+	const gl = app.renderer.gl, info = gl.getExtension("WEBGL_debug_renderer_info");
+	const gpu = info ? gl.getParameter(info.UNMASKED_RENDERER_WEBGL) : "";
+	$("gpu").textContent = "顯示卡：" + (gpu.match(/^ANGLE \([^,]+, (.+?)(?: \(0x\w+\))? Direct3D/)?.[1] ?? (gpu || "未知"));
 
 	const response = await fetch("village.json");
 	if (!response.ok) throw new Error("沒有找到存檔");
@@ -184,6 +187,7 @@ async function start() {
 			$("slow").textContent = times.sort((a, b) => a - b)[Math.floor(times.length * 0.95)].toFixed(1) + " ms";
 			$("cpu").textContent = average(cpu).toFixed(1) + " ms";
 			$("count").textContent = `${things.length}（${visible}）`;
+			$("kinds").textContent = new Set(things.map(t => t.atlas)).size;
 			$("memory").textContent = (stats.bytes / 1e6).toFixed(0) + " MB";
 			times.length = cpu.length = 0;
 			shown = now;
