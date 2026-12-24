@@ -1,4 +1,5 @@
-// Every text the player sees, in Traditional Chinese (Taiwan). Another language is another object of type Texts.
+// Every text the player sees. `texts` at the end is the language that is used.
+// The English ones have the words of the Flash client where it had a text for the same thing.
 import type { CatalogEntry, Refusal, Resource } from "../game/types.ts";
 import type { Message } from "./types.ts";
 
@@ -36,15 +37,16 @@ export interface Texts {
 	readonly errors: Readonly<Record<ErrorReason, string>>;
 
 	readonly number: (value: number) => string;
-	/** Rounded up to whole seconds, only the two largest units. */
 	readonly duration: (seconds: number) => string;
 	readonly resources: Readonly<Record<Resource, string>>;
-	readonly amount: (amount: string, resource: string) => string;
+	readonly resourceHints: Readonly<Record<Resource, string>>;
 	readonly status: string;
 	readonly noName: string;
 	readonly level: (level: string) => string;
 	readonly experience: (xp: string, next: string) => string;
+	readonly experienceShort: (xp: string, next: string) => string;
 	readonly highestLevel: string;
+	readonly fullScreen: string;
 	readonly readOnly: string;
 	readonly readOnlyHint: string;
 
@@ -55,20 +57,30 @@ export interface Texts {
 	readonly cancel: string;
 	readonly build: string;
 	readonly categories: Readonly<Record<CatalogEntry["category"], string>>;
+	/** The tab for houses, resources and village. */
+	readonly buildings: string;
+	readonly all: string;
+	readonly previous: string;
+	readonly next: string;
+	readonly cost: string;
 	readonly catalogLoading: string;
 	readonly catalogError: string;
 	readonly catalogEmpty: string;
 	readonly retry: string;
 	readonly free: string;
+	readonly sizeLabel: string;
 	readonly size: (width: number, height: number) => string;
-	readonly left: (count: string) => string;
+	readonly leftLabel: string;
 	readonly needsLevel: (level: string) => string;
-	readonly needsMore: (amount: string, resource: string) => string;
+	readonly needsMore: (resource: string) => string;
 	readonly limitReached: string;
 
 	readonly selection: string;
 	readonly life: string;
 	readonly attack: string;
+	readonly speed: string;
+	readonly earns: string;
+	readonly timer: string;
 	readonly produces: (amount: string, resource: string, time: string) => string;
 	readonly ready: string;
 	readonly readyIn: (time: string) => string;
@@ -77,10 +89,10 @@ export interface Texts {
 	readonly sell: string;
 	readonly selected: (count: string) => string;
 	readonly walkHint: string;
-	readonly sellQuestion: (name: string) => string;
-	readonly sellGain: (amount: string, resource: string) => string;
+	readonly sellQuestion: (amount: string, resource: string) => string;
 	readonly sellNothing: string;
-	readonly sellFinal: string;
+	readonly yes: string;
+	readonly no: string;
 
 	readonly placement: string;
 	readonly placingNew: string;
@@ -100,19 +112,20 @@ export interface Texts {
 	readonly reload: string;
 }
 
-const UNITS = [[86400, "天"], [3600, "小時"], [60, "分"], [1, "秒"]] as const;
-function duration(seconds: number) {
+const SIZES = [86400, 3600, 60, 1];
+/** Rounded up to whole seconds, only the two largest units. */
+const duration = (units: readonly string[]) => (seconds: number) => {
 	const total = Math.max(0, Math.ceil(seconds));
-	const first = UNITS.findIndex(([size]) => total >= size);
-	if (first < 0) return "0 秒";
-	return UNITS.slice(first, first + 2)
-		.map(([size, name], i) => [Math.floor(i ? total % UNITS[first]![0] / size : total / size), name] as const)
-		.filter(([count]) => count > 0)
-		.map(([count, name]) => `${count} ${name}`)
+	const first = SIZES.findIndex(size => total >= size);
+	if (first < 0) return `0 ${units.at(-1)}`;
+	return SIZES.slice(first, first + 2)
+		.map((size, i) => ({ count: Math.floor(i ? total % SIZES[first]! / size : total / size), unit: units[first + i] }))
+		.filter(({ count }) => count > 0)
+		.map(({ count, unit }) => `${count} ${unit}`)
 		.join(" ");
-}
+};
 
-const grouped = new Intl.NumberFormat("zh-TW", { maximumFractionDigits: 0 });
+const grouped = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });	// the same in Taiwan
 
 export const zhTW: Texts = {
 	language: "zh-Hant-TW",
@@ -151,14 +164,16 @@ export const zhTW: Texts = {
 	},
 
 	number: value => grouped.format(value),
-	duration,
+	duration: duration(["天", "小時", "分", "秒"]),
 	resources: { gold: "金幣", wood: "木材", stone: "石頭", food: "食物", cash: "現金" },
-	amount: (amount, resource) => `${amount} ${resource}`,
+	resourceHints: { gold: "金幣：用來支付軍事單位", wood: "木材：用來蓋基本建築", stone: "石頭：用來蓋防禦建築", food: "食物：用來養活單位", cash: "現金" },
 	status: "村莊狀態",
 	noName: "村莊",
 	level: level => `等級 ${level}`,
 	experience: (xp, next) => `經驗值 ${xp} / ${next}`,
+	experienceShort: (xp, next) => `${xp}/${next}`,
 	highestLevel: "已達最高等級",
+	fullScreen: "切換全螢幕",
 	readOnly: "唯讀",
 	readOnlyHint: "這個伺服器不接受變更，所以只能觀看村莊，不能建造、搬移、收集或出售。",
 
@@ -168,21 +183,30 @@ export const zhTW: Texts = {
 	close: "關閉",
 	cancel: "取消",
 	build: "建造",
-	categories: { houses: "房屋", resources: "資源", village: "村莊", army: "軍事", defense: "防禦", decorations: "裝飾", other: "其他" },
+	categories: { houses: "房屋", resources: "資源", village: "村莊", army: "軍事", defense: "防禦", decorations: "裝飾", other: "奇觀" },
+	buildings: "建築",
+	all: "全部",
+	previous: "上一頁",
+	next: "下一頁",
+	cost: "價格：",
 	catalogLoading: "正在載入商店…",
 	catalogError: "無法載入商店，請再試一次。",
 	catalogEmpty: "目前沒有可以建造的東西。",
 	retry: "再試一次",
 	free: "免費",
-	size: (width, height) => `佔地 ${width} × ${height}`,
-	left: count => `還能蓋 ${count} 個`,
+	sizeLabel: "佔地",
+	size: (width, height) => `${width} × ${height}`,
+	leftLabel: "還能蓋",
 	needsLevel: level => `需要等級 ${level}`,
-	needsMore: (amount, resource) => `還缺 ${amount} ${resource}`,
+	needsMore: resource => `${resource}不夠`,
 	limitReached: "已達數量上限",
 
 	selection: "選取的東西",
 	life: "生命",
 	attack: "攻擊",
+	speed: "速度",
+	earns: "產出：",
+	timer: "時間",
 	produces: (amount, resource, time) => `每 ${time}產出 ${amount} ${resource}`,
 	ready: "可以收集",
 	readyIn: time => `${time}後可以收集`,
@@ -191,10 +215,10 @@ export const zhTW: Texts = {
 	sell: "出售",
 	selected: count => `已選取 ${count} 個`,
 	walkHint: "點一下地面，就會走過去",
-	sellQuestion: name => `要出售 ${name} 嗎？`,
-	sellGain: (amount, resource) => `你會得到 ${amount} ${resource}。`,
-	sellNothing: "你不會得到任何東西。",
-	sellFinal: "出售後無法復原。",
+	sellQuestion: (amount, resource) => `真的要出售，換取 ${amount} ${resource}嗎？`,
+	sellNothing: "真的要出售嗎？你不會得到任何東西！",
+	yes: "是",
+	no: "否",
 
 	placement: "放置",
 	placingNew: "新建築",
@@ -225,3 +249,132 @@ export const zhTW: Texts = {
 	offlineTitle: "連線中斷",
 	reload: "重新載入",
 };
+
+export const en: Texts = {
+	language: "en",
+	unknownValue: "–",
+	panel: "Settings and performance",
+	fps: "Frames per second",
+	slowest: "Slowest 5% of frames",
+	cpu: "CPU time per frame",
+	things: "Things (visible)",
+	kinds: "Kinds of units and buildings",
+	memory: "Picture memory (shared)",
+	memoryHint: "All units of a kind share their pictures, more of them do not need more memory",
+	gpu: name => `Graphics card: ${name}`,
+	unknownGpu: "unknown",
+	milliseconds: value => `${value} ms`,
+	count: (all, visible) => `${all} (${visible})`,
+	megabytes: (used, budget) => `${used} / ${budget} MB`,
+	animation: "Animation",
+	animations: ["Idle", "Walk", "Attack"],
+	addUnits: count => `Add ${count} large units`,
+	footprints: "Show footprints",
+	budget: "Memory for pictures",
+	budgetAuto: "Automatic",
+	budgetValue: megabytes => `${megabytes} MB`,
+	budgetHint: "With more memory, pictures have to be loaded again less often. What is on the screen is always kept.",
+	loading: "Loading your Empire...",
+	loaded: seconds => `Loaded in ${seconds} seconds`,
+	missing: (names, more) => `, missing pictures: ${names.join(", ")}${more ? ` and ${more} more` : ""}`,
+	retrying: attempt => `No connection to the server, trying again (attempt ${attempt})...`,
+	errors: {
+		offline: "No connection to the server. Start it with python webclient/serve.py, then reload this page.",
+		noVillage: "There is no saved village. Create one in the game first, then reload this page.",
+		badData: "The versions of the server and this page do not match. Reload this page. If that does not help, update both to the newest version.",
+		graphics: "The browser can not start WebGL 2, so the game can not be drawn. Turn on hardware acceleration in the settings of the browser, update the browser and the graphics driver, then reload this page.",
+		unknown: "There is a problem. Please try reloading. If it happens again, please report the message below.",
+	},
+
+	number: value => grouped.format(value),
+	duration: duration(["d", "h", "min", "s"]),
+	resources: { gold: "gold", wood: "wood", stone: "stone", food: "food", cash: "cash" },
+	resourceHints: {
+		gold: "Gold: Used to pay military units", wood: "Wood: Used to build basic constructions",
+		stone: "Stone: Used to build defensive constructions", food: "Food: Used to feed units", cash: "Cash",
+	},
+	status: "Your Empire",
+	noName: "Empire",
+	level: level => `Level ${level}`,
+	experience: (xp, next) => `XP: ${xp} / ${next}`,
+	experienceShort: (xp, next) => `${xp}/${next}`,
+	highestLevel: "Highest level",
+	fullScreen: "Toggle Fullscreen",
+	readOnly: "Read only",
+	readOnlyHint: "This server does not accept changes. You can look at the village, but not build, move, collect or sell.",
+
+	choosePlayer: "Select your Empire",
+	choosePlayerHint: "Which village do you want to open?",
+
+	close: "Close",
+	cancel: "Cancel",
+	build: "Build",
+	categories: { houses: "Houses", resources: "Resources", village: "Miscellaneous", army: "Attack", defense: "Defense", decorations: "Decorations", other: "Wonders" },
+	buildings: "Buildings",
+	all: "All",
+	previous: "Previous",
+	next: "Next",
+	cost: "COST:",
+	catalogLoading: "Loading...",
+	catalogError: "The store could not be loaded. Please try again.",
+	catalogEmpty: "There is nothing to build at the moment.",
+	retry: "Try again",
+	free: "Free",
+	sizeLabel: "Size",
+	size: (width, height) => `${width}x${height}`,
+	leftLabel: "Available",
+	needsLevel: level => `Requires: Level ${level}`,
+	needsMore: resource => `Not enough ${resource}`,
+	limitReached: "Limit reached",
+
+	selection: "Selection",
+	life: "Life",
+	attack: "Attack",
+	speed: "Speed",
+	earns: "Earns:",
+	timer: "Timer",
+	produces: (amount, resource, time) => `${amount} ${resource} every ${time}`,
+	ready: "Ready to Collect!",
+	readyIn: time => `Next Collection: ${time}`,
+	collect: "Collect",
+	move: "Move",
+	sell: "Sell",
+	selected: count => `${count} selected`,
+	walkHint: "Click on the desired place of the map to move there",
+	sellQuestion: (amount, resource) => `Do you really want to sell this for ${amount} ${resource}?`,
+	sellNothing: "Do you really want to sell this? You will not get anything for it!",
+	yes: "YES",
+	no: "NO",
+
+	placement: "Placing",
+	placingNew: "New building",
+	placingMove: "Moving",
+	allowed: "It can be placed here",
+	notAllowed: "It can not be placed here",
+	waiting: "Waiting for the server...",
+	rotate: "Rotate",
+	place: "Place",
+
+	gained: (amount, resource) => `+${amount} ${resource}`,
+	and: ", ",
+	refusals: {
+		notFound: "This is not in your Empire any more.",
+		occupied: "There is something else in the way.",
+		outside: "This is not your land.",
+		notEnough: "You don't have enough resources!",
+		notReady: "Not ready yet!",
+		level: "Your level is too low.",
+		limit: "You can't have more buildings of this kind.",
+		notAllowed: "This is not possible.",
+		takenOver: "This village was opened in another window or in the Flash game, so nothing can be done here any more. Reload to keep playing here!",
+		readOnly: "Read only: this village can not be changed.",
+		offline: "The connection with the server was lost! It is not known if the last action worked. Reload to see your village as it is now and keep playing!",
+	},
+	missingResource: resource => `You don't have enough ${resource}!`,
+	takenOverTitle: "Opened somewhere else",
+	offlineTitle: "Connection lost",
+	reload: "Reload",
+};
+
+/** The only place that decides about the language. */
+export const texts: Texts = en;

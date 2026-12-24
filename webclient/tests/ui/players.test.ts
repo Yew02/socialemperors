@@ -12,8 +12,8 @@ test("choose a village with the keyboard", async () => {
 	const chosen = t.ui.choosePlayer(PLAYERS);
 	expect(t.text(".ui-status")).toBe("");
 	const choices = t.buttons("[role=dialog]");
-	expect(choices.map(b => b.textContent)).toEqual([`${EVIL}等級 1`, "Arthur等級 1,200", "村莊等級 3"]);
-	expect(t.parent.querySelector("img")).toBeNull();
+	expect(choices.map(b => b.textContent)).toEqual([`${EVIL}Level 1`, "ArthurLevel 1,200", "EmpireLevel 3"]);
+	expect(t.parent.querySelector("img[src=x]")).toBeNull();
 	expect(document.activeElement).toBe(choices[0]);
 	press(choices[0]!, "Escape");
 	expect(t.dialog()).not.toBeNull();	// something has to be chosen
@@ -25,5 +25,5 @@ test("choose a village with the keyboard", async () => {
 	choices[2]!.click();	// too late
 	expect(await chosen).toBe("b");
 	expect(t.dialog()).toBeNull();
-	expect(t.text(".ui-status")).toBe("載入中…");
+	expect(t.text(".ui-status")).toBe("Loading your Empire...");
 });

@@ -4,14 +4,13 @@ import "./shop.css";
 import { createDeveloperPanel, decimals } from "./developer.ts";
 import { createDialogs } from "./dialog.ts";
 import { button, element } from "./dom.ts";
-import { icon } from "./icons.ts";
 import { createNotices } from "./notices.ts";
 import { createPlacementBar } from "./placement.ts";
 import { choosePlayer } from "./players.ts";
 import { createResourceBar } from "./resources.ts";
 import { createSelectionPanel } from "./selection.ts";
 import { createShop } from "./shop.ts";
-import { zhTW as texts } from "./texts.ts";
+import { texts } from "./texts.ts";
 import { createThumbnails } from "./thumbnail.ts";
 import type { GameEvent, Price, World } from "../game/types.ts";
 import type { CreateUi, Message } from "./types.ts";
@@ -42,18 +41,29 @@ export const createUi: CreateUi = (parent, options) => {
 	let world: World | null = null, stopListening: (() => void) | null = null;
 
 	const developer = createDeveloperPanel(options, signal);
-	const resources = createResourceBar();
 	const thumbnail = createThumbnails(options.thumbnail, signal);
 
 	const badge = element("details", "ui-badge", element("summary", "", texts.readOnly), element("p", "", texts.readOnlyHint));
 	badge.hidden = true;
+	const resources = createResourceBar(badge);
 	// Stays in the page while empty, like the notices.
 	const status = element("div", "ui-status");
 	status.setAttribute("role", "status");
 
-	const bottom = element("footer", "ui-bottom"), side = element("div", "ui-side", badge, developer.panel);
+	const screen = button("ui-screen", signal, () => {
+		// The browser can refuse it, then nothing has to happen.
+		void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+	});
+	screen.hidden = !document.fullscreenEnabled;
+	screen.dataset.tip = texts.fullScreen;
+	screen.setAttribute("aria-label", texts.fullScreen);
+	document.addEventListener("fullscreenchange", () => screen.classList.toggle("ui-on", document.fullscreenElement !== null), { signal });
+
+	const bottom = element("footer", "ui-bottom");
+	const side = element("div", "ui-side", element("div", "ui-options", developer.toggle, screen), developer.body);
 	const main = element("div", "ui-main-layer", resources.bar, side, bottom);
-	const build = button("ui-build", signal, () => shop.open(), icon("hammer"), texts.build);
+	const build = button("ui-build", signal, () => shop.open());	// the word is in the picture
+	build.setAttribute("aria-label", texts.build);
 	build.hidden = true;
 
 	const dialogs = createDialogs([main], () => build, signal);
@@ -65,10 +75,13 @@ export const createUi: CreateUi = (parent, options) => {
 	const selection = createSelectionPanel(thumbnail, dialogs, dispatch);
 	const placement = createPlacementBar(thumbnail, kind => prices.get(kind.id), dispatch, signal);
 	const notices = createNotices(dialogs, options.onReload);
-	bottom.append(status, notices.box, element("div", "ui-row", selection.panel, placement.panel, build));
+	// The scroll at the bottom, with room at the right for more buttons of the original: gifts, quests, tools...
+	const dock = element("div", "ui-dock", selection.panel, placement.panel, build);
+	dock.hidden = true;
+	bottom.append(status, notices.box, dock);
 
 	const root = element("div", "ui", main, dialogs.layer);
-	root.lang = texts.language;
+	root.lang = document.documentElement.lang = texts.language;
 	for (const type of KEPT) root.addEventListener(type, event => event.stopPropagation(), { signal, passive: true });
 	// input.ts does not hear these keys while a button has the focus, for example the one that was just clicked.
 	root.addEventListener("keydown", event => {
@@ -81,6 +94,7 @@ export const createUi: CreateUi = (parent, options) => {
 
 	function showStatus({ status }: World) {
 		resources.show(status);
+		dock.hidden = false;
 		badge.hidden = !status.readOnly;
 		shop.update();
 	}

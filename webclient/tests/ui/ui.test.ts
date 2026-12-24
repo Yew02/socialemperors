@@ -50,20 +50,20 @@ test("statistics are unknown until the first ones arrive", () => {
 	for (const name of ["fps", "slowest", "cpu", "things", "kinds", "memory"]) expect(value(name)).toBe("–");
 	ui.showStats(STATS);
 	expect(["fps", "slowest", "cpu", "things", "kinds", "memory"].map(value))
-		.toEqual(["144", "8.0 ms", "1.3 ms", "210（87）", "42", "129 / 1536 MB"]);
-	expect(value("gpu")).toBe("顯示卡：NVIDIA GeForce RTX 3050");
+		.toEqual(["144", "8.0 ms", "1.3 ms", "210 (87)", "42", "129 / 1536 MB"]);
+	expect(value("gpu")).toBe("Graphics card: NVIDIA GeForce RTX 3050");
 	ui.showStats({ ...STATS, gpu: "", fps: NaN });
-	expect(value("gpu")).toBe("顯示卡：未知");
+	expect(value("gpu")).toBe("Graphics card: unknown");
 	expect(value("fps")).toBe("–");
 });
 
 test("actions", () => {
 	create();
-	expect([...find<HTMLSelectElement>("select[name=animation]").options].map(o => o.text)).toEqual(["待機", "走動", "攻擊"]);
+	expect([...find<HTMLSelectElement>("select[name=animation]").options].map(o => o.text)).toEqual(["Idle", "Walk", "Attack"]);
 	choose("animation", "2");
 	choose("animation", "0");
 	const button = find(".ui-add");
-	expect(button.textContent).toBe("再放 50 隻大型單位");
+	expect(button.textContent).toBe("Add 50 large units");
 	button.click();
 	expect(dispatch.mock.calls.map(([action]) => action)).toEqual([
 		{ type: "animate", animation: 2 }, { type: "animate", animation: 0 }, { type: "addUnits", count: 50 },
@@ -134,7 +134,7 @@ test("a browser that does not even allow access to localStorage", () => {
 test("the panel is behind a small button at first", () => {
 	create();
 	const toggle = find(".ui-toggle"), body = document.getElementById(toggle.getAttribute("aria-controls")!)!;
-	expect([toggle.tagName, toggle.textContent]).toEqual(["BUTTON", "效能"]);
+	expect([toggle.tagName, toggle.getAttribute("aria-label")]).toEqual(["BUTTON", "Settings and performance"]);
 	expect([toggle.getAttribute("aria-expanded"), body.hidden]).toEqual(["false", true]);
 	toggle.click();
 	expect([toggle.getAttribute("aria-expanded"), body.hidden]).toEqual(["true", false]);
@@ -155,17 +155,17 @@ test("the game below does not notice clicks and scrolling on the panel", () => {
 
 const error = (reason: Extract<Message, { type: "error" }>["reason"]): Message => ({ type: "error", reason, detail: "HTTP <b>500</b>" });
 test.each<[Message, RegExp]>([
-	[{ type: "loading" }, /^載入中…$/],
-	[{ type: "loaded", seconds: 2.38, missing: [] }, /^載入 2\.4 秒$/],
-	[{ type: "loaded", seconds: 2, missing: ["a", "b"] }, /^載入 2\.0 秒，缺少素材：a、b$/],
-	[{ type: "loaded", seconds: 2, missing: ["a", "b", "c", "d", "e"] }, /a、b、c、d、e$/],
-	[{ type: "loaded", seconds: 2, missing: ["a", "b", "c", "d", "e", "f", "g"] }, /a、b、c、d、e，還有 2 個$/],
-	[{ type: "retrying", attempt: 3 }, /重試（第 3 次）/],
+	[{ type: "loading" }, /^Loading your Empire\.\.\.$/],
+	[{ type: "loaded", seconds: 2.38, missing: [] }, /^Loaded in 2\.4 seconds$/],
+	[{ type: "loaded", seconds: 2, missing: ["a", "b"] }, /^Loaded in 2\.0 seconds, missing pictures: a, b$/],
+	[{ type: "loaded", seconds: 2, missing: ["a", "b", "c", "d", "e"] }, /a, b, c, d, e$/],
+	[{ type: "loaded", seconds: 2, missing: ["a", "b", "c", "d", "e", "f", "g"] }, /a, b, c, d, e and 2 more$/],
+	[{ type: "retrying", attempt: 3 }, /trying again \(attempt 3\)/],
 	[error("offline"), /python webclient\/serve\.py.*HTTP <b>500<\/b>$/],
-	[error("noVillage"), /找不到存檔.*建立一座村莊/],
-	[error("badData"), /不相符.*重新載入.*更新/],
-	[error("graphics"), /WebGL 2.*硬體加速/],
-	[error("unknown"), /未預期的錯誤/],
+	[error("noVillage"), /no saved village.*Create one/],
+	[error("badData"), /do not match.*Reload.*update/],
+	[error("graphics"), /WebGL 2.*hardware acceleration/],
+	[error("unknown"), /There is a problem/],
 ])("message %j", (message, text) => {
 	create();
 	ui.showMessage(message);
@@ -193,10 +193,10 @@ test("names from outside are never HTML", () => {
 	expect(value("gpu")).toContain(name);
 	ui.showMessage({ type: "loaded", seconds: 1, missing: [name] });
 	expect(status().textContent).toContain(name);
-	expect(parent.querySelector("img")).toBeNull();
+	expect(parent.querySelector("img[src=x]")).toBeNull();
 	ui.showMessage({ type: "error", reason: "badData", detail: name });
 	expect(status().textContent).toContain(name);
-	expect(parent.querySelector("img")).toBeNull();
+	expect(parent.querySelector("img[src=x]")).toBeNull();
 });
 
 test("destroy removes elements, timers and listeners", () => {
@@ -214,4 +214,33 @@ test("destroy removes elements, timers and listeners", () => {
 	ui.showStats(STATS);
 	expect(vi.getTimerCount()).toBe(0);
 	ui.destroy();
+});
+
+test("full screen, only where the browser can do it", async () => {
+	create();
+	expect(find(".ui-screen").hidden).toBe(true);
+	ui.destroy();
+	const request = vi.fn(async () => { throw new Error("refused"); });
+	const page = document as unknown as Record<string, unknown>;
+	Object.defineProperty(document, "fullscreenEnabled", { value: true, configurable: true });
+	Object.defineProperty(document, "fullscreenElement", { value: null, configurable: true, writable: true });
+	document.documentElement.requestFullscreen = request;
+	try {
+		create();
+		const button = find(".ui-screen");
+		expect(button.hidden).toBe(false);
+		button.click();
+		expect(request).toHaveBeenCalledTimes(1);
+		page.fullscreenElement = document.documentElement;
+		document.dispatchEvent(new Event("fullscreenchange"));
+		expect(button.classList.contains("ui-on")).toBe(true);
+		ui.destroy();
+		page.fullscreenElement = null;
+		document.dispatchEvent(new Event("fullscreenchange"));
+		expect(button.classList.contains("ui-on")).toBe(true);	// does not listen any more
+	} finally {
+		delete page.fullscreenEnabled;
+		delete page.fullscreenElement;
+		delete (document.documentElement as Partial<HTMLElement>).requestFullscreen;
+	}
 });

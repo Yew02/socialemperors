@@ -1,7 +1,7 @@
-// Numbers and tools for whoever works on the client, behind a small button.
+// Numbers and tools for whoever works on the client, behind the button with the wheels.
 import { button, element, setText } from "./dom.ts";
 import { BUDGETS, loadSettings, saveSettings } from "./settings.ts";
-import { zhTW as texts } from "./texts.ts";
+import { texts } from "./texts.ts";
 import type { PanelStats, Settings, UiOptions } from "./types.ts";
 
 const MANY = 50;	// units for the performance test
@@ -70,12 +70,14 @@ export function createDeveloperPanel({ dispatch, onSettings, storage }: UiOption
 		element("label", "", texts.animation, animation),
 		element("label", "", footprints, " ", texts.footprints),
 		element("label", "", texts.budget, budget), hint,
-		button("ui-add", signal, () => dispatch({ type: "addUnits", count: MANY }), texts.addUnits(MANY)));
+		button("ui-brown ui-add", signal, () => dispatch({ type: "addUnits", count: MANY }), texts.addUnits(MANY)));
 	body.id = "ui-body";
 	body.hidden = true;
 
-	const toggle = element("button", "ui-toggle", texts.panel);
+	const toggle = element("button", "ui-toggle");
 	toggle.type = "button";
+	toggle.dataset.tip = texts.panel;
+	toggle.setAttribute("aria-label", texts.panel);
 	toggle.setAttribute("aria-controls", body.id);
 	toggle.setAttribute("aria-expanded", "false");
 	toggle.addEventListener("click", () => {
@@ -83,11 +85,12 @@ export function createDeveloperPanel({ dispatch, onSettings, storage }: UiOption
 		toggle.setAttribute("aria-expanded", String(!body.hidden));
 	}, { signal });
 
-	const panel = element("section", "ui-panel", toggle, body);
-	panel.setAttribute("aria-label", texts.panel);
+	body.setAttribute("role", "group");
+	body.setAttribute("aria-label", texts.panel);
 
 	return {
-		panel,
+		toggle,
+		body,
 		start: () => onSettings(settings),
 		show(current: PanelStats) {
 			ROWS.forEach((row, i) => setText(values[i]!, row.value(current)));

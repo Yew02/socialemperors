@@ -21,7 +21,7 @@ async function open(...entries: CatalogEntry[]) {
 }
 const cards = () => t.buttons(".ui-cards");
 const tabs = () => t.buttons("[role=tablist]");
-const reasons = () => cards().map(card => [card.disabled, card.querySelector(".ui-reason")!.textContent]);
+const reasons = () => cards().map(card => [card.getAttribute("aria-disabled") === "true", card.querySelector(".ui-reason")!.textContent]);
 
 afterEach(() => { t.ui.destroy(); t.parent.remove(); });
 
@@ -31,9 +31,9 @@ test("cards", async () => {
 		entry({ price: { resource: "cash", amount: 0 } }),
 	);
 	expect(t.dialog()!.getAttribute("aria-modal")).toBe("true");
-	expect(cards().map(card => card.textContent)).toEqual([`${EVIL}12,500佔地 2 × 3等級 3還能蓋 2 個`, "Mill I免費佔地 2 × 3等級 1"]);
-	expect(cards()[0]!.querySelector(".ui-price svg")!.getAttribute("aria-label")).toBe("金幣");
-	const pictures = [...t.parent.querySelectorAll<HTMLImageElement>(".ui-cards img")];
+	expect(cards().map(card => card.textContent)).toEqual([`${EVIL}COST: 12,500 `, "Mill ICOST: Free "]);
+	expect(cards()[0]!.querySelector<HTMLImageElement>(".ui-price img")!.alt).toBe("gold");
+	const pictures = [...t.parent.querySelectorAll<HTMLImageElement>(".ui-cards .ui-thumb img")];
 	expect(pictures.map(img => [img.getAttribute("src"), img.loading])).toEqual([["thumbs/mill.jpg", "lazy"], ["thumbs/mill.jpg", "lazy"]]);
 });
 
@@ -42,10 +42,10 @@ test("why something can not be bought, also after the resources changed", async 
 		entry(), entry({ level: 13 }), entry({ price: { resource: "wood", amount: 1500 } }), entry({ left: 0, level: 50 }),
 		entry({ price: { resource: "wood", amount: 200 }, level: 12, left: 1 }),
 	);
-	expect(reasons()).toEqual([[false, ""], [true, "需要等級 13"], [true, "還缺 1,300 木材"], [true, "已達數量上限"], [false, ""]]);
+	expect(reasons()).toEqual([[false, ""], [true, "Requires: Level 13"], [true, "Not enough wood"], [true, "Limit reached"], [false, ""]]);
 	const before = cards();
 	world.change({ level: 13, resources: { ...STATUS.resources, wood: 100 } });
-	expect(reasons()).toEqual([[false, ""], [false, ""], [true, "還缺 1,400 木材"], [true, "已達數量上限"], [true, "還缺 100 木材"]]);
+	expect(reasons()).toEqual([[false, ""], [false, ""], [true, "Not enough wood"], [true, "Limit reached"], [true, "Not enough wood"]]);
 	expect(cards()).toEqual(before);
 	before[2]!.click();
 	expect(t.dispatch).not.toHaveBeenCalled();
@@ -57,14 +57,14 @@ test("choosing one closes the shop and starts to build", async () => {
 	cards()[0]!.click();
 	expect(t.dialog()).toBeNull();
 	expect(t.actions()).toEqual([{ type: "startBuilding", kind: chosen.kind }]);
-	expect(t.text(".ui-placement .ui-price")).toBe("60");
+	expect(t.text(".ui-placement .ui-price")).toBe("COST:  60");
 	expect(document.activeElement).toBe(t.find(".ui-placement"));
 });
 
 test("categories", async () => {
 	await open(entry({ category: "decorations", kind: kind({ name: "Tree" }) }), entry(), entry({ category: "other", kind: kind({ name: "Nest" }) }));
 	expect(tabs().map(tab => [tab.textContent, tab.getAttribute("aria-selected"), tab.tabIndex]))
-		.toEqual([["房屋", "true", 0], ["裝飾", "false", -1], ["其他", "false", -1]]);
+		.toEqual([["Buildings", "true", 0], ["Decorations", "false", -1], ["Wonders", "false", -1]]);
 	expect(document.activeElement).toBe(tabs()[0]);
 	tabs()[1]!.click();
 	expect(cards().map(card => card.querySelector(".ui-name")!.textContent)).toEqual(["Tree"]);
@@ -76,10 +76,10 @@ test("categories", async () => {
 	expect(document.activeElement).toBe(tabs()[0]);
 	press(tabs()[0]!, "End");
 
-	t.button(".ui-head", "✕")!.click();
+	t.find(".ui-shop .ui-close")!.click();
 	t.find(".ui-build")!.click();
 	await settle();
-	expect(t.find("[aria-selected=true]")!.textContent).toBe("其他");	// the same as before
+	expect(t.find("[aria-selected=true]")!.textContent).toBe("Wonders");	// the same as before
 });
 
 test("loading, error, retry and empty", async () => {
@@ -87,20 +87,20 @@ test("loading, error, retry and empty", async () => {
 	const answers: { resolve: (entries: CatalogEntry[]) => void; reject: (error: Error) => void }[] = [];
 	start(() => new Promise((resolve, reject) => { answers.push({ resolve, reject }); }));
 	t.find(".ui-build")!.click();
-	expect(t.text(".ui-shelves")).toBe("正在載入商店…");
+	expect(t.text(".ui-shelves")).toBe("Loading...");
 	await settle();
 	answers[0]!.reject(new Error("offline"));
 	await settle();
-	expect(t.text(".ui-shelves")).toBe("無法載入商店，請再試一次。再試一次");
-	const retry = t.button(".ui-shelves", "再試一次")!;
+	expect(t.text(".ui-shelves")).toBe("The store could not be loaded. Please try again.Try again");
+	const retry = t.button(".ui-shelves", "Try again")!;
 	retry.focus();
 	retry.click();
-	expect(t.text(".ui-shelves")).toBe("正在載入商店…");
+	expect(t.text(".ui-shelves")).toBe("Loading...");
 	expect(document.activeElement).toBe(t.dialog());
 	await settle();
 	answers[1]!.resolve([]);
 	await settle();
-	expect(t.text(".ui-shelves")).toBe("目前沒有可以建造的東西。");
+	expect(t.text(".ui-shelves")).toBe("There is nothing to build at the moment.");
 	vi.restoreAllMocks();
 });
 
@@ -123,7 +123,7 @@ test("Escape, the cross and a click next to it close only the shop", async () =>
 	closed();
 	expect(press(window, "Escape")).toBe(false);
 	closed();
-	t.button(".ui-head", "✕")!.click();
+	t.find(".ui-shop .ui-close")!.click();
 	closed();
 	t.dialog()!.click();
 	expect(t.dialog()).not.toBeNull();
@@ -147,4 +147,48 @@ test("nothing reaches the game below", async () => {
 test("hundreds of entries: only the open category is built", async () => {
 	await open(...Array.from({ length: 600 }, (_, i) => entry({ category: i % 2 ? "houses" : "other" })));
 	expect(cards()).toHaveLength(300);
+});
+
+test("the kinds of buildings share a tab and can be shown alone", async () => {
+	const named = (name: string, category: CatalogEntry["category"]) => entry({ category, kind: kind({ name }) });
+	await open(named("House", "houses"), named("Mill", "resources"), named("Church", "village"), named("Tower", "defense"));
+	const names = () => cards().map(card => card.querySelector(".ui-name")!.textContent);
+	const pills = () => t.buttons(".ui-pills").map(pill => `${pill.textContent} ${pill.getAttribute("aria-pressed")}`);
+	expect(names()).toEqual(["House", "Mill", "Church"]);
+	expect(pills()).toEqual(["All true", "Houses false", "Resources false", "Miscellaneous false"]);
+	const pill = t.button(".ui-pills", "Resources")!;
+	pill.focus();
+	pill.click();
+	expect(names()).toEqual(["Mill"]);
+	expect(document.activeElement!.textContent).toBe("Resources");
+	tabs()[1]!.click();
+	expect([names(), pills()]).toEqual([["Tower"], []]);
+	tabs()[0]!.click();
+	expect(names()).toHaveLength(3);
+});
+
+test("details of a card, also with the keyboard and when it can not be bought", async () => {
+	await open(entry({ level: 50, left: 2 }), entry({ kind: kind({ name: "Tower", collect: null, attack: 7 }) }));
+	expect(t.text("[role=tooltip]")).toBeNull();
+	cards()[0]!.focus();
+	expect(document.activeElement).toBe(cards()[0]);
+	expect(t.text("[role=tooltip]")).toBe("Mill IEarns:250 Timer6 hLife1,200Size2x3Available2");
+	cards()[1]!.querySelector(".ui-name")!.dispatchEvent(new Event("pointerover", { bubbles: true }));
+	expect(t.text("[role=tooltip]")).toBe("TowerLife1,200Attack7 Size2x3");
+	t.find(".ui-cards")!.dispatchEvent(new Event("pointerleave"));
+	expect(t.text("[role=tooltip]")).toBeNull();
+});
+
+test("the arrows turn the pages", async () => {
+	await open(entry());
+	const list = t.find(".ui-cards")!, [previous, next] = [...t.parent.querySelectorAll<HTMLButtonElement>(".ui-arrow")];
+	Object.defineProperties(list, { clientWidth: { value: 500 }, scrollWidth: { value: 1200 } });
+	const scroll = () => { list.dispatchEvent(new Event("scroll")); return [list.scrollLeft, previous!.disabled, next!.disabled]; };
+	expect(scroll()).toEqual([0, true, false]);
+	next!.click();
+	expect(scroll()).toEqual([426, false, false]);	// three whole cards
+	list.scrollLeft = 700;
+	expect(scroll()).toEqual([700, false, true]);
+	previous!.click();
+	expect(scroll()).toEqual([274, false, false]);
 });

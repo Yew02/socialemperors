@@ -5,12 +5,12 @@ import type { UiOptions } from "./types.ts";
 
 export type Thumbnail = (kind: Kind, label?: string) => HTMLElement;
 
-/** A picture of a kind that is only loaded when it is nearly visible, or a drawing if there is none. */
+/** A picture of a kind that is only loaded when it is nearly visible, or one for all if there is none. */
 export function createThumbnails(address: UiOptions["thumbnail"], signal: AbortSignal): Thumbnail {
 	const missing = new Set<string>();
 	return (kind, label) => {
 		const box = element("span", "ui-thumb");
-		const fallback = () => box.replaceChildren(icon(kind.unit ? "helmet" : "house", label));
+		const fallback = () => box.replaceChildren(icon(kind.unit ? "unit" : "buildings", label));
 		if (missing.has(kind.image)) {
 			fallback();
 			return box;

@@ -1,6 +1,6 @@
 // Windows in the middle of the screen. Only one is open, and nothing else can be used meanwhile.
 import { button, element } from "./dom.ts";
-import { zhTW as texts } from "./texts.ts";
+import { texts } from "./texts.ts";
 
 export interface DialogOptions {
 	readonly title: string;
@@ -77,7 +77,7 @@ export function createDialogs(behind: readonly HTMLElement[], fallback: () => HT
 			title.id = "ui-dialog-title";
 			const head = element("header", "ui-head", title);
 			if (!options.fixed) {
-				const cross = button("ui-close", listeners.signal, finish, "✕");
+				const cross = button("ui-close", listeners.signal, finish);
 				cross.setAttribute("aria-label", texts.close);
 				head.append(cross);
 			}

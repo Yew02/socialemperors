@@ -1,92 +1,187 @@
-// The window with everything that can be built.
+// The window with everything that can be built, arranged like the store of the original.
 import type { Dialogs } from "./dialog.ts";
 import { arrowKeys, button, element, setText } from "./dom.ts";
 import { icon } from "./icons.ts";
-import { zhTW as texts } from "./texts.ts";
+import type { Icon } from "./icons.ts";
+import { RESOURCES } from "./resources.ts";
+import { texts } from "./texts.ts";
 import type { Thumbnail } from "./thumbnail.ts";
 import type { CatalogEntry, Status } from "../game/types.ts";
 
 type Category = CatalogEntry["category"];
-const CATEGORIES: readonly Category[] = ["houses", "resources", "village", "army", "defense", "decorations", "other"];
+interface Shelf { readonly picture: Icon; readonly name: string; readonly categories: readonly Category[] }
+
+const SHELVES: readonly Shelf[] = [
+	{ picture: "buildings", name: texts.buildings, categories: ["houses", "resources", "village"] },
+	{ picture: "decorations", name: texts.categories.decorations, categories: ["decorations"] },
+	{ picture: "defense", name: texts.categories.defense, categories: ["defense"] },
+	{ picture: "army", name: texts.categories.army, categories: ["army"] },
+	{ picture: "wonders", name: texts.categories.other, categories: ["other"] },
+];
+
+const COLUMN = 142;	// a card and the gap, see shop.css
 
 /** Why it can not be bought now, null: it can. */
 export function obstacle({ price, level, left }: CatalogEntry, status: Status): string | null {
 	if (left !== null && left <= 0) return texts.limitReached;
 	if (status.level < level) return texts.needsLevel(texts.number(level));
-	const missing = price.amount - status.resources[price.resource];
-	return missing > 0 ? texts.needsMore(texts.number(missing), texts.resources[price.resource]) : null;
+	return price.amount > status.resources[price.resource] ? texts.needsMore(texts.resources[price.resource]) : null;
+}
+
+/** The bubble with the details of a card, there is only one. */
+function createBubble() {
+	const bubble = element("div", "ui-bubble");
+	bubble.id = "ui-shop-bubble";
+	bubble.setAttribute("role", "tooltip");
+	bubble.hidden = true;
+	return {
+		bubble,
+		hide() { bubble.hidden = true; },
+		show({ kind, left }: CatalogEntry, card: HTMLElement, cards: HTMLElement) {
+			const rows: [string, ...(Node | string)[]][] = [];
+			const { collect } = kind;
+			if (collect) {
+				rows.push([texts.earns, texts.number(collect.amount), " ", icon(collect.resource, texts.resources[collect.resource])]);
+				rows.push([texts.timer, texts.duration(collect.seconds)]);
+			}
+			rows.push([texts.life, texts.number(kind.life)]);
+			if (kind.attack > 0) rows.push([texts.attack, texts.number(kind.attack), " ", icon("attack")]);
+			rows.push([texts.sizeLabel, texts.size(kind.width, kind.height)]);
+			if (left !== null) rows.push([texts.leftLabel, texts.number(Math.max(0, left))]);
+			bubble.replaceChildren(element("strong", "", kind.name),
+				element("dl", "", ...rows.flatMap(([label, ...value]) => [element("dt", "", label), element("dd", "", ...value)])));
+			bubble.hidden = false;
+			// The middle of the card, but never out of the window.
+			const middle = cards.offsetLeft + card.offsetLeft - cards.scrollLeft + card.offsetWidth / 2, half = bubble.offsetWidth / 2;
+			const x = Math.max(half, Math.min(middle, cards.offsetLeft + cards.offsetWidth + 12 - half));
+			bubble.style.left = `${x}px`;
+			bubble.style.setProperty("--arrow", `${middle - x}px`);
+			bubble.style.top = `${cards.offsetTop + card.offsetTop - cards.scrollTop + 26}px`;
+		},
+	};
 }
 
 export function createShop(
 	thumbnail: Thumbnail, dialogs: Dialogs, load: () => Promise<readonly CatalogEntry[]>,
 	status: () => Status | undefined, onChoose: (entry: CatalogEntry) => void,
 ) {
-	let category: Category = "houses";	// opened again with the same one
+	// opened again with the same ones
+	let shelf = SHELVES[0]!;
+	let category: Category | null = null;	// null: all of the shelf
 	let close: (() => void) | null = null;
 	let updates: (() => void)[] = [];	// of the visible cards
 
 	function card(entry: CatalogEntry, signal: AbortSignal) {
-		const { kind, price, level, left } = entry;
+		const { kind, price } = entry;
 		const reason = element("span", "ui-reason");
-		const cost = element("span", "ui-price", icon(price.resource, texts.resources[price.resource]), price.amount > 0 ? texts.number(price.amount) : texts.free);
-		const details = element("span", "ui-details",
-			element("span", "", texts.size(kind.width, kind.height)),
-			element("span", "", texts.level(texts.number(level))));
-		if (left !== null && left > 0) details.append(element("span", "", texts.left(texts.number(left))));
 		const result = button("ui-card", signal, () => {
+			if (result.getAttribute("aria-disabled") === "true") return;	// can still get the focus, for the details
 			close?.();
 			onChoose(entry);
-		}, thumbnail(kind), element("span", "ui-name", kind.name), cost, details, reason);
+		},
+		element("span", "ui-name", kind.name), thumbnail(kind), reason,
+		element("span", "ui-price", element("small", "", texts.cost), " ",
+			element("span", "ui-number", price.amount > 0 ? texts.number(price.amount) : texts.free), " ", icon(price.resource, texts.resources[price.resource])));
+		result.setAttribute("aria-describedby", "ui-shop-bubble");
+		if (kind.name.length > 13) result.classList.add("ui-long");
 		updates.push(() => {
 			const now = status(), problem = now ? obstacle(entry, now) : null;
-			result.disabled = problem !== null;
+			result.setAttribute("aria-disabled", String(problem !== null));
 			setText(reason, problem ?? "");
 		});
 		return result;
 	}
 
-	function shelves(entries: readonly CatalogEntry[], signal: AbortSignal): Node[] {
-		const groups = CATEGORIES
-			.map(name => ({ name, entries: entries.filter(entry => entry.category === name) }))
-			.filter(group => group.entries.length > 0);
-		if (!groups.length) return [element("p", "ui-empty", texts.catalogEmpty)];
+	function wallet() {
+		const numbers = RESOURCES.map(resource => ({ resource, value: element("span", "ui-number") }));
+		const list = element("ul", "ui-wallet", ...numbers.map(({ resource, value }) => element("li", "", icon(resource, texts.resources[resource]), " ", value)));
+		const update = () => {
+			const now = status();
+			if (now) for (const { resource, value } of numbers) setText(value, texts.number(now.resources[resource]));
+		};
+		return { list, update };
+	}
 
-		const panel = element("div", "ui-cards");
-		panel.id = "ui-shop-cards";
-		panel.setAttribute("role", "tabpanel");
-		const tabs = groups.map(group => {
-			const tab = button("ui-tab", signal, () => show(group.name), texts.categories[group.name]);
-			tab.id = `ui-tab-${group.name}`;
+	function shelves(entries: readonly CatalogEntry[], signal: AbortSignal): Node[] {
+		const present = SHELVES.filter(({ categories }) => entries.some(entry => categories.includes(entry.category)));
+		if (!present.length) return [element("p", "ui-empty", texts.catalogEmpty)];
+
+		const cards = element("div", "ui-cards"), { bubble, show: showBubble, hide: hideBubble } = createBubble();
+		cards.id = "ui-shop-cards";
+		cards.setAttribute("role", "tabpanel");
+		const tabs = present.map(one => {
+			const tab = button("ui-tab", signal, () => { category = null; show(one); }, icon(one.picture), element("span", "ui-word", one.name));
+			tab.id = `ui-tab-${one.picture}`;
 			tab.setAttribute("role", "tab");
-			tab.setAttribute("aria-controls", panel.id);
+			tab.setAttribute("aria-controls", cards.id);
 			return tab;
 		});
-		const bar = element("div", "ui-tabs", ...tabs);
+		const bar = element("div", "ui-tabs", ...tabs), pills = element("div", "ui-pills");
 		bar.setAttribute("role", "tablist");
 		arrowKeys(bar, signal, () => tabs, tab => tab.click());
 
-		let cards = new AbortController();
-		signal.addEventListener("abort", () => cards.abort(), { once: true });
-		function show(name: Category) {
-			category = name;
-			groups.forEach((group, i) => {
-				const active = group.name === name;
-				tabs[i]!.setAttribute("aria-selected", String(active));
-				tabs[i]!.tabIndex = active ? 0 : -1;
+		const turn = (pages: number) => { cards.scrollLeft += pages * COLUMN * Math.max(1, Math.floor(cards.clientWidth / COLUMN)); };
+		const previous = button("ui-arrow", signal, () => turn(-1)), next = button("ui-arrow ui-next", signal, () => turn(1));
+		previous.setAttribute("aria-label", texts.previous);
+		next.setAttribute("aria-label", texts.next);
+		const updateArrows = () => {
+			previous.disabled = cards.scrollLeft <= 1;
+			next.disabled = cards.scrollLeft + cards.clientWidth >= cards.scrollWidth - 1;
+		};
+		cards.addEventListener("scroll", () => { updateArrows(); hideBubble(); }, { signal, passive: true });
+		window.addEventListener("resize", updateArrows, { signal });
+		cards.addEventListener("wheel", event => {	// a mouse only has a wheel for up and down
+			if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) cards.scrollBy({ left: event.deltaY, behavior: "instant" });
+		}, { signal, passive: true });
+
+		let shown: readonly CatalogEntry[] = [];
+		const point = (event: Event) => {
+			const target = event.target instanceof Element ? event.target.closest<HTMLElement>(".ui-card") : null;
+			const entry = target ? shown[[...cards.children].indexOf(target)] : undefined;
+			if (target && entry) showBubble(entry, target, cards);
+			else hideBubble();
+		};
+		for (const type of ["pointerover", "focusin"]) cards.addEventListener(type, point, { signal });
+		for (const type of ["pointerleave", "focusout"]) cards.addEventListener(type, hideBubble, { signal });
+
+		let listeners = new AbortController();
+		signal.addEventListener("abort", () => listeners.abort(), { once: true });
+		function show(one: Shelf) {
+			shelf = one;
+			listeners.abort();
+			listeners = new AbortController();
+			tabs.forEach((tab, i) => {
+				const active = present[i] === one;
+				tab.setAttribute("aria-selected", String(active));
+				tab.tabIndex = active ? 0 : -1;
 			});
-			panel.setAttribute("aria-labelledby", `ui-tab-${name}`);
-			cards.abort();
-			cards = new AbortController();
+			cards.setAttribute("aria-labelledby", `ui-tab-${one.picture}`);
+
+			const choices = one.categories.filter(name => entries.some(entry => entry.category === name));
+			if (category && !choices.includes(category)) category = null;
+			const again = pills.contains(document.activeElement);
+			pills.replaceChildren(...choices.length > 1 ? [null, ...choices].map(name => {
+				const pill = button("ui-pill", listeners.signal, () => { category = name; show(one); }, name ? texts.categories[name] : texts.all);
+				pill.setAttribute("aria-pressed", String(name === category));
+				return pill;
+			}) : []);
+			if (again) pills.querySelector<HTMLElement>("[aria-pressed=true]")?.focus();
+
+			shown = entries.filter(entry => category ? entry.category === category : one.categories.includes(entry.category));
 			updates = [];
-			panel.replaceChildren(...groups.find(group => group.name === name)!.entries.map(entry => card(entry, cards.signal)));
-			panel.scrollTop = 0;
+			cards.replaceChildren(...shown.map(entry => card(entry, listeners.signal)));
+			cards.scrollLeft = 0;
+			hideBubble();
 			update();
+			requestAnimationFrame(() => { if (!signal.aborted) updateArrows(); });	// after the layout
 		}
-		show(groups.some(group => group.name === category) ? category : groups[0]!.name);
-		return [bar, panel];
+		show(present.includes(shelf) ? shelf : present[0]!);
+		return [bar, pills, previous, cards, next, bubble];
 	}
 
+	let updateWallet = () => {};
 	function update() {
+		updateWallet();
 		for (const one of updates) one();
 	}
 
@@ -96,6 +191,9 @@ export function createShop(
 				title: texts.build,
 				className: "ui-shop",
 				content(signal) {
+					const purse = wallet();
+					updateWallet = purse.update;
+					updateWallet();
 					const box = element("div", "ui-shelves");
 					box.setAttribute("aria-live", "polite");
 					const fill = async () => {
@@ -112,13 +210,13 @@ export function createShop(
 						} catch (error) {
 							if (signal.aborted) return;
 							console.error(error);
-							box.replaceChildren(element("div", "ui-empty", element("p", "", texts.catalogError), button("ui-main", signal, fill, texts.retry)));
+							box.replaceChildren(element("div", "ui-empty", element("p", "", texts.catalogError), button("ui-brown", signal, fill, texts.retry)));
 						}
 					};
 					void fill();
-					return { nodes: [box] };
+					return { nodes: [purse.list, box] };
 				},
-				onClose: () => { close = null; updates = []; },
+				onClose: () => { close = null; updates = []; updateWallet = () => {}; },
 			});
 		},
 		/** After the resources or the level changed. */

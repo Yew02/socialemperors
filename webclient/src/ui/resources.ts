@@ -1,33 +1,34 @@
-// The bar at the top: who plays, the level, and what the player owns.
+// The top of the screen: what the player owns, the level, and the name of the village.
 import { element, setText } from "./dom.ts";
-import { icon } from "./icons.ts";
-import { zhTW as texts } from "./texts.ts";
+import { texts } from "./texts.ts";
 import type { Resource, Status } from "../game/types.ts";
 
-export const RESOURCES: readonly Resource[] = ["gold", "wood", "stone", "food", "cash"];
+export const RESOURCES: readonly Resource[] = ["gold", "wood", "food", "stone", "cash"];
 const HIGHLIGHT_MS = 1000;
+const LONG = 21;	// characters that fit on the bar in the normal size
 
-export function createResourceBar() {
-	const name = element("strong", "ui-name"), level = element("span", "ui-level");
-	const fill = element("span", "ui-fill"), progress = element("span", "ui-progress", fill);
+function createCounter(resource: Resource) {
+	const value = element("span", "ui-number");
+	value.dataset.resource = resource;
+	const item = element("li", `ui-${resource}`, element("span", "ui-hidden", texts.resources[resource]), " ", value);
+	item.dataset.tip = texts.resourceHints[resource];
+	return { resource, item, value, shown: null as number | null, timer: undefined as ReturnType<typeof setTimeout> | undefined };
+}
+
+export function createResourceBar(badge: HTMLElement) {
+	const name = element("strong", "ui-name"), level = element("span", "ui-number"), star = element("span", "ui-star", level);
+	const fill = element("span", "ui-fill"), experience = element("span", "ui-xp");
+	const progress = element("div", "ui-progress", fill, experience);
 	progress.setAttribute("role", "progressbar");
 	progress.setAttribute("aria-valuemin", "0");
 	progress.setAttribute("aria-valuemax", "100");
-	const experience = element("span", "ui-xp");
 
-	const list = element("ul", "ui-resources");
-	const counters = RESOURCES.map(resource => {
-		const value = element("span", "ui-number");
-		value.dataset.resource = resource;
-		const item = element("li", "", icon(resource, texts.resources[resource]), value);
-		item.title = texts.resources[resource];
-		list.append(item);
-		return { resource, value, shown: null as number | null, timer: undefined as ReturnType<typeof setTimeout> | undefined };
-	});
-
+	const counters = RESOURCES.map(createCounter);
+	const cash = counters.at(-1)!;
 	const bar = element("section", "ui-bar",
-		element("div", "ui-player", element("div", "ui-who", name, level), progress, experience),
-		list);
+		element("ul", "ui-resources", ...counters.filter(counter => counter !== cash).map(({ item }) => item)),
+		element("div", "ui-middle", element("div", "ui-experience", progress, star), element("ul", "ui-wealth", cash.item)),
+		element("div", "ui-empire", name, badge));
 	bar.setAttribute("aria-label", texts.status);
 	bar.hidden = true;
 
@@ -44,14 +45,18 @@ export function createResourceBar() {
 			bar.hidden = false;
 			setText(name, status.player?.name || texts.noName);
 			name.title = name.textContent;
-			setText(level, texts.level(texts.number(status.level)));
+			name.classList.toggle("ui-long", name.title.length > 13);
+			setText(level, texts.number(status.level));
+			star.dataset.tip = texts.level(texts.number(status.level));
 			const { xp, levelStart, nextLevel } = status;
-			const text = nextLevel === null ? texts.highestLevel : texts.experience(texts.number(xp), texts.number(nextLevel));
+			const numbers = [xp, nextLevel ?? 0].map(texts.number) as [string, string];
+			const short = nextLevel === null ? texts.highestLevel : texts.experienceShort(...numbers);
 			const percent = nextLevel === null ? 100 : nextLevel > levelStart ? Math.min(100, Math.max(0, Math.floor((xp - levelStart) / (nextLevel - levelStart) * 100))) : 0;
-			setText(experience, text);
-			fill.style.width = `${percent}%`;
+			setText(experience, short);
+			experience.classList.toggle("ui-long", short.length > LONG);
+			fill.style.clipPath = `inset(0 ${100 - percent}% 0 0)`;
 			progress.setAttribute("aria-valuenow", String(percent));
-			progress.setAttribute("aria-valuetext", text);
+			progress.setAttribute("aria-valuetext", nextLevel === null ? texts.highestLevel : texts.experience(...numbers));
 
 			for (const counter of counters) {
 				const amount = status.resources[counter.resource], { shown, value } = counter;

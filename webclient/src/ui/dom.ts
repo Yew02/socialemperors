@@ -1,4 +1,6 @@
 // Small helpers for plain HTML.
+import { icon } from "./icons.ts";
+import type { Icon } from "./icons.ts";
 
 /** Children are always text or elements, never HTML: names come from outside. */
 export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]) {
@@ -9,9 +11,17 @@ export function element<K extends keyof HTMLElementTagNameMap>(tag: K, className
 }
 
 export function button(className: string, signal: AbortSignal, onClick: () => void, ...children: (Node | string)[]) {
-	const result = element("button", `ui-button ${className}`, ...children);
+	const result = element("button", className, ...children);
 	result.type = "button";
 	result.addEventListener("click", onClick, { signal });
+	return result;
+}
+
+/** A button that is a picture with a word below it, like the tools of the original. */
+export function tool(name: Icon, signal: AbortSignal, onClick: () => void, label: string, key?: string) {
+	const word = element("span", "ui-word", label);
+	const result = button("ui-tool", signal, onClick, icon(name), word);
+	if (key) word.append(" ", element("kbd", "", key));
 	return result;
 }
 

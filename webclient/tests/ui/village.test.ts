@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { zhTW } from "../../src/ui/texts.ts";
+import { en, zhTW } from "../../src/ui/texts.ts";
 import { EVIL, fakeWorld, kind, knight, press, setup, STATUS } from "./fakeWorld.ts";
 import type { FakeWorld } from "./fakeWorld.ts";
 import type { Refusal, Status } from "../../src/game/types.ts";
@@ -27,6 +27,16 @@ afterEach(() => {
 test("durations", () => {
 	expect([-5, 0, 0.2, 59, 60, 61, 3600, 3725, 86400, 90061].map(zhTW.duration)).toEqual(
 		["0 秒", "0 秒", "1 秒", "59 秒", "1 分", "1 分 1 秒", "1 小時", "1 小時 2 分", "1 天", "1 天 1 小時"]);
+	expect([0, 61, 3725, 90061].map(en.duration)).toEqual(["0 s", "1 min 1 s", "1 h 2 min", "1 d 1 h"]);
+});
+
+const names = (value: unknown, path = ""): string[] => typeof value === "object" && value !== null
+	? Object.entries(value).flatMap(([key, part]) => names(part, `${path}.${key}`)) : [`${path}: ${typeof value}`];
+test("both languages have all texts, and the page says which one is used", () => {
+	expect(names(en).sort()).toEqual(names(zhTW).sort());
+	expect(names(en).length).toBeGreaterThan(100);
+	expect(JSON.stringify([en, zhTW])).not.toContain('""');
+	expect(document.documentElement.lang).toBe("en");
 });
 
 test("nothing of the village is shown before there is one", () => {
@@ -39,18 +49,19 @@ test("nothing of the village is shown before there is one", () => {
 
 test("resource bar", () => {
 	attach();
-	expect(t.text(".ui-who")).toBe("Arthur等級 12");
-	expect(t.text(".ui-xp")).toBe("經驗值 1,500 / 6,000");
+	expect([t.text(".ui-name"), t.text(".ui-star")]).toEqual(["Arthur", "12"]);
+	expect(t.text(".ui-xp")).toBe("1,500/6,000");
+	expect(t.find("[role=progressbar]")!.getAttribute("aria-valuetext")).toBe("XP: 1,500 / 6,000");
 	expect(t.find("[role=progressbar]")!.getAttribute("aria-valuenow")).toBe("25");
 	expect(["gold", "wood", "stone", "food", "cash"].map(name => amount(name).textContent)).toEqual(["1,234,567", "200", "30", "4,000", "5"]);
 	world.change({ nextLevel: null });
-	expect(t.text(".ui-xp")).toBe("已達最高等級");
+	expect(t.text(".ui-xp")).toBe("Highest level");
 	expect(t.find("[role=progressbar]")!.getAttribute("aria-valuenow")).toBe("100");
 	world.change({ player: null });
-	expect(t.text(".ui-who .ui-name")).toBe("村莊");
+	expect(t.text(".ui-name")).toBe("Empire");
 	world.change({ player: { id: "1", name: EVIL } });
-	expect(t.text(".ui-who .ui-name")).toBe(EVIL);
-	expect(t.parent.querySelector("img")).toBeNull();
+	expect(t.text(".ui-name")).toBe(EVIL);
+	expect(t.parent.querySelector("img[src=x]")).toBeNull();
 });
 
 test("only numbers that change are highlighted, for a short time", () => {
@@ -70,20 +81,20 @@ test("a building that counts down until it can be collected", () => {
 	world.put(1, kind(), now() + 62);
 	world.select(1);
 	expect(t.text(".ui-selection h2")).toBe("Mill I");
-	expect(t.text(".ui-selection")).toContain("生命 1,200");
-	expect(t.text(".ui-selection")).toContain("每 6 小時產出 250 食物");
-	expect(t.text(".ui-selection")).not.toContain("攻擊");
-	expect(t.find<HTMLImageElement>(".ui-selection img")!.getAttribute("src")).toBe("thumbs/mill.jpg");
-	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["收集", "搬移", "出售"]);
-	const collect = t.button(".ui-selection", "收集")!;
-	expect([t.text(".ui-ready"), collect.disabled]).toEqual(["1 分 2 秒後可以收集", true]);
+	expect(t.text(".ui-selection")).toContain("Life 1,200");
+	expect(t.text(".ui-selection")).toContain("Earns:  250");
+	expect(t.text(".ui-selection")).not.toContain("Attack");
+	expect(t.find<HTMLImageElement>(".ui-selection .ui-thumb img")!.getAttribute("src")).toBe("thumbs/mill.jpg");
+	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Collect", "Move", "Sell"]);
+	const collect = t.button(".ui-selection", "Collect")!;
+	expect([t.text(".ui-ready"), collect.disabled]).toEqual(["Next Collection: 1 min 2 s", true]);
 	vi.advanceTimersByTime(1000);
-	expect(t.text(".ui-ready")).toBe("1 分 1 秒後可以收集");
+	expect(t.text(".ui-ready")).toBe("Next Collection: 1 min 1 s");
 	vi.advanceTimersByTime(60_000);
-	expect([t.text(".ui-ready"), collect.disabled]).toEqual(["1 秒後可以收集", true]);
+	expect([t.text(".ui-ready"), collect.disabled]).toEqual(["Next Collection: 1 s", true]);
 	vi.advanceTimersByTime(1000);
-	expect([t.text(".ui-ready"), collect.disabled]).toEqual(["可以收集", false]);
-	expect(t.button(".ui-selection", "收集")).toBe(collect);	// not built again
+	expect([t.text(".ui-ready"), collect.disabled]).toEqual(["Ready to Collect!", false]);
+	expect(t.button(".ui-selection", "Collect")).toBe(collect);	// not built again
 	expect(vi.getTimerCount()).toBe(0);
 	collect.click();
 	expect(t.actions()).toEqual([{ type: "collect", id: 1 }]);
@@ -91,7 +102,7 @@ test("a building that counts down until it can be collected", () => {
 	// the object can be replaced by the game
 	world.put(1, kind(), now() + 21600);
 	world.emit({ type: "status" });
-	expect([t.text(".ui-ready"), collect.disabled]).toEqual(["6 小時後可以收集", true]);
+	expect([t.text(".ui-ready"), collect.disabled]).toEqual(["Next Collection: 6 h", true]);
 	world.select();
 	expect(t.text(".ui-selection")).toBeNull();
 	expect(vi.getTimerCount()).toBe(0);
@@ -101,9 +112,9 @@ test("a building that produces nothing and can not be sold", () => {
 	attach();
 	world.put(1, kind({ collect: null, sell: null }));
 	world.select(1);
-	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["搬移"]);
+	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Move"]);
 	expect(t.find(".ui-ready")).toBeNull();
-	t.button(".ui-selection", "搬移")!.click();
+	t.button(".ui-selection", "Move")!.click();
 	expect(t.actions()).toEqual([{ type: "startMoving", id: 1 }]);
 });
 
@@ -111,8 +122,27 @@ test("one unit", () => {
 	attach();
 	world.put(1, knight);
 	world.select(1);
-	expect(t.text(".ui-selection")).toBe("Knight生命 90攻擊 35點一下地面，就會走過去");
+	expect(t.text(".ui-selection")).toBe("KnightLife 90 35 0Click on the desired place of the map to move there");
+	expect([...t.parent.querySelectorAll<HTMLImageElement>(".ui-fact img")].map(img => img.alt)).toEqual(["Attack", "Speed"]);
 	expect(t.buttons(".ui-selection")).toEqual([]);
+});
+
+test("what belongs to somebody else can only be looked at", () => {
+	attach();
+	world.put(1, knight, null, false);
+	world.put(2, kind(), now() - 5, false);
+	world.select(1);
+	expect(t.text(".ui-selection")).toBe("KnightLife 90 35 0");
+	expect(t.find(".ui-selection .ui-thumb img")).not.toBeNull();
+	world.select(2);
+	expect(t.text(".ui-selection")).toContain("Mill I");
+	expect(t.buttons(".ui-selection")).toEqual([]);
+	world.select(1, 2);
+	expect(t.find(".ui-walk")).toBeNull();
+	world.select(2);
+	world.put(2, kind(), now() - 5);	// a building that was busy is free again
+	world.emit({ type: "status" });
+	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Collect", "Move", "Sell"]);
 });
 
 test("several things are counted by kind", () => {
@@ -120,10 +150,10 @@ test("several things are counted by kind", () => {
 	const mill = kind();
 	for (let id = 1; id <= 12; id++) world.put(id, id <= 2 ? mill : knight);
 	world.select(...world.things.keys());
-	expect(t.text(".ui-selection h2")).toBe("已選取 12 個");
-	expect([...t.parent.querySelectorAll<HTMLElement>(".ui-kinds li")].map(li => [li.title, li.textContent, li.querySelector("img")!.alt]))
+	expect(t.text(".ui-selection h2")).toBe("12 selected");
+	expect([...t.parent.querySelectorAll<HTMLElement>(".ui-kinds li")].map(li => [li.dataset.tip, li.textContent, li.querySelector("img")!.alt]))
 		.toEqual([["Mill I", "×2", "Mill I"], ["Knight", "×10", "Knight"]]);
-	expect(t.text(".ui-walk")).toBe("點一下地面，就會走過去");
+	expect(t.text(".ui-walk")).toBe("Click on the desired place of the map to move there");
 	const list = t.find(".ui-kinds");
 	world.change({});
 	expect(t.find(".ui-kinds")).toBe(list);
@@ -139,27 +169,26 @@ test("a missing picture becomes a drawing, and is not asked for again", () => {
 	world.put(1, kind());
 	world.put(2, knight);
 	world.select(1);
-	t.find(".ui-selection img")!.dispatchEvent(new Event("error"));
-	expect(t.find(".ui-selection img")).toBeNull();
-	expect(t.find(".ui-selection .ui-thumb svg")).not.toBeNull();
+	t.find(".ui-selection .ui-thumb img")!.dispatchEvent(new Event("error"));
+	expect(t.find(".ui-selection .ui-thumb img")!.className).toBe("ui-icon ui-icon-buildings");
 	world.select(1, 2);
-	expect([...t.parent.querySelectorAll(".ui-kinds img")].map(img => img.getAttribute("src"))).toEqual(["thumbs/knight.jpg"]);
-	expect(t.find(".ui-kinds svg")!.getAttribute("aria-label")).toBe("Mill I");
+	expect([...t.parent.querySelectorAll(".ui-kinds img:not(.ui-icon)")].map(img => img.getAttribute("src"))).toEqual(["thumbs/knight.jpg"]);
+	expect(t.find<HTMLImageElement>(".ui-kinds .ui-icon")!.alt).toBe("Mill I");
 });
 
 test("selling asks first", () => {
 	attach();
 	world.put(1, kind({ name: EVIL }));
 	world.select(1);
-	const sell = t.button(".ui-selection", "出售")!;
+	const sell = t.button(".ui-selection", "Sell")!;
 	sell.focus();
 	sell.click();
 	expect(t.dispatch).not.toHaveBeenCalled();
-	expect(t.dialog()!.textContent).toContain(`要出售 ${EVIL} 嗎？`);
-	expect(t.dialog()!.textContent).toContain("你會得到 5 木材。");
-	expect(document.activeElement!.textContent).toBe("取消");
+	expect(t.dialog()!.textContent).toContain(EVIL);
+	expect(t.dialog()!.textContent).toContain("Do you really want to sell this for 5 wood?");
+	expect(document.activeElement!.textContent).toBe("NO");
 	expect(t.find(".ui-main-layer")!.inert).toBe(true);
-	t.button("[role=alertdialog]", "取消")!.click();
+	t.button("[role=alertdialog]", "NO")!.click();
 	expect(t.dialog()).toBeNull();
 	expect(document.activeElement).toBe(sell);
 	expect(t.find(".ui-main-layer")!.inert).toBe(false);
@@ -168,7 +197,7 @@ test("selling asks first", () => {
 	expect(press(document.body, "Escape")).toBe(false);	// the focus can be outside
 	expect(t.dialog()).toBeNull();
 	sell.click();
-	t.button("[role=alertdialog]", "出售")!.click();
+	t.button("[role=alertdialog]", "YES")!.click();
 	expect(t.dialog()).toBeNull();
 	expect(t.actions()).toEqual([{ type: "sell", id: 1 }]);
 });
@@ -177,8 +206,8 @@ test("selling for nothing says so, and the question goes away with the building"
 	attach();
 	const thing = world.put(1, kind({ sell: { resource: "cash", amount: 0 } }));
 	world.select(1);
-	t.button(".ui-selection", "出售")!.click();
-	expect(t.text(".ui-gain")).toBe("你不會得到任何東西。");
+	t.button(".ui-selection", "Sell")!.click();
+	expect(t.dialog()!.textContent).toContain("You will not get anything for it!");
 	world.things.delete(1);
 	world.emit({ type: "removed", thing });
 	expect(t.dialog()).toBeNull();
@@ -195,16 +224,16 @@ test("placing something new", () => {
 	expect(t.text(".ui-selection")).toBeNull();
 	expect(t.text(".ui-build")).toBeNull();
 	expect(t.text(".ui-placement h2")).toBe("Mill I");
-	expect([t.text(".ui-what"), t.text(".ui-state")]).toEqual(["新建築", "這裡不能放"]);
+	expect([t.text(".ui-what"), t.text(".ui-state")]).toEqual(["New building", "It can not be placed here"]);
 	const [rotate, confirm, cancel] = t.buttons(".ui-placement");
-	expect([rotate, confirm, cancel].map(b => b!.textContent)).toEqual(["旋轉 R", "放這裡", "取消 Esc"]);
+	expect([rotate, confirm, cancel].map(b => b!.textContent)).toEqual(["Rotate R", "Place", "Cancel Esc"]);
 	expect(confirm!.disabled).toBe(true);
 	world.place({ allowed: true });
-	expect([t.text(".ui-state"), confirm!.disabled]).toEqual(["可以放在這裡", false]);
+	expect([t.text(".ui-state"), confirm!.disabled]).toEqual(["It can be placed here", false]);
 	for (const button of [rotate, confirm, cancel]) button!.click();
 	expect(t.actions()).toEqual([{ type: "rotate" }, { type: "confirm" }, { type: "cancel" }]);
 	world.place({ waiting: true });
-	expect([t.text(".ui-state"), confirm!.disabled]).toEqual(["等待伺服器回應…", true]);
+	expect([t.text(".ui-state"), confirm!.disabled]).toEqual(["Waiting for the server...", true]);
 	world.place(null);
 	expect(t.text(".ui-placement")).toBeNull();
 	expect(t.text(".ui-selection h2")).toBe("Mill I");
@@ -214,9 +243,9 @@ test("placing something new", () => {
 test("moving a building that has only one side", () => {
 	attach();
 	world.place({ thing: world.put(1, kind()), kind: kind({ orientations: 1 }) });
-	expect(t.text(".ui-what")).toBe("搬移中");
+	expect(t.text(".ui-what")).toBe("Moving");
 	expect(t.text(".ui-price")).toBeNull();
-	expect(t.buttons(".ui-placement").map(b => b.textContent)).toEqual(["放這裡", "取消 Esc"]);
+	expect(t.buttons(".ui-placement").map(b => b.textContent)).toEqual(["Place", "Cancel Esc"]);
 	expect(document.activeElement).toBe(document.body);	// the player did not use the interface
 });
 
@@ -224,7 +253,7 @@ test("keys on a button of the interface work like on the map, but only once", ()
 	attach();
 	world.put(1, kind());
 	world.select(1);
-	const button = t.button(".ui-selection", "搬移")!;
+	const button = t.button(".ui-selection", "Move")!;
 	expect(press(button, "r")).toBe(false);
 	expect(press(button, "Escape")).toBe(false);
 	world.place({});
@@ -236,8 +265,8 @@ test("keys on a button of the interface work like on the map, but only once", ()
 });
 
 const REFUSALS: Record<Exclude<Refusal, "takenOver" | "offline">, RegExp> = {
-	notFound: /找不到/, occupied: /已經有別的東西/, outside: /不是你的土地/, notEnough: /資源不夠/, notReady: /還不能收集/,
-	level: /等級還不夠/, limit: /數量上限/, notAllowed: /不能這樣做/, readOnly: /唯讀/,
+	notFound: /not in your Empire/, occupied: /in the way/, outside: /not your land/, notEnough: /enough resources/, notReady: /Not ready/,
+	level: /level is too low/, limit: /more buildings of this kind/, notAllowed: /not possible/, readOnly: /Read only/,
 };
 test.each(Object.entries(REFUSALS))("refusal %s", (reason, text) => {
 	attach();
@@ -247,12 +276,12 @@ test.each(Object.entries(REFUSALS))("refusal %s", (reason, text) => {
 	vi.advanceTimersByTime(4000);
 	world.emit({ type: "refused", reason: "notEnough", resource: "wood" });
 	vi.advanceTimersByTime(4000);
-	expect(t.text(".ui-notices")).toBe("木材不夠。");
+	expect(t.text(".ui-notices")).toBe("You don't have enough wood!");
 	vi.advanceTimersByTime(1000);
 	expect(t.text(".ui-notices")).toBe("");
 });
 
-test.each<[Refusal, RegExp]>([["takenOver", /另一個視窗或 Flash/], ["offline", /無法確定最後一個動作/]])("%s stays until the village is opened again", (reason, text) => {
+test.each<[Refusal, RegExp]>([["takenOver", /another window or in the Flash/], ["offline", /not known if the last action/]])("%s stays until the village is opened again", (reason, text) => {
 	attach();
 	world.emit({ type: "refused", reason });
 	world.emit({ type: "refused", reason });
@@ -263,7 +292,7 @@ test.each<[Refusal, RegExp]>([["takenOver", /另一個視窗或 Flash/], ["offli
 	t.find(".ui-layer")!.click();
 	vi.advanceTimersByTime(600_000);
 	expect(t.dialog()).not.toBeNull();
-	expect(document.activeElement!.textContent).toBe("重新載入");
+	expect(document.activeElement!.textContent).toBe("Reload");
 	(document.activeElement as HTMLElement).click();
 	expect(t.onReload).toHaveBeenCalledTimes(1);
 });
@@ -273,7 +302,7 @@ test("that somebody else plays explains more than a lost connection", () => {
 	world.emit({ type: "refused", reason: "offline" });
 	world.emit({ type: "refused", reason: "takenOver" });
 	world.emit({ type: "refused", reason: "offline" });
-	expect(t.dialog()!.textContent).toContain("村莊已在別處開啟");
+	expect(t.dialog()!.textContent).toContain("Opened somewhere else");
 });
 
 test("what was collected is added up for a moment", () => {
@@ -281,28 +310,28 @@ test("what was collected is added up for a moment", () => {
 	const thing = world.put(1, kind());
 	const collect = (resource: "food" | "gold", amount: number) => world.emit({ type: "collected", thing, gained: { resource, amount } });
 	collect("food", 250);
-	expect(t.text(".ui-collected")!.trim()).toBe("+250 食物");
+	expect(t.text(".ui-collected")!.trim()).toBe("+250 food");
 	vi.advanceTimersByTime(1000);
 	collect("food", 1000);
 	collect("gold", 20);
-	expect(t.text(".ui-collected")!.replace(/、\s*/, "、").trim()).toBe("+1,250 食物、+20 金幣");
+	expect(t.text(".ui-collected")!.replace(/,\s+/, ", ").trim()).toBe("+1,250 food, +20 gold");
 	vi.advanceTimersByTime(3000);
 	expect(t.find(".ui-collected")).toBeNull();
 	collect("food", 5);
-	expect(t.text(".ui-collected")!.trim()).toBe("+5 食物");
+	expect(t.text(".ui-collected")!.trim()).toBe("+5 food");
 });
 
 test("read only", () => {
 	attach({ readOnly: true });
-	expect(t.text(".ui-badge")).toMatch(/^唯讀.*不接受變更/);
+	expect(t.text(".ui-badge")).toMatch(/^Read only.*does not accept changes/);
 	expect(t.text(".ui-build")).toBeNull();
 	world.put(1, kind(), now() - 5);
 	world.put(2, knight);
 	world.select(1);
-	expect(t.text(".ui-ready")).toBe("可以收集");
+	expect(t.text(".ui-ready")).toBe("Ready to Collect!");
 	expect(t.buttons(".ui-selection")).toEqual([]);
 	world.select(2);
-	expect(t.text(".ui-walk")).toBe("點一下地面，就會走過去");	// only in this window
+	expect(t.text(".ui-walk")).toBe("Click on the desired place of the map to move there");	// only in this window
 	expect(t.buttons(".ui-selection")).toEqual([]);
 });
 
@@ -310,7 +339,7 @@ test("the focus is not lost when the panel with the button goes away", () => {
 	attach();
 	world.put(1, kind());
 	world.select(1);
-	t.button(".ui-selection", "搬移")!.focus();
+	t.button(".ui-selection", "Move")!.focus();
 	world.selection = new Set();
 	world.placement = { kind: kind(), thing: world.things.get(1)!, x: 1, y: 1, orientation: 0, allowed: true, waiting: false };
 	world.emit({ type: "selection" });	// the game reports this first
@@ -318,7 +347,7 @@ test("the focus is not lost when the panel with the button goes away", () => {
 	expect(document.activeElement).toBe(t.find(".ui-placement"));
 	world.place(null);
 	world.select(1);
-	t.button(".ui-selection", "搬移")!.focus();
+	t.button(".ui-selection", "Move")!.focus();
 	world.select();
 	expect(document.activeElement).toBe(t.find(".ui-build"));
 });
@@ -328,7 +357,7 @@ test("the old world is forgotten when another one is attached", () => {
 	const old = world;
 	attach({ level: 40 });
 	expect(old.listeners.size).toBe(0);
-	expect(t.text(".ui-who .ui-level")).toBe("等級 40");
+	expect(t.text(".ui-star")).toBe("40");
 	expect(t.find(".ui-less, .ui-more")).toBeNull();
 });
 
@@ -339,7 +368,7 @@ test("destroy leaves no timer, listener or element", () => {
 	world.change({ resources: { ...STATUS.resources, gold: 7 } });
 	world.emit({ type: "collected", thing: world.things.get(1)!, gained: { resource: "food", amount: 1 } });
 	world.emit({ type: "refused", reason: "occupied" });
-	const move = t.button(".ui-selection", "搬移")!;
+	const move = t.button(".ui-selection", "Move")!;
 	move.click();
 	expect(vi.getTimerCount()).toBe(4);
 	t.ui.destroy();

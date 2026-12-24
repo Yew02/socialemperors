@@ -2,7 +2,7 @@
 import type { Dialogs } from "./dialog.ts";
 import { button, element, setText } from "./dom.ts";
 import { icon } from "./icons.ts";
-import { zhTW as texts } from "./texts.ts";
+import { texts } from "./texts.ts";
 import type { Price, Refusal, Resource } from "../game/types.ts";
 
 const REFUSED_MS = 4500;
@@ -33,7 +33,7 @@ export function createNotices(dialogs: Dialogs, onReload: () => void) {
 					alert: true,
 					fixed: true,
 					content(signal) {
-						const reload = button("ui-main", signal, onReload, texts.reload);
+						const reload = button("ui-brown", signal, onReload, texts.reload);
 						return { nodes: [element("p", "", texts.refusals[reason]), element("div", "ui-buttons", reload)], focus: reload };
 					},
 				});

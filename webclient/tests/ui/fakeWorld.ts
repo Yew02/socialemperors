@@ -24,7 +24,7 @@ export type FakeWorld = { -readonly [K in keyof Omit<World, "things">]: World[K]
 	readonly things: Map<number, Thing>;
 	emit(event: GameEvent): void;
 	readonly listeners: Set<(event: GameEvent) => void>;
-	put(id: number, kind: Kind, ready?: number | null): Thing;
+	put(id: number, kind: Kind, ready?: number | null, own?: boolean): Thing;
 	select(...ids: number[]): void;
 	place(placement: Partial<Placement> | null): void;
 	change(status: Partial<Status>): void;
@@ -39,8 +39,8 @@ export function fakeWorld(status: Partial<Status> = {}): FakeWorld {
 		update() {},
 		listen(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
 		emit(event) { for (const listener of [...listeners]) listener(event); },
-		put(id, kind, ready = null) {
-			const thing: Thing = { id, kind, ready, x: 5, y: 5, orientation: 0, direction: 0, mirrored: false, animation: 0 };
+		put(id, kind, ready = null, own = true) {
+			const thing: Thing = { id, kind, ready, own, x: 5, y: 5, orientation: 0, direction: 0, mirrored: false, animation: 0 };
 			things.set(id, thing);
 			return thing;
 		},
