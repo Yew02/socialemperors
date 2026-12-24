@@ -54,7 +54,7 @@ export class Pathfinder {
 		let left = units.map((_, i) => i);
 		let root = this.#nearestFree(goal, units);
 		while (root !== null) {
-			this.#search(root, true, left.map(i => starts[i]!), left.every(i => isSmall(units[i]!)) ? left.length : Infinity);
+			this.#search([root], true, left.map(i => starts[i]!), left.every(i => isSmall(units[i]!)) ? left.length : Infinity);
 			const reached = left.filter(i => this.#done[starts[i]!]);
 			const taken = new Set<number>();
 			for (const group of bySize(reached, units)) {
@@ -112,6 +112,32 @@ export class Pathfinder {
 		return places.length || shared === null ? places : [shared];
 	}
 
+	/** Ways to a building, for each unit to the nearest place next to it. If there is none, as near as it can get. */
+	approach(units: readonly Footprint[], building: Footprint): (Path | null)[] {
+		const paths: (Path | null)[] = units.map(() => null), starts = units.map(tileOf);
+		for (const group of bySize(units.map((_, i) => i), units)) {
+			const places = this.#around(building, units[group[0]!]!.kind);
+			if (!places.length) continue;
+			this.#search(places, true, group.map(i => starts[i]!), 0);
+			for (const i of group) if (this.#done[starts[i]!]) paths[i] = this.#follow(starts[i]!);
+		}
+		const left = units.map((_, i) => i).filter(i => !paths[i]);
+		if (left.length) this.spread(left.map(i => units[i]!), building).forEach((path, n) => { paths[left[n]!] = path; });
+		return paths;
+	}
+
+	/** Where something of this size touches the building. */
+	#around({ x, y, kind }: Footprint, size: Footprint["kind"]): number[] {
+		const left = x - kind.width, right = x + size.width, top = y - kind.height, bottom = y + size.height, places: number[] = [];
+		for (let row = top; row <= bottom; row++) {
+			const edge = row === top || row === bottom;
+			for (let column = left; column <= right; column += edge ? 1 : right - left) {
+				if (this.grid.hasRoom(size, column, row)) places.push(tileAt(column, row));
+			}
+		}
+		return places;
+	}
+
 	/** Ways to a tile for each unit. null: there is none. */
 	routes(units: readonly Point[], targets: readonly Point[]): (Path | null)[] {
 		const paths: (Path | null)[] = units.map(() => null);
@@ -123,7 +149,7 @@ export class Pathfinder {
 		});
 		while (left.length) {
 			// The others get a way along this search, which can be a detour but does not need a search for each.
-			this.#search(tileOf(targets[left[0]!]!), true, left.flatMap(i => [tileOf(units[i]!), tileOf(targets[i]!)]), 0);
+			this.#search([tileOf(targets[left[0]!]!)], true, left.flatMap(i => [tileOf(units[i]!), tileOf(targets[i]!)]), 0);
 			const found = (i: number) => this.#done[tileOf(units[i]!)] && this.#done[tileOf(targets[i]!)];
 			for (const i of left) if (found(i)) paths[i] = this.#connect(tileOf(units[i]!), tileOf(targets[i]!));
 			left = left.filter((i, n) => n > 0 && !found(i));
@@ -150,13 +176,20 @@ export class Pathfinder {
 
 	/** The free tile closest to the goal that can be reached from here. */
 	#closest(start: number, goal: Point): number | null {
-		this.#search(start, false, [], Infinity);
+		this.#search([start], false, [], Infinity);
 		let best: number | null = null;
 		for (const tile of this.#order.subarray(0, this.#count)) {
 			if (this.grid.buildings[tile]) continue;
 			if (best === null || distance(tile, goal) < distance(best, goal)) best = tile;
 		}
 		return best;
+	}
+
+	/** From start to the root. */
+	#follow(start: number): Path {
+		const path = [start];
+		for (let tile = start; tile !== this.#next[tile];) path.push(tile = this.#next[tile]!);
+		return path;
 	}
 
 	/** From start to end along the last search. Not always the shortest way, but units take every shortcut they see. */
@@ -176,10 +209,10 @@ export class Pathfinder {
 	}
 
 	/**
-	 * Dijkstra from the root until all wanted tiles and this many free ones were found, or everything that is connected.
-	 * Units can leave a building but not enter one, so the direction matters: `towards` finds ways to the root.
+	 * Dijkstra from the roots until all wanted tiles and this many free ones were found, or everything that is connected.
+	 * Units can leave a building but not enter one, so the direction matters: `towards` finds ways to the nearest root.
 	 */
-	#search(root: number, towards: boolean, wanted: readonly number[], free: number) {
+	#search(roots: readonly number[], towards: boolean, wanted: readonly number[], free: number) {
 		const { buildings } = this.grid, done = this.#done, order = this.#order;
 		const straight = this.#straight, diagonal = this.#diagonal, inside = this.#inside, queues = [diagonal, inside];
 		let missing = 0, count = 0;
@@ -190,7 +223,7 @@ export class Pathfinder {
 		this.#cost.fill(-1);
 		done.fill(0);
 		straight.first = straight.end = diagonal.first = diagonal.end = inside.first = inside.end = 0;
-		this.#see(straight, root, root, 0);
+		for (const root of roots) this.#see(straight, root, root, 0);
 		while (missing > 0 || free > 0) {
 			let queue = straight, cost = straight.first < straight.end ? straight.costs[straight.first]! : Infinity;
 			for (const other of queues) {

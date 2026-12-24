@@ -15,7 +15,7 @@ describe("starting", () => {
 		world.dispatch({ type: "select", ids: [1] });
 		events.length = 0;
 		build(world, HOUSE);
-		expect(world.placement).toEqual({ kind: kindOf(HOUSE), thing: null, x: 16, y: 26, orientation: 0, allowed: true, waiting: false });
+		expect(world.placement).toEqual({ kind: kindOf(HOUSE), thing: null, stored: false, x: 16, y: 26, orientation: 0, allowed: true, waiting: false });
 		expect(world.selection.size).toBe(0);
 		expect(events.map(event => event.type).sort()).toEqual(["placement", "selection"]);
 	});
@@ -39,7 +39,7 @@ describe("starting", () => {
 		world.dispatch({ type: "startMoving", id: 99 });
 		expect(world.placement).toBeNull();
 		world.dispatch({ type: "startMoving", id: 1 });
-		expect(world.placement).toEqual({ kind: at(world, 0).kind, thing: at(world, 0), x: 20, y: 20, orientation: 1, allowed: true, waiting: false });
+		expect(world.placement).toEqual({ kind: at(world, 0).kind, thing: at(world, 0), stored: false, x: 20, y: 20, orientation: 1, allowed: true, waiting: false });
 	});
 });
 

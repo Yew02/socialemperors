@@ -1,12 +1,26 @@
 // What still has to be told to the server, one command at a time.
+import { freePlaces } from "./errands.ts";
 import type { Building, Entity, Unit } from "./units.ts";
 import type { Command, CommandResult, Kind, Orientation, Tile, WorldOptions } from "./types.ts";
 
-export type Job =
+/** Everything that is only passed on. */
+export interface Order {
+	readonly type: Exclude<Command["type"], "move" | "build" | "placeStored" | "enter">;
+	/** null: it is not about something on the map */
+	readonly thing: Entity | null;
+	/** Fields of the command in addition to type and item. */
+	readonly more: object;
+	/** Orders with the same key want the same. */
+	readonly key: string;
+	/** Asked just before it is sent. */
+	readonly possible: () => boolean;
+}
+
+export type Job = Order
 	| { readonly type: "walk"; readonly targets: Map<Unit, { readonly x: Tile; readonly y: Tile }> }
 	| { readonly type: "move"; readonly thing: Building; readonly x: Tile; readonly y: Tile; readonly orientation: Orientation }
-	| { readonly type: "build"; readonly kind: Kind; readonly x: Tile; readonly y: Tile; readonly orientation: Orientation }
-	| { readonly type: "collect" | "sell"; readonly thing: Entity };
+	| { readonly type: "build"; readonly kind: Kind; readonly stored: boolean; readonly x: Tile; readonly y: Tile; readonly orientation: Orientation }
+	| { readonly type: "enter"; target: Building; units: readonly Unit[] };
 
 type Send = NonNullable<WorldOptions["send"]>;
 
@@ -22,6 +36,33 @@ export class CommandQueue {
 	/** Whether there is such a job, sent or not. */
 	has(test: (job: Job) => boolean) { return this.#sent !== null && test(this.#sent) || this.#waiting.some(test); }
 
+	/** How many orders like this are not answered yet. */
+	count(key: string) { return this.#all().filter(job => "key" in job && job.key === key).length; }
+
+	/** Forgets orders like this that were not sent yet. */
+	withdrawAll(key: string) {
+		for (const job of [...this.#waiting]) if ("key" in job && job.key === key) this.withdraw(job);
+	}
+
+	/** Units that are about to go inside. */
+	entering(target: Entity): readonly Unit[] {
+		return this.#all().flatMap(job => job.type === "enter" && job.target === target ? job.units : []);
+	}
+
+	/** The target is gone, or was replaced by another one. */
+	replaceTarget(old: Entity, target: Entity | null) {
+		for (const job of this.#waiting) {
+			if (job.type !== "enter" || job.target !== old) continue;
+			if (target && !target.kind.unit) job.target = target as Building;
+			else job.units = [];
+		}
+	}
+
+	/** The unit does not go inside, if this was not sent yet. */
+	stopEntering(unit: Unit) {
+		for (const job of this.#waiting) if (job.type === "enter") job.units = job.units.filter(other => other !== unit);
+	}
+
 	/** Whether the unit has an order that was not sent yet. */
 	hasOrder(unit: Unit) { return this.#waiting.some(job => job.type === "walk" && job.targets.has(unit)); }
 
@@ -36,7 +77,7 @@ export class CommandQueue {
 
 	/** Where buildings will be after all jobs, but not after this one. */
 	*sites(except: Job | null) {
-		for (const job of this.#sent ? [this.#sent, ...this.#waiting] : this.#waiting) {
+		for (const job of this.#all()) {
 			if (job === except) continue;
 			if (job.type === "build") yield job;
 			else if (job.type === "move") yield { kind: job.thing.kind, x: job.x, y: job.y };
@@ -68,6 +109,8 @@ export class CommandQueue {
 
 	/** Forgets everything that was not sent yet. */
 	clear(): Job[] { return this.#waiting.splice(0); }
+
+	#all(): readonly Job[] { return this.#sent ? [this.#sent, ...this.#waiting] : this.#waiting; }
 
 	/**
 	 * Sends the next command if none is on its way. The command is made only now,
@@ -103,9 +146,14 @@ function commandFor(job: Job): Command | null {
 			if (job.thing.removed) return null;
 			return { type: "move", moves: [{ item: ref(job.thing), x: job.x, y: job.y, orientation: job.orientation }] };
 		case "build":
-			return { type: "build", kind: job.kind.id, x: job.x, y: job.y, orientation: job.orientation };
+			return { type: job.stored ? "placeStored" : "build", kind: job.kind.id, x: job.x, y: job.y, orientation: job.orientation };
+		case "enter":
+			job.units = job.units.filter(unit => !unit.removed && unit.own).slice(0, freePlaces(job.target));
+			if (job.target.removed || !job.units.length) return null;
+			return { type: "enter", units: job.units.map(ref), target: ref(job.target) };
 		default:
-			return job.thing.removed ? null : { type: job.type, item: ref(job.thing) };
+			if (job.thing?.removed || !job.possible()) return null;
+			return { type: job.type, ...(job.thing && { item: ref(job.thing) }), ...job.more } as Command;
 	}
 }
 

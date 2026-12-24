@@ -1,11 +1,14 @@
 import { expect, test } from "vitest";
-import { all, ARCHER, connected, covered, FARM, HOUSE, item, kind, KINDS as SMALL, kindOf, positions, seeded, SOLDIER, TIME, WALL } from "./helpers.ts";
-import type { Change, Command, ItemData, VillageData } from "../../src/game/types.ts";
+import { activity, all, ARCHER, BARRACKS, connected, covered, FARM, HOUSE, INN, item, kind, KINDS as SMALL, kindOf, MILL, positions, seeded, SOLDIER, TIME, training, TREE, WALL, WORKER } from "./helpers.ts";
+import type { Action, Change, Command, ItemData, ItemRef, Thing, VillageData } from "../../src/game/types.ts";
 import type { Item } from "./helpers.ts";
 
 const KINDS: VillageData["kinds"] = { ...SMALL, [ARCHER]: kind(true, 2) };
 
-/** Fails if it had to refuse a command. Does commands like the real server: items are only known by kind and position, and the answer is in any order. */
+/**
+ * Fails if it had to refuse a command. Does commands like the real server: items are only known by kind and position, and the answer is in any order.
+ * Units come out far away, so that they are not in the way of what the player plans.
+ */
 function server(items: ItemData[], random: () => number) {
 	const find = ({ kind, x, y }: { kind: number; x: number; y: number }) => {
 		const index = items.findIndex(item => item.kind === kind && item.x === x && item.y === y);
@@ -27,19 +30,67 @@ function server(items: ItemData[], random: () => number) {
 			expect(wrong, `${JSON.stringify(place)} is occupied by ${JSON.stringify(other)}`).toEqual([]);
 		}
 	});
+	const comeOut = (kind: number): Change => {
+		const unit = item([kind, 70 + Math.floor(random() * 20), 70 + Math.floor(random() * 20)]);
+		items.push(unit);
+		return { type: "added", item: unit };
+	};
+	/** Changes something about an item that stays where it is. */
+	const change = (ref: ItemRef, make: (old: ItemData) => Partial<ItemData>): Change => {
+		const old = find(ref), next = { ...old, ...make(old) };
+		items.push(next);
+		return { type: "changed", from: ref, item: next };
+	};
 	return (command: Command): Change[] => {
-		if (command.type === "build") {
+		if (command.type === "build" || command.type === "placeStored") {
 			const added = item([command.kind, command.x, command.y, command.orientation]);
 			check([added], []);
 			items.push(added);
 			return [{ type: "added", item: added }];
 		}
-		if (command.type === "sell") return [{ type: "removed", item: find(command.item) }];
+		if (command.type === "enter") {
+			const kinds = command.units.map(ref => find(ref).kind), work = KINDS[command.target.kind]!.accepts !== "units";
+			expect(kinds.length).toBeGreaterThan(0);
+			if (work) expect(kinds.every(kind => KINDS[kind]!.worker)).toBe(true);
+			return [change(command.target, old => {
+				const inside = [...old.activity!.inside, ...kinds];
+				expect(inside.length).toBeLessThanOrEqual(old.activity!.capacity);
+				return { activity: { ...old.activity!, inside }, ready: work ? TIME : null };
+			}), ...command.units.map((item): Change => ({ type: "removed", item }))].sort(() => random() - 0.5);
+		}
+		if (command.type === "leave") {
+			let left: readonly number[] = [];
+			const changed = change(command.item, old => {
+				left = command.kind === null ? old.activity!.inside : [command.kind];
+				const inside = [...old.activity!.inside];
+				for (const kind of left) inside.splice(inside.indexOf(kind), 1);
+				return { activity: { ...old.activity!, inside }, ready: null };
+			});
+			return [changed, ...left.map(comeOut)];
+		}
+		if (command.type === "train") {
+			return [change(command.item, ({ activity }) => ({ own: false, activity: training(TIME, (activity?.training?.count ?? 0) + 1, KINDS[command.item.kind]!.trains!) }))];
+		}
+		if (command.type === "finishTraining" || command.type === "cancelTraining") {
+			let kind = 0;
+			const changed = change(command.item, ({ activity }) => {
+				const { training: now } = activity!;
+				kind = now!.kind;
+				return now!.count > 1 ? { activity: training(TIME, now!.count - 1, kind) } : { own: true, activity: null };
+			});
+			return command.type === "finishTraining" ? [comeOut(kind), changed] : [changed];
+		}
+		if (command.type === "upgrade") return [change(command.item, () => ({ kind: KINDS[command.item.kind]!.upgrade!.kind }))];
+		if (command.type === "sell" || command.type === "store") return [{ type: "removed", item: find(command.item) }];
+		if (command.type === "collect" && KINDS[command.item.kind]!.harvest) {
+			return [{ type: "removed", item: command.item }, ...find(command.item).activity!.inside.map(comeOut)];
+		}
 		if (command.type === "collect") {
 			const changed = { ...find(command.item), ready: TIME + 1e6 };
 			items.push(changed);
 			return [{ type: "changed", from: command.item, item: changed }];
 		}
+		if (command.type !== "move") throw new Error(command.type);
 		const copy = [...items];
 		const moved = command.moves.map(({ item, x, y, orientation }) => ({ ...find(item), x, y, orientation }));
 		const changed = moved.filter((item, i) => item.x !== command.moves[i]!.item.x || item.y !== command.moves[i]!.item.y);
@@ -56,12 +107,32 @@ function server(items: ItemData[], random: () => number) {
 	};
 }
 
-test.each([[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [7, 0.25], [8, 0.25], [9, 0.25], [10, 0.25]])("many actions at random (%d), part of the answers that are refusals: %d", async (seed, refusals) => {
+function work({ id, kind, activity }: Thing, random: () => number) {
+	const actions: Action[] = [];
+	if (kind.harvest) actions.push({ type: "collect", id });
+	if (kind.harvest || kind.accepts) actions.push({ type: "enter", id }, { type: "callWorker", id });
+	if (activity?.inside.length && !kind.harvest) actions.push({ type: "leave", id, kind: random() < 0.5 ? null : activity.inside[0]! });
+	if (kind.trains !== null) actions.push({ type: "train", id }, { type: "train", id }, { type: "cancelTraining", id });
+	if (kind.upgrade && random() < 0.1) actions.push({ type: "upgrade", id });
+	return actions[Math.floor(random() * actions.length)]!;
+}
+
+test.each([...Array.from({ length: 6 }, (_, i) => [i + 1, 0] as const), ...Array.from({ length: 4 }, (_, i) => [i + 7, 0.25] as const)])("many actions at random (%d), part of the answers that are refusals: %d", async (seed, refusals) => {
 	const random = seeded(seed * 7919), whole = (from: number, to: number) => from + Math.floor(random() * (to - from + 1));
 	const items: Item[] = [];
 	for (let i = 0; i < 25; i++) items.push([i % 5 ? SOLDIER : ARCHER, whole(40, 60), whole(40, 60)]);	// some on the same tile
 	for (let i = 0; i < 15; i++) items.push([[HOUSE, FARM, WALL][i % 3]!, whole(35, 65), whole(35, 65), 0, i % 3 === 1 ? TIME : null]);
-	const { world, commands, waiting, accept, refuse } = connected(items, { kinds: KINDS }, { random });
+	for (let i = 0; i < 8; i++) items.push([WORKER, whole(40, 60), whole(40, 60)]);
+	for (const [kind, capacity] of [[MILL, 2], [MILL, 1], [INN, 6]] as const) items.push([kind, whole(35, 65), whole(35, 65), 0, null, true, activity({ capacity })]);
+	for (let i = 0; i < 8; i++) items.push([TREE, whole(35, 65), whole(35, 65), 0, null, false, activity({ capacity: 1 })]);
+	for (const count of [0, 0, 3]) items.push([BARRACKS, whole(35, 65), whole(35, 65), 0, null, count === 0, count ? training(TIME, count) : null]);
+	// Two trees at the same place with different workers can not be told apart, so this does not work with the real server either.
+	const taken = new Set<string>();
+	for (const place of items) {
+		while (place[0] >= MILL && taken.has(`${place.slice(0, 3)}`)) place[1]++;
+		taken.add(`${place.slice(0, 3)}`);
+	}
+	const { world, commands, waiting, accept, refuse } = connected(items, { kinds: KINDS, storage: [{ kind: SOLDIER, count: 9, sell: null }] }, { random });
 	const known = items.map(item), execute = server(known, random);
 	const answer = async () => {
 		if (!waiting()) return;
@@ -78,26 +149,41 @@ test.each([[1, 0], [2, 0], [3, 0], [4, 0], [5, 0], [6, 0], [7, 0.25], [8, 0.25],
 	for (let i = 0; i < 600; i++) {
 		const ids = [...world.things.keys()], id = ids[whole(0, ids.length - 1)]!;
 		const x = whole(35, 65), y = whole(35, 65), choice = random();
-		if (choice < 0.35) {
-			world.dispatch({ type: "select", ids: ids.filter(() => random() < 0.3) });
+		if (choice < 0.1) {
+			world.dispatch({ type: "select", ids: ids.filter(() => random() < 0.15) });
 			world.dispatch({ type: "walk", x, y });
-		} else if (choice < 0.4) world.dispatch({ type: "collect", id });
-		else if (choice < 0.42) world.dispatch({ type: "sell", id });
-		else if (choice < 0.5) world.dispatch(random() < 0.5 ? { type: "startMoving", id } : { type: "startBuilding", kind: kindOf(random() < 0.5 ? WALL : HOUSE) });
-		else if (choice < 0.6) world.dispatch({ type: "place", x, y });
-		else if (choice < 0.65) world.dispatch({ type: "confirm" });
-		else if (choice < 0.67) world.dispatch({ type: "cancel" });
-		else if (choice < 0.8) await answer();
-		for (let n = whole(0, 5); n > 0; n--) world.update(0.1);
+		} else if (choice < 0.14) world.dispatch({ type: "collect", id });
+		else if (choice < 0.15) world.dispatch({ type: "sell", id });
+		else if (choice < 0.22) world.dispatch(random() < 0.5 ? { type: "startMoving", id } : { type: "startBuilding", kind: kindOf(random() < 0.5 ? WALL : HOUSE) });
+		else if (choice < 0.31) world.dispatch({ type: "place", x, y });
+		else if (choice < 0.37) world.dispatch({ type: "confirm" });
+		else if (choice < 0.38) world.dispatch({ type: "cancel" });
+		else if (choice < 0.7) await answer();
+		else if (choice < 0.73) world.dispatch({ type: "startBuilding", kind: kindOf(SOLDIER), stored: true });
+		else {
+			const jobs = all(world).filter(({ kind }) => !kind.unit && ![HOUSE, FARM, WALL].includes(kind.id));
+			const target = jobs[whole(0, jobs.length - 1)];
+			if (random() < 0.5) world.dispatch({ type: "select", ids: ids.filter(id => world.things.get(id)!.kind.unit && random() < 0.2) });
+			if (target) world.dispatch(work(target, random));
+		}
+		for (let n = whole(0, 10); n > 0; n--) world.update(0.1);
 	}
-	while (waiting()) await answer();
+	// Also those who are still on the way to work, and units that are trained
+	for (let i = 0; i < 400; i++) {
+		await answer();
+		world.update(0.1);
+	}
+	expect(waiting()).toBe(0);
 	for (let i = 0; i < 1200; i++) world.update(0.1);
 
 	// Now both must agree, and nobody walks any more.
+	const busy = (things: readonly { activity: ItemData["activity"] }[]) => things.map(({ activity }) => JSON.stringify(activity)).sort();
+	expect(busy(all(world))).toEqual(busy(known));
 	const list = (things: readonly { kind: number; x: number; y: number }[]) => things.map(({ kind, x, y }) => `${kind} ${x} ${y}`).sort();
 	expect(list(all(world).map(({ kind, x, y }) => ({ kind: kind.id, x, y })))).toEqual(list(known));
 	expect(all(world).every(thing => thing.animation === 0)).toBe(true);
-	expect(commands.length).toBeGreaterThan(50);
+	const types = new Set(commands.map(({ type }) => type));
+	for (const type of ["move", "enter", "train", "finishTraining"] as const) expect(types).toContain(type);
 }, 30000);
 
 test("walking units never cross buildings, whatever the village looks like", () => {

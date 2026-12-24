@@ -21,6 +21,11 @@ export class Grid {
 
 	constructor(land: readonly Rect[]) {
 		for (let i = 0; i < ROW; i++) for (const tile of [i, TILES - 1 - i, i * ROW, i * ROW + ROW - 1]) this.buildings[tile] = 1;
+		this.setLand(land);
+	}
+
+	setLand(land: readonly Rect[]) {
+		this.#land.fill(0);
 		for (const { x, y, width, height } of land) this.#fill(this.#land, x, y, x + width - 1, y + height - 1, () => 1);
 	}
 
@@ -44,13 +49,13 @@ export class Grid {
 		return true;
 	}
 
-	/** Whether a building can stand here. `own`: a building that would leave its place for that. */
+	/** Whether it can be placed here. Units do not need land. `own`: a building that would leave its place for that. */
 	fits(kind: Kind, x: Tile, y: Tile, own: Footprint | null): boolean {
 		for (let row = y - kind.height + 1; row <= y; row++) {
 			for (let column = x - kind.width + 1; column <= x; column++) {
 				if (!onMap(column, row)) return false;
 				const tile = tileAt(column, row);
-				if (!this.#land[tile]) return false;
+				if (!this.#land[tile] && !kind.unit) return false;
 				const left = own !== null && covers(own, column, row);
 				if (this.buildings[tile]! > (left ? 1 : 0) || this.#obstacles[tile] && !left) return false;
 			}
@@ -58,7 +63,7 @@ export class Grid {
 		return true;
 	}
 
-	/** Position for a building of this kind close to the middle of the land, a free one if there is any. */
+	/** Position for something of this kind close to the middle of the land, a free one if there is any. */
 	middle(kind: Kind): { readonly x: Tile; readonly y: Tile } {
 		let count = 0, sumX = 0, sumY = 0;
 		for (let tile = 0; tile < TILES; tile++) {

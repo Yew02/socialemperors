@@ -27,6 +27,7 @@ export function findThings(changes: readonly Change[], things: Iterable<Entity>,
 
 function match(thing: Entity, change: Change, job: Job): number {
 	if (job.type === "build") return 0;
+	if (job.type === "enter") return job.target === thing || job.units.includes(thing as Unit) ? 1 : 0;
 	const target = job.type === "walk" ? job.targets.get(thing as Unit) : job.thing === thing ? job : undefined;
 	if (!target) return 0;
 	return "x" in target && target.x === change.item.x && target.y === change.item.y ? 2 : 1;

@@ -2,7 +2,7 @@
 import { SIZE, tileX, tileY } from "./grid.ts";
 import type { Grid } from "./grid.ts";
 import type { Path } from "./path.ts";
-import type { AnimationId, Direction, ItemData, ItemRef, Kind, Orientation, Thing, Tile, Time } from "./types.ts";
+import type { Activity, AnimationId, Direction, ItemData, ItemRef, Kind, Orientation, Thing, Tile, Time } from "./types.ts";
 
 export const WALK: AnimationId = 1;
 const SPEED = 0.35;	// tiles per second for a velocity of 1
@@ -23,6 +23,7 @@ export class Building implements Thing {
 	orientation: Orientation;
 	ready: Time | null;
 	own: boolean;
+	activity: Activity | null;
 
 	constructor(readonly id: number, readonly kind: Kind, item: ItemData) {
 		this.server = item;
@@ -31,6 +32,7 @@ export class Building implements Thing {
 		this.orientation = item.orientation;
 		this.ready = item.ready;
 		this.own = item.own;
+		this.activity = item.activity;
 	}
 
 	get direction() { return this.orientation as Direction; }
@@ -48,6 +50,7 @@ export class Unit implements Thing {
 	orientation: Orientation;
 	ready: Time | null;
 	own: boolean;
+	activity: Activity | null;
 	wandering = false;
 
 	#path: Path | null = null;
@@ -64,6 +67,7 @@ export class Unit implements Thing {
 		this.orientation = item.orientation;
 		this.ready = item.ready;
 		this.own = item.own;
+		this.activity = item.activity;
 	}
 
 	get walking() { return this.#path !== null; }

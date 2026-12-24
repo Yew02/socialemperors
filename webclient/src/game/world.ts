@@ -1,13 +1,16 @@
 // The village: what is there, what the player does with it, and what the server says about it.
 import { exchange, findThings } from "./changes.ts";
 import { CommandQueue } from "./commands.ts";
+import { equal } from "./equal.ts";
+import { Errands, freePlaces } from "./errands.ts";
 import { Grid, SIZE, tileX, tileY } from "./grid.ts";
 import { Pathfinder } from "./path.ts";
 import { Placing } from "./placement.ts";
 import { select } from "./selection.ts";
+import { Training } from "./training.ts";
 import { Building, largestUnits, Unit } from "./units.ts";
-import type { Job } from "./commands.ts";
-import type { Point } from "./path.ts";
+import type { Job, Order } from "./commands.ts";
+import type { Path, Point } from "./path.ts";
 import type { Entity } from "./units.ts";
 import type {
 	Action, AnimationId, Change, CommandResult, CreateWorld, GameEvent, ItemData, Kind, Refusal, Status, VillageData,
@@ -19,6 +22,9 @@ type Failure = Extract<CommandResult, { ok: false }>;
 const REHEARSALS = 20;
 /** After these nothing can be done until the village is opened again. */
 const FINAL: readonly Refusal[] = ["takenOver", "readOnly", "offline"];
+/** These can be clicked quickly several times. */
+const REPEATED: readonly Order["type"][] = ["train", "hire", "trade", "cancelTraining"];
+const MOST_REPEATED = 10;
 
 export const createWorld: CreateWorld = (village, { random = Math.random, now = () => Date.now() / 1000, send } = {}) => {
 	const grid = new Grid(village.land), finder = new Pathfinder(grid);
@@ -28,12 +34,14 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	const selection = new Set<number>();
 	const placing = new Placing(grid, obstacles, () => events.push({ type: "placement" }));
 	const queue = send && !village.readOnly ? new CommandQueue(send, answered) : null;
-	const { player, readOnly, level, xp, levelStart, nextLevel, resources } = village;
-	let status: Status = { player, readOnly, level, xp, levelStart, nextLevel, resources };
-	let clock = village.time - now();	// server clock - local clock
+	const errands = new Errands(), training = new Training();
+	const { time: opened, items, kinds: known, ...first } = village;
+	let status: Status = first;
+	let clock = opened - now();	// server clock - local clock
 	let nextId = 1;
 	let animation: AnimationId = 0;	// of units that are added
 	let confirmed: Job | null = null;	// what the placement waits for
+	let built = false;	// a building was added or moved by the last answer
 	let closed: Refusal | null = null;	// the server does not take commands any more
 
 	// ---- events ----
@@ -64,9 +72,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	}
 
 	/** `known`: by the server */
-	function add(item: ItemData, known = true) {
+	function add(item: ItemData, known = true): Entity | null {
 		const kind = kinds.get(item.kind);
-		if (!kind) return;
+		if (!kind) return null;
 		let thing: Entity;
 		if (kind.unit) {
 			thing = new Unit(nextId++, kind, item, known);
@@ -75,19 +83,40 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		} else {
 			thing = new Building(nextId++, kind, item);
 			grid.add(thing);
+			built = true;
 		}
 		things.set(thing.id, thing);
+		training.watch(thing);
 		events.push({ type: "added", thing });
+		return thing;
 	}
 
-	function remove(thing: Entity) {
+	function remove(thing: Entity, next: Entity | null = null) {
 		thing.removed = true;
 		things.delete(thing.id);
-		if (thing instanceof Unit) units.splice(units.indexOf(thing), 1);
-		else grid.remove(thing);
+		training.forget(thing);
+		if (thing instanceof Unit) {
+			units.splice(units.indexOf(thing), 1);
+			errands.release(thing);
+		} else {
+			grid.remove(thing);
+			errands.replace(thing, next);
+			queue?.replaceTarget(thing, next);
+		}
 		events.push({ type: "removed", thing });
 		if (selection.delete(thing.id)) events.push({ type: "selection" });
 		if (placing.current?.thing === thing) endPlacement();
+	}
+
+	/** For the other layers the kind of a thing never changes. */
+	function replace(thing: Entity, item: ItemData) {
+		const selected = selection.delete(thing.id), next = add(item);
+		const added = next && events.pop()!;
+		remove(thing, next);
+		if (added) events.push(added);
+		if (!selected) return;
+		if (next) selection.add(next.id);
+		events.push({ type: "selection" });
 	}
 
 	function setSelection(ids: readonly number[]) {
@@ -99,9 +128,20 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 	// ---- walking ----
 
-	function walk(group: readonly Unit[], target: Point) {
+	const walk = (group: readonly Unit[], target: Point) => follow(group, avoidSites(() => finder.spread(group, target)));
+
+	/** Units do not stop where the player has already ordered a building. */
+	function avoidSites<T>(find: () => T): T {
+		const sites = queue ? [...queue.sites(null)].filter(({ kind }) => !kind.unit) : [];
+		for (const site of sites) grid.add(site);
+		const found = find();
+		for (const site of sites) grid.remove(site);
+		return found;
+	}
+
+	function follow(group: readonly Unit[], paths: readonly (Path | null)[]) {
 		const targets = new Map<Unit, Point>();
-		finder.spread(group, target).forEach((path, i) => {
+		paths.forEach((path, i) => {
 			if (!path) return;
 			const unit = group[i]!, end = path.at(-1)!;
 			unit.walk(path, grid);
@@ -124,8 +164,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	}
 
 	/** Buildings that are not there yet, and units: they are in the way where the server has them, not where they are shown. */
-	function* obstacles() {
+	function* obstacles(kind: Kind) {
 		if (queue) yield* queue.sites(confirmed);
+		if (kind.unit) return;	// units do not block each other
 		for (const unit of units) {
 			if (!unit.server) continue;
 			const { x, y } = queue ? queue.placeOf(unit) : unit.server;
@@ -147,7 +188,103 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		if (lost.length) walk(lost.map(i => stuck[i]!), targets[lost[0]!]!);
 	}
 
+	// ---- work ----
+
+	/** The unit has something else to do. */
+	function release(unit: Unit) {
+		errands.release(unit);
+		queue?.stopEntering(unit);
+	}
+
+	const isWork = ({ kind }: Entity) => kind.harvest || kind.accepts === "workers";
+	const canEnter = (thing: Entity | undefined): thing is Building =>
+		thing instanceof Building && (thing.kind.harvest || isOurs(thing) && thing.kind.accepts !== null);
+	const canBeSent = (unit: Unit, target: Entity) => unit.own && unit.server !== null && unit.kind.velocity > 0 && (!isWork(target) || unit.kind.worker);
+
+	/** Places that nobody is on the way to, except these units. */
+	function placesFor(target: Building, group: readonly Unit[]) {
+		const others = errands.count(target) + (queue?.entering(target).length ?? 0);
+		const own = group.filter(unit => errands.isGoing(unit, target) || queue?.entering(target).includes(unit)).length;
+		return freePlaces(target) - others + own;
+	}
+
+	function enter(target: Building) {
+		if (closed) return refuse(closed);
+		const group = units.filter(unit => selection.has(unit.id) && canBeSent(unit, target));
+		if (!group.length) return;
+		const places = placesFor(target, group);
+		if (places <= 0) return refuse("full");
+		const paths = avoidSites(() => finder.approach(group, target));
+		sendInside(target, nearest(group, paths).slice(0, places));
+	}
+
+	function callWorker(target: Building) {
+		const reason = refusal();
+		if (reason) return refuse(reason);
+		if (placesFor(target, []) <= 0) return refuse("full");
+		const idle = units.filter(unit => unit.kind.worker && canBeSent(unit, target) && !errands.has(unit)
+			&& !queue!.has(job => job.type === "enter" && job.units.includes(unit)));
+		if (!idle.length) return refuse("notFound");
+		sendInside(target, nearest(idle, avoidSites(() => finder.approach(idle, target))).slice(0, 1));
+	}
+
+	function sendInside(target: Building, group: readonly (readonly [Unit, Path | null])[]) {
+		const chosen = group.map(([unit]) => unit);
+		for (const unit of chosen) release(unit);
+		follow(chosen, group.map(([, path]) => path));
+		if (queue) errands.add(target, chosen);
+		placing.refresh();
+	}
+
 	// ---- server ----
+
+	/** Buildings that are busy are not `own`, but have an activity. */
+	const isOurs = (thing: Entity) => thing.own || thing.activity !== null && !thing.kind.harvest;
+
+	/** `key`: what makes it the same order again */
+	function order(type: Order["type"], thing: Entity | null, more: object = {}, key: unknown = more, possible = () => true) {
+		const name = `${type} ${thing?.id} ${JSON.stringify(key)}`, count = queue?.count(name) ?? 0;
+		if (count < (REPEATED.includes(type) ? MOST_REPEATED : 1)) request({ type, thing, more, key: name, possible });
+	}
+
+	/** An order for a thing on the map, if it can get this one. */
+	function orderThing(action: Extract<Action, { id: number }> & { type: Order["type"] }) {
+		const thing = things.get(action.id);
+		if (!thing?.server) return;
+		const { kind } = thing, isReady = () => thing.ready !== null && thing.ready <= time();
+		const allowed = {
+			collect: thing.own || kind.harvest,
+			sell: thing.own && kind.sell,
+			store: thing.own,
+			train: isOurs(thing) && kind.trains !== null,
+			upgrade: isOurs(thing) && kind.upgrade,
+			leave: isOurs(thing), hours: isOurs(thing), hire: isOurs(thing), cancelTraining: isOurs(thing), speedUp: isOurs(thing),
+		}[action.type];
+		if (!allowed) return refuse(refusal() ?? "notAllowed");
+		switch (action.type) {
+			case "collect":
+				if (kind.collect && isReady()) order("collect", thing, {}, {}, isReady);
+				break;
+			case "leave":
+				order("leave", thing, { kind: action.kind });
+				break;
+			case "hours":
+				order("hours", thing, { choice: action.choice }, null);
+				break;
+			case "hire":
+				order("hire", thing, {}, {}, () => !!thing.activity?.helpers);
+				break;
+			case "cancelTraining": case "speedUp":
+				order(action.type, thing, {}, {}, () => !!thing.activity?.training);
+				break;
+			default:
+				order(action.type, thing);
+		}
+	}
+
+	function finishTraining(thing: Entity) {
+		order("finishTraining", thing, {}, {}, () => !!thing.activity?.training && thing.activity.training.ready <= time());
+	}
 
 	const refusal = (): Refusal | null => queue ? closed : "readOnly";
 
@@ -172,28 +309,41 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	}
 
 	function failed(job: Job, { reason, resource }: Failure) {
-		events.push(resource ? { type: "refused", reason, resource } : { type: "refused", reason });
+		const isFinal = FINAL.includes(reason);
+		const tell = job.type !== "finishTraining" || training.refused(job.thing!, reason, now()) || isFinal;
+		if (tell) events.push(resource ? { type: "refused", reason, resource } : { type: "refused", reason });
+		if ("key" in job) queue!.withdrawAll(job.key);	// they would be refused as well
 		const jobs = [job];
-		if (FINAL.includes(reason)) {
+		if (isFinal) {
 			closed = reason;
 			jobs.push(...queue!.clear());
+			errands.clear();
 			endPlacement();
 		} else if (confirmed === job) {
 			confirmed = null;
 			placing.wait(false);
 		}
-		goBack(jobs.flatMap(job => job.type === "walk" ? [...job.targets.keys()] : []));
+		const moved = jobs.flatMap(job => job.type === "walk" ? [...job.targets.keys()] : []);
+		for (const unit of moved) if (!queue!.hasOrder(unit)) release(unit);
+		goBack(moved);
 		placing.refresh();
 	}
 
 	function succeeded(job: Job, result: Success) {
 		const before = status;
 		status = { ...status, ...result.status };
-		if (!sameStatus(before, status)) events.push({ type: "status" });
 		learn(result.kinds);
+		if (!equal(before, status)) {
+			events.push({ type: "status" });
+			training.retry();
+			if (!equal(before.land, status.land)) grid.setLand(status.land);
+		}
+		if (result.levels.length) events.push({ type: "levelUp", levels: result.levels });
 		if (job.type === "build" && !kinds.has(job.kind.id)) kinds.set(job.kind.id, job.kind);
 
+		built = false;
 		apply(result.changes, job);
+		if (job.type === "finishTraining") training.finished(job.thing!);
 		if (job.type === "walk") {
 			exchange(job.targets);
 			goBack(job.targets.keys());
@@ -205,12 +355,13 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			if (!thing && kind.width === 1 && kind.height === 1) placing.wait(false);
 			else placing.end();
 		}
-		if (result.changes.some(change => change.type !== "removed" && !kinds.get(change.item.kind)?.unit)) avoidBuildings();
+		if (placing.current?.stored && !placing.current.waiting && !isStored(placing.current.kind)) placing.end();
+		if (built) avoidBuildings();
 		placing.refresh();
 		if (job.type === "collect") {
-			const { resource } = job.thing.kind.collect!;	// its amount is only for one worker and one hour
+			const { resource } = job.thing!.kind.collect!;	// its amount is only for one worker and one hour
 			const amount = status.resources[resource] - before.resources[resource];
-			events.push({ type: "collected", thing: job.thing, gained: { resource, amount } });
+			events.push({ type: "collected", thing: job.thing!, gained: { resource, amount } });
 		}
 	}
 
@@ -223,8 +374,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			} else if (!thing) {
 				add(change.item);
 			} else if (thing.kind.id !== change.item.kind) {
-				remove(thing);	// the kind of a thing never changes for the other layers
-				add(change.item);
+				replace(thing, change.item);
 			} else {
 				update(thing, change.item, job);
 			}
@@ -232,25 +382,37 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	}
 
 	function update(thing: Entity, item: ItemData, job: Job) {
-		const { x, y, orientation, ready, own } = item;
+		const { x, y, orientation, ready, own, activity } = item, isBuilding = thing instanceof Building;
+		const moved = isBuilding && (thing.x !== x || thing.y !== y);
+		if (moved || thing.ready !== ready || thing.own !== own || thing.orientation !== orientation || !equal(thing.activity, activity)) {
+			events.push({ type: "changed", thing });
+		}
 		thing.server = item;
 		thing.ready = ready;
 		thing.own = own;
-		if (thing instanceof Unit) {
-			if (!own) queue!.dropOrders(thing);
-			thing.orientation = orientation;
+		thing.activity = activity;
+		thing.orientation = orientation;
+		training.watch(thing);
+		if (!isBuilding) {
+			if (!own) {
+				queue!.dropOrders(thing);
+				release(thing);
+			}
 			const ordered = job.type === "walk" && job.targets.has(thing) || queue!.hasOrder(thing);
 			if (!ordered && !thing.wandering && (thing.endX !== x || thing.endY !== y)) thing.place(x, y);
 			return;
 		}
+		if (!moved) return;
 		grid.remove(thing);
 		thing.x = x;
 		thing.y = y;
-		thing.orientation = orientation;
 		grid.add(thing);
+		built = true;
 	}
 
 	// ---- placement ----
+
+	const isStored = ({ id }: Kind) => status.storage.some(({ kind, count }) => kind === id && count > 0);
 
 	/** A command that was sent already is still done. */
 	function endPlacement() {
@@ -262,12 +424,12 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	function confirm() {
 		const placement = placing.current;
 		if (!placement?.allowed || placement.waiting) return;
-		const { kind, x, y, orientation } = placement, thing = placement.thing as Building | null;
+		const { kind, stored, x, y, orientation } = placement, thing = placement.thing as Building | null;
 		if (thing && thing.x === x && thing.y === y && thing.orientation === orientation) return endPlacement();
 		const same = (job: Job) => (thing ? job.type === "move" && job.thing === thing : job.type === "build" && job.kind.id === kind.id)
 			&& "x" in job && job.x === x && job.y === y && job.orientation === orientation;
 		if (queue?.has(same)) return;	// from a placement that was cancelled in the meantime
-		const job: Job = thing ? { type: "move", thing, x, y, orientation } : { type: "build", kind, x, y, orientation };
+		const job: Job = thing ? { type: "move", thing, x, y, orientation } : { type: "build", kind, stored, x, y, orientation };
 		if (!request(job)) return endPlacement();
 		confirmed = job;
 		placing.wait(true);
@@ -286,29 +448,37 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 					refuse(closed);
 					group = group.filter(unit => !unit.server);
 				}
+				for (const unit of group) release(unit);
 				if (group.length) walk(group, action);
 				placing.refresh();
 				break;
 			}
-			case "collect": {
-				const thing = things.get(action.id);
-				if (!thing?.server) return;
-				if (!thing.own) return refuse(refusal() ?? "notAllowed");
-				if (!thing.kind.collect || thing.ready === null || thing.ready > time()) return;
-				if (!queue?.has(job => job.type === "collect" && job.thing === thing)) request({ type: "collect", thing });
+			case "collect": case "sell": case "store": case "leave": case "hours": case "hire":
+			case "train": case "cancelTraining": case "speedUp": case "upgrade":
+				orderThing(action);
 				break;
-			}
-			case "sell": {
-				const thing = things.get(action.id);
-				if (!thing?.server || queue?.has(job => job.type === "sell" && job.thing === thing)) return;
-				if (thing.own && thing.kind.sell || refusal()) request({ type: "sell", thing });
-				else refuse("notAllowed");
-				break;
-			}
 			case "startBuilding":
+				if (action.stored && !isStored(action.kind)) return refuse(refusal() ?? "notFound");
 				endPlacement();
 				setSelection([]);
-				placing.build(action.kind);
+				placing.build(action.kind, action.stored ?? false);
+				break;
+			case "enter": case "callWorker": {
+				const target = things.get(action.id);
+				if (!target) return;
+				if (!canEnter(target)) return refuse(refusal() ?? "notAllowed");
+				if (action.type === "enter") enter(target);
+				else callWorker(target);
+				break;
+			}
+			case "buyLand":
+				order("buyLand", null, { id: action.land, resource: action.resource }, action.land);
+				break;
+			case "sellStored": case "takeUnit":
+				order(action.type, null, { kind: action.kind });
+				break;
+			case "trade":
+				order("trade", null, { resource: action.resource, buy: action.buy });
 				break;
 			case "startMoving": {
 				const thing = things.get(action.id);
@@ -340,7 +510,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				if (!largest.length) return;
 				for (let i = 0; i < action.count; i++) {
 					const kind = largest[i % largest.length]!.id;
-					add({ kind, x: 38 + random() * 24, y: 38 + random() * 24, orientation: 0, ready: null, own: true }, false);
+					add({ kind, x: 38 + random() * 24, y: 38 + random() * 24, orientation: 0, ready: null, own: true, activity: null }, false);
 				}
 				break;
 			}
@@ -349,14 +519,15 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 	const time = () => now() + clock;
 
-	learn(village.kinds);
-	for (const item of village.items) add(item);
+	learn(known);
+	for (const item of items) add(item);
 	rehearse(finder);
 	events.length = 0;	// nobody can listen yet
 
 	return {
 		size: SIZE,
-		land: village.land,
+		get land() { return status.land; },
+		kind: id => kinds.get(id) ?? null,
 		get status() { return status; },
 		things,
 		selection,
@@ -371,6 +542,11 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 		update(seconds) {
 			for (const unit of units) unit.update(seconds, random, grid);
+			if (!queue || closed) return;
+			training.update(time(), now(), finishTraining);
+			errands.update(seconds, (target, group) => queue.add({ type: "enter", target, units: group }));
+			queue.next();
+			sendEvents();
 		},
 
 		listen(listener) {
@@ -387,14 +563,15 @@ let rehearsed = false;
 function rehearse(finder: Pathfinder) {
 	if (rehearsed) return;
 	rehearsed = true;
-	const kind: Kind = { id: 0, name: "", image: "", unit: true, width: 1, height: 1, orientations: 1, velocity: 1, life: 1, attack: 0, sell: null, collect: null };
-	const group = Array.from({ length: 50 }, (_, i) => new Unit(0, kind, { kind: 0, x: i * 2, y: i * 37 % SIZE, orientation: 0, ready: null, own: true }, false));
+	const kind = { id: 0, unit: true, width: 1, height: 1, velocity: 1 } as Kind;
+	const group = Array.from({ length: 50 }, (_, i) => new Unit(0, kind, { kind: 0, x: i * 2, y: i * 37 % SIZE, orientation: 0, ready: null, own: true, activity: null }, false));
 	for (let i = 0; i < REHEARSALS; i++) {
 		finder.spread(group, { x: i * 7 % SIZE, y: i * 41 % SIZE }).forEach((path, n) => { if (path) group[n]!.walk(path, finder.grid); });
 	}
 }
 
-function sameStatus(a: Status, b: Status) {
-	return a.level === b.level && a.xp === b.xp && a.levelStart === b.levelStart && a.nextLevel === b.nextLevel
-		&& Object.entries(a.resources).every(([name, amount]) => b.resources[name as keyof Status["resources"]] === amount);
+/** Those with the shortest way first. */
+function nearest(group: readonly Unit[], paths: readonly (Path | null)[]) {
+	const length = (path: Path | null) => path?.length ?? Infinity;
+	return group.map((unit, i) => [unit, paths[i]!] as const).sort(([, a], [, b]) => length(a) - length(b) || 0);
 }

@@ -154,7 +154,7 @@ describe("changes", () => {
 			[changed([SOLDIER, 5, 5], [SOLDIER, 8, 8]), changed([HOUSE, 20, 20], [HOUSE, 30, 30, 1, 777])]);
 		expect(world.things.get(1)).toMatchObject({ x: 30, y: 30, orientation: 1, direction: 1, ready: 777 });
 		expect(world.things.get(2)).toMatchObject({ x: 8, y: 8 });
-		expect(events).toEqual([]);
+		expect(events).toEqual([{ type: "changed", thing: at(world, 0) }]);
 	});
 
 	test.each([false, true])("one takes the place of another, reversed: %s", async reversed => {
@@ -221,7 +221,7 @@ describe("collect", () => {
 		expect(events).toEqual([]);
 		await accept([changed([FARM, 20, 20], farm(TIME + 60))], { resources: { ...RESOURCES, food: 155, wood: 90 } });
 		expect(at(world, 0).ready).toBe(TIME + 60);
-		expect(events).toEqual([{ type: "status" }, { type: "collected", thing: at(world, 0), gained: { resource: "food", amount: 55 } }]);
+		expect(events).toEqual([{ type: "status" }, { type: "changed", thing: at(world, 0) }, { type: "collected", thing: at(world, 0), gained: { resource: "food", amount: 55 } }]);
 	});
 
 	test("a building that can not be collected again without the player choosing something", async () => {

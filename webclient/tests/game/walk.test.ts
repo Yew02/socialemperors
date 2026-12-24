@@ -228,7 +228,7 @@ describe("buildings that change", () => {
 		world.dispatch({ type: "sell", id: 2 });
 		order(world, [1], 60, 50);
 		run(world, 1);
-		await accept([{ type: "added", item: { kind: HOUSE, x: 51, y: 51, orientation: 0, ready: null, own: true } }]);
+		await accept([{ type: "added", item: { kind: HOUSE, x: 51, y: 51, orientation: 0, ready: null, own: true, activity: null } }]);
 		arrive(world, 20);
 		expect(at(world, 0)).toMatchObject({ x: 60, y: 50 });
 	});
@@ -238,7 +238,7 @@ describe("buildings that change", () => {
 		world.dispatch({ type: "sell", id: 2 });
 		order(world, [1], 50, 50);
 		run(world, 1);
-		await accept([{ type: "added", item: { kind: HOUSE, x: 51, y: 51, orientation: 0, ready: null, own: true } }]);
+		await accept([{ type: "added", item: { kind: HOUSE, x: 51, y: 51, orientation: 0, ready: null, own: true, activity: null } }]);
 		expect(commands).toHaveLength(2);
 		await acceptMove();
 		arrive(world, 20);
@@ -247,21 +247,30 @@ describe("buildings that change", () => {
 		expect(commands[1]).toMatchObject({ moves: [{ item: { x: 40, y: 50 }, x, y }] });
 	});
 
-	test("a new one where a unit stands that the server does not know there yet", async () => {
+	test("nobody stops where one was ordered", async () => {
 		const { world, commands, accept, acceptMove } = connected([[SOLDIER, 48, 50]]);
 		world.dispatch({ type: "startBuilding", kind: kindOf(HOUSE) });
 		world.dispatch({ type: "place", x: 52, y: 51 });
 		world.dispatch({ type: "confirm" });
 		order(world, [1], 50, 50);
 		run(world, 2);
-		expect(at(world, 0)).toMatchObject({ x: 50, y: 50, animation: 0 });
-		await accept([{ type: "added", item: { kind: HOUSE, x: 52, y: 51, orientation: 0, ready: null, own: true } }]);
+		expect(at(world, 0)).toMatchObject({ x: 49, y: 50, animation: 0 });
+		await accept([{ type: "added", item: { kind: HOUSE, x: 52, y: 51, orientation: 0, ready: null, own: true, activity: null } }]);
+		expect(commands).toHaveLength(2);
+		expect(commands[1]).toMatchObject({ moves: [{ item: { x: 48, y: 50 }, x: 49, y: 50 }] });
+		await acceptMove();
+	});
+
+	test("one that nobody knew of, where a unit stands before the server knows it there", async () => {
+		const { world, commands, accept } = connected([[SOLDIER, 48, 50], [WALL, 10, 10]]);
+		world.dispatch({ type: "sell", id: 2 });
+		order(world, [1], 50, 50);
+		run(world, 2);
+		await accept([{ type: "added", item: { kind: HOUSE, x: 52, y: 51, orientation: 0, ready: null, own: true, activity: null } }]);
 		run(world, 3);
 		const { x, y } = at(world, 0);
 		expect(covered(world, x, y)).toBe(false);
-		expect(commands).toHaveLength(2);
 		expect(commands[1]).toMatchObject({ moves: [{ item: { x: 48, y: 50 }, x, y }] });
-		await acceptMove();
 	});
 
 	test("a removed one opens the way", async () => {

@@ -7,14 +7,15 @@ export class Placing {
 	current: Placement | null = null;
 
 	/** `obstacles`: what is in the way in addition to the buildings of the grid */
-	constructor(readonly grid: Grid, readonly obstacles: () => Iterable<Footprint>, readonly changed: () => void) {}
+	constructor(readonly grid: Grid, readonly obstacles: (kind: Kind) => Iterable<Footprint>, readonly changed: () => void) {}
 
-	build(kind: Kind) {
-		this.grid.setObstacles(this.obstacles());
-		this.#set({ kind, thing: null, ...this.grid.middle(kind), orientation: 0 });
+	/** Something new, or something out of the storage. */
+	build(kind: Kind, stored: boolean) {
+		this.grid.setObstacles(this.obstacles(kind));
+		this.#set({ kind, thing: null, stored, ...this.grid.middle(kind), orientation: 0 });
 	}
 
-	move(thing: Building) { this.#set({ kind: thing.kind, thing, x: thing.x, y: thing.y, orientation: thing.orientation }); }
+	move(thing: Building) { this.#set({ kind: thing.kind, thing, stored: false, x: thing.x, y: thing.y, orientation: thing.orientation }); }
 
 	place(x: Tile, y: Tile) {
 		const { current } = this;
@@ -51,7 +52,7 @@ export class Placing {
 
 	#allowed({ kind, x, y, thing }: Pick<Placement, "kind" | "x" | "y" | "thing">) {
 		if (thing && thing.x === x && thing.y === y) return true;	// it can always be turned, also where nothing can be built
-		this.grid.setObstacles(this.obstacles());
+		this.grid.setObstacles(this.obstacles(kind));
 		return this.grid.fits(kind, x, y, thing);
 	}
 }
