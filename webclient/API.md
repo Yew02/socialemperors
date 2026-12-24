@@ -35,6 +35,20 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | `collect` | `ready` is reached; farms need wood | resources, xp, new `ready` |
 | `build` | in the shop, level, limit, price, own land, free (idle units block as well) | pays, adds the building, xp |
 | `sell` | exists and may be sold | removes it, 5% of the price unless it was paid with cash |
+| `enter` | the units and the target exist, a free place; workers for work | units are inside. Trees, stones, gold: `ready` is set, `collect` brings the resource and the workers come out |
+| `leave` | is inside, free place next to the building | the unit is on the map again |
+| `hours` | one of `activity.hours`, workers inside, not working already | works until `ready` |
+| `hire` | needs helpers, price | the last one finishes the building |
+| `train` | price, population, limit | at the end of the queue |
+| `cancelTraining` | something in the queue | gives back what was paid |
+| `speedUp`, `finishTraining` | price / `training.ready` is reached | the unit stands next to the building, xp |
+| `upgrade` | level, price of the difference | the next building at the same place, keeps orientation and units inside, xp |
+| `buyLand` | is offered, price | |
+| `store`, `placeStored`, `sellStored` | like `sell`, `build` (without price and level), `sell` | |
+| `takeUnit` | is in the unit storage, population | the unit is on the map |
+| `trade` | market, price | prices change with every trade |
+
+A change of the level belongs to the answer of the command that brought the xp (`levels`), with the reward.
 
 Items have no number in a save, they are named by kind and position. Two identical units on the same tile are interchangeable.
 
@@ -48,7 +62,5 @@ Small picture of a kind for the user interface. 404 if there is none.
 
 ## Differences to the Flash client
 
-- The level does not go up here, only xp. The Flash client does the level-up with its rewards at its next xp.
-- Workers, the hours of mines and mills, and helpers for a building can only be set in the Flash client. Until then `ready` is null.
 - `Kind.collect` is for one worker and one hour. What was really gained is the difference of the resources.
 - A farm without enough wood refuses with `notEnough`, the Flash client destroys the field.

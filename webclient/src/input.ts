@@ -1,11 +1,20 @@
 // Turns the mouse and the keyboard into actions of the game.
-import type { Action, World } from "./game/types.ts";
+import type { Action, Thing, World } from "./game/types.ts";
 import type { PointerHandler, Renderer } from "./render/types.ts";
 
 type Game = Pick<World, "things" | "selection" | "placement" | "time" | "dispatch">;
 
 export function createPointerHandler(world: Game): PointerHandler {
 	const unitsSelected = () => [...world.selection].some(id => world.things.get(id)?.kind.unit);
+	/** The selected units have something to do there. */
+	const canEnter = ({ kind, own }: Thing) => {
+		if (!kind.harvest && !(own && kind.accepts)) return false;
+		const anyUnit = !kind.harvest && kind.accepts === "units";
+		return [...world.selection].some(id => {
+			const unit = world.things.get(id);
+			return unit?.own && unit.kind.unit && (anyUnit || unit.kind.worker);
+		});
+	};
 	const walk = (x: number, y: number) => world.dispatch({ type: "walk", x, y });
 	return {
 		click({ x, y, thing: id }, { shift, ctrl }) {
@@ -20,6 +29,8 @@ export function createPointerHandler(world: Game): PointerHandler {
 				else world.dispatch({ type: "select", ids: [] });
 			} else if (thing.ready !== null && thing.ready <= world.time() && !shift && !ctrl) {
 				world.dispatch({ type: "collect", id: thing.id });
+			} else if (!shift && !ctrl && canEnter(thing)) {
+				world.dispatch({ type: "enter", id: thing.id });
 			} else {
 				world.dispatch({ type: "select", ids: [thing.id], add: shift || ctrl });
 			}
