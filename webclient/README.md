@@ -19,10 +19,13 @@ and open http://127.0.0.1:5051/. The game server does not have to be stopped.
 1. Put a JDK in `../convert-tools/jdk` and the files of `ffdec_lib` ([JPEXS](https://github.com/jindrapetrik/jpexs-decompiler/releases), 26.6.0) in `../convert-tools/ffdec`
 2. `../convert-tools/jdk/bin/javac -cp "../convert-tools/ffdec/*" -d ../convert-tools/classes webclient/convert/*.java`
 3. `pip install pillow`
-4. `python webclient/convert/convert.py --saves`
+4. `python webclient/convert/convert.py --saves` (only what is in your villages) or `--all`
+
+It skips what is already converted. `webclient/atlas/report.json` has the size of every atlas, how much it differs
+from the original, and errors. `webclient/convert/bundle.sh` packs everything needed to do it on another computer.
 
 ## Known limits
 
-- Small units have 12 - 15 frames per second (the originals 24 - 30).
 - Some blend modes are approximated, the converter prints a NOTE for those it can not draw.
+- Glow and explosions of special attacks can have half the resolution of the original.
 - The ground is a placeholder. Town expansions are not shown.

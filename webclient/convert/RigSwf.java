@@ -19,16 +19,22 @@ import javax.imageio.ImageIO;
 /**
  * Takes the animations of a unit apart: one picture for each part (wing, head, sword...) and for every frame the list of
  * parts with their position and color. Parts with filters (glow, blur) and masks are drawn in advance.
+ * Animations that would look different or get larger that way consist of a single part: the whole picture.
  *
  * usage: RigSwf <out dir> <max states> <scale> <file.swf>...
  * writes <out>/<name>/<image>.png and <out>/<name>/rig.txt:
  *   fps <n>
- *   image <id> <x> <y> <pixels per unit>          position of the picture relative to the origin of the part
+ *   image <id> <x> <y> <pixels per unit> <baked>  position of the picture relative to the origin of the part
  *   frame <state>                                 followed by its parts, from back to front
+ *   check <state> <percent>                       part of the unit that looks different when it is put together again
  *   part <image> <a> <b> <c> <d> <x> <y> <blend mode> <multiply r g b a> <add r g b a>
  */
 public class RigSwf {
 	static final int MAX = 1020;	// largest picture that fits on a texture page
+	static final int DIRECTIONS = 5;	// states of an animation
+	static final int WHOLE_STEP = 2;	// whole pictures are only made of every second frame
+	static final double TOLERANCE = 3;	// percent that may look different before whole pictures are used
+	static final long LARGE = 3_000_000;	// pixels (12 MB) an animation may always have in parts
 
 	static class Color {
 		double[] mul = {1, 1, 1, 1}, add = {0, 0, 0, 0};
@@ -52,12 +58,15 @@ public class RigSwf {
 		boolean baked;
 		double x, y, zoom;
 		boolean empty;
+		int width, height;
+		BufferedImage image;	// only of whole frames
 	}
 	static class Part { Picture picture; Matrix matrix; Color color; int blend; }
 
 	final SWF swf;
 	final double scale;
 	final Map<String, Picture> pictures = new LinkedHashMap<>();
+	int extra;	// whole frames so far
 	final Set<String> notes = new TreeSet<>();
 
 	RigSwf(SWF swf, double scale) { this.swf = swf; this.scale = scale; }
@@ -90,7 +99,7 @@ public class RigSwf {
 			if (layer.clipDepth > -1) { notes.add("mask not applied"); continue; }
 			Matrix matrix = parent.concatenate(new Matrix(layer.matrix));
 			int blend = layer.blendMode > 1 && layer.blendMode != 2 ? layer.blendMode : parentBlend;
-			if (blend > 1 && blend != 3 && blend != 4 && blend != 8) notes.add("blend mode " + blend + " drawn as normal");
+			if (mode(blend) < 0) notes.add("blend mode " + blend + " drawn as normal");
 			int t = time + layer.time, count = Math.max(1, ((DrawableTag) character).getNumFrames());
 			int id = character.getCharacterId();
 
@@ -116,6 +125,19 @@ public class RigSwf {
 			} else {
 				add(out, picture("s" + id + "/" + layer.ratio, layer, 0), matrix, parentColor.with(layer.colorTransForm), blend);
 			}
+		}
+	}
+
+	/** Number the client uses for a SWF blend mode, -1 if there is nothing like it. */
+	static int mode(int blend) {
+		switch (blend) {
+			case 0: case 1: case 2: return 0;	// normal, layer
+			case 8: return 1;	// add
+			case 3: case 6: return 2;	// multiply, darken
+			case 4: case 5: return 3;	// screen, lighten
+			case 13: return 4;	// overlay
+			case 14: return 5;	// hard light
+			default: return -1;
 		}
 	}
 
@@ -151,6 +173,17 @@ public class RigSwf {
 		return s.toString();
 	}
 
+	/** A whole frame as one picture, for animations that would not look right or need more memory in parts. */
+	Picture whole(Timeline tl, int state, int time) {
+		RECT r = tl.getDisplayRectWithFilters();
+		Picture p = new Picture();
+		p.zoom = scale;
+		p.image = crop(p, SWF.frameToImageGet(tl, state, time, null, 0, r, new Matrix(), new ColorTransform(), null, scale, true, 1).getBufferedImage(), r);
+		if (p.image == null) return null;
+		p.width = p.image.getWidth(); p.height = p.image.getHeight();
+		return p;
+	}
+
 	/** Draws a picture, returns null if there is nothing to see. */
 	BufferedImage draw(Picture p) {
 		CharacterTag character = p.layer.getCharacter();
@@ -176,6 +209,11 @@ public class RigSwf {
 		tl.addFrame(frame);
 		BufferedImage img = SWF.frameToImageGet(tl, tl.getFrameCount() - 1, p.time, null, 0, rect, new Matrix(), new ColorTransform(), null, p.zoom, true, 1).getBufferedImage();
 
+		return crop(p, img, rect);
+	}
+
+	/** Cuts off what is clear, returns null if there is nothing to see. */
+	static BufferedImage crop(Picture p, BufferedImage img, RECT rect) {
 		int w = img.getWidth(), h = img.getHeight(), x0 = w, y0 = h, x1 = -1, y1 = -1;
 		int[] px = img.getRGB(0, 0, w, h, null, 0, w);
 		for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if ((px[y * w + x] >>> 24) > 1) {
@@ -192,7 +230,7 @@ public class RigSwf {
 	static void convert(Path dir, String name, String file, int maxStates, double scale) throws Exception {
 		SWF swf;
 		try (InputStream in = new BufferedInputStream(new FileInputStream(file))) { swf = new SWF(in, false); }
-		Timeline tl = ((DefineSpriteTag) swf.getCharacterByClass(name)).getTimeline();
+		Timeline tl = RenderSwf.find(swf, name).getTimeline();
 		RigSwf rig = new RigSwf(swf, scale);
 		Files.createDirectories(dir);
 		List<List<Part>> frames = new ArrayList<>();
@@ -212,8 +250,48 @@ public class RigSwf {
 				BufferedImage img = rig.draw(p);
 				if (img == null) { p.empty = true; continue; }
 				ImageIO.write(img, "png", dir.resolve(p.id + ".png").toFile());
-				out.println("image " + p.id + " " + p.x + " " + p.y + " " + p.zoom);
+				p.width = img.getWidth(); p.height = img.getHeight();
+				out.println("image " + p.id + " " + p.x + " " + p.y + " " + p.zoom + " " + (p.baked ? 1 : 0));
 			}
+			// first frame of every state
+			TreeMap<Integer, Integer> starts = new TreeMap<>(), lengths = new TreeMap<>();
+			for (int i = 0; i < frames.size(); i++) { starts.putIfAbsent(states.get(i), i); lengths.merge(states.get(i), 1, Integer::sum); }
+			TreeMap<Integer, Double> checks = new TreeMap<>();
+			Map<Integer, Long> wholeSize = new HashMap<>(), partSize = new HashMap<>();	// pixels of every animation
+			for (int s : starts.keySet()) {
+				int middle = lengths.get(s) / 2;
+				checks.put(s, Check.compare(tl, s, middle, frames.get(starts.get(s) + middle), scale, dir));
+				Picture p = rig.whole(tl, s, middle);
+				if (p != null) wholeSize.merge(s / DIRECTIONS, (long) p.width * p.height * (lengths.get(s) / WHOLE_STEP + 1), Long::sum);
+			}
+			Map<Integer, Set<Picture>> used = new HashMap<>();
+			for (int i = 0; i < frames.size(); i++) for (Part p : frames.get(i)) {
+				if (!p.picture.empty && used.computeIfAbsent(states.get(i) / DIRECTIONS, k -> new HashSet<>()).add(p.picture)) partSize.merge(states.get(i) / DIRECTIONS, (long) p.picture.width * p.picture.height, Long::sum);
+			}
+			int whole = 0;
+			for (int s : starts.keySet()) {
+				long inParts = partSize.getOrDefault(s / DIRECTIONS, 0L);
+				if (checks.get(s) <= TOLERANCE && (inParts < LARGE || inParts < wholeSize.getOrDefault(s / DIRECTIONS, 0L))) continue;
+				whole++;
+				checks.put(s, 0.0);
+				List<Part> parts = null;
+				for (int t = 0; t < lengths.get(s); t++) {
+					if (t % WHOLE_STEP == 0) {
+						parts = new ArrayList<>();
+						Picture p = rig.whole(tl, s, t);
+						if (p != null) {
+							p.id = rig.pictures.size() + rig.extra++;
+							ImageIO.write(p.image, "png", dir.resolve(p.id + ".png").toFile());
+							p.image = null;
+							out.println("image " + p.id + " " + p.x + " " + p.y + " " + p.zoom + " 1");
+							rig.add(parts, p, new Matrix(), new Color(), 0);
+						}
+					}
+					frames.set(starts.get(s) + t, parts);
+				}
+			}
+			for (Map.Entry<Integer, Double> e : checks.entrySet()) out.println("check " + e.getKey() + " " + e.getValue());
+			if (whole > 0) System.out.println("NOTE " + name + ": " + whole + " states are whole pictures");
 			int parts = 0;
 			for (int i = 0; i < frames.size(); i++) {
 				out.println("frame " + states.get(i));
@@ -221,7 +299,7 @@ public class RigSwf {
 					if (p.picture.empty) continue;
 					parts++;
 					Matrix m = p.matrix;
-					out.printf(Locale.ROOT, "part %d %.6f %.6f %.6f %.6f %.3f %.3f %d", p.picture.id, m.scaleX, m.rotateSkew0, m.rotateSkew1, m.scaleY, m.translateX / 20, m.translateY / 20, p.blend);
+					out.printf(Locale.ROOT, "part %d %.6f %.6f %.6f %.6f %.3f %.3f %d", p.picture.id, m.scaleX, m.rotateSkew0, m.rotateSkew1, m.scaleY, m.translateX / 20, m.translateY / 20, Math.max(0, mode(p.blend)));
 					for (double v : p.color.mul) out.printf(Locale.ROOT, " %.4f", v);
 					for (double v : p.color.add) out.printf(Locale.ROOT, " %.4f", v);
 					out.println();

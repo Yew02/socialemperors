@@ -21,7 +21,8 @@ import javax.imageio.ImageIO;
  *   units:     animation * 5 + direction (0 = up ... 4 = down), animations: idle, walk, attack, die...
  *   buildings: orientation
  * and the state itself is a nested sprite. For units it is a loop. For buildings its frames are variants (seasons of a
- * tree, workers on a farm): the game stops it at the first one, and only what is inside of that keeps moving.
+ * tree, workers on a farm): the game stops it at one of them, and only what is inside of that keeps moving.
+ * Variant v of state s is written as state v * 1000 + s.
  *
  * usage: RenderSwf <out dir> <max states> <keep 1 of n frames> <scale> <unit|building> <file.swf>...
  * writes <out>/<name>/<state>_<n>.png and <out>/<name>/frames.txt (state n x y w h, relative to the origin)
@@ -43,6 +44,22 @@ public class RenderSwf {
 		return n;
 	}
 
+	/** Buildings with more variants than this use them as an animation, so what is inside does not have to be repeated. */
+	static final int MANY_VARIANTS = 8;
+
+	/** The sprite that is named like the file. If there is none, the only one with a name that was not made up by Flash. */
+	static DefineSpriteTag find(SWF swf, String name) throws IOException {
+		CharacterTag main = swf.getCharacterByClass(name);
+		if (main instanceof DefineSpriteTag) return (DefineSpriteTag) main;
+		List<DefineSpriteTag> named = new ArrayList<>();
+		for (CharacterTag c : swf.getCharacters(false).values()) {
+			if (c instanceof DefineSpriteTag && c.getClassNames().stream().anyMatch(n -> !n.contains("_fla."))) named.add((DefineSpriteTag) c);
+		}
+		if (named.size() != 1) throw new IOException("no sprite with class " + name);
+		System.out.println("NOTE " + name + ": uses the sprite " + named.get(0).getClassNames());
+		return named.get(0);
+	}
+
 	public static void main(String[] a) throws Exception {
 		Path out = Paths.get(a[0]);
 		int maxStates = Integer.parseInt(a[1]), step = Integer.parseInt(a[2]);
@@ -59,9 +76,7 @@ public class RenderSwf {
 		long t0 = System.currentTimeMillis();
 		SWF swf;
 		try (InputStream in = new BufferedInputStream(new FileInputStream(file))) { swf = new SWF(in, false); }
-		CharacterTag main = swf.getCharacterByClass(name);
-		if (!(main instanceof DefineSpriteTag)) throw new IOException("no sprite with class " + name);
-		Timeline tl = ((DefineSpriteTag) main).getTimeline();
+		Timeline tl = find(swf, name).getTimeline();
 		RECT r = tl.getDisplayRectWithFilters();
 		Files.createDirectories(dir);
 		int total = 0;
@@ -71,7 +86,7 @@ public class RenderSwf {
 			for (int s = 0; s < states; s++) {
 				Timeline drawn = tl;
 				Matrix matrix = new Matrix();
-				int number = s, len = length(swf, tl.getFrame(s));
+				int number = s, len = length(swf, tl.getFrame(s)), variants = 1;
 				if (building) {
 					Collection<DepthState> layers = tl.getFrame(s).layers.values();
 					DepthState first = layers.isEmpty() ? null : layers.iterator().next();
@@ -79,12 +94,18 @@ public class RenderSwf {
 						drawn = ((DefineSpriteTag) first.getCharacter()).getTimeline();
 						matrix = new Matrix(first.matrix);
 						number = 0;
-						len = length(swf, drawn.getFrame(0));
+						variants = Math.max(1, drawn.getFrameCount());
 					} else {
 						len = 1;
 						if (layers.size() > 1) System.out.println("NOTE " + name + " state " + s + " has " + layers.size() + " layers, not animated");
 					}
 				}
+				for (int v = 0; v < variants; v++) {
+				if (drawn != tl) {
+					number = v;
+					len = variants > MANY_VARIANTS ? 1 : length(swf, drawn.getFrame(v));
+				}
+				int id = v * 1000 + s;
 				for (int t = 0, n = 0; t < len; t += step, n++) {
 					BufferedImage img = SWF.frameToImageGet(drawn, number, t, null, 0, r, matrix, new ColorTransform(),
 						null, scale, true, 1).getBufferedImage();
@@ -93,10 +114,11 @@ public class RenderSwf {
 					for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if ((px[y * w + x] >>> 24) > 2) {
 						if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y;
 					}
-					if (x1 < 0) { meta.println(s + " " + n + " 0 0 0 0"); continue; }
-					ImageIO.write(img.getSubimage(x0, y0, x1 - x0 + 1, y1 - y0 + 1), "png", dir.resolve(s + "_" + n + ".png").toFile());
-					meta.println(s + " " + n + " " + (x0 + (int) Math.floor(r.Xmin * scale / 20)) + " " + (y0 + (int) Math.floor(r.Ymin * scale / 20)) + " " + (x1 - x0 + 1) + " " + (y1 - y0 + 1));
+					if (x1 < 0) { meta.println(id + " " + n + " 0 0 0 0"); continue; }
+					ImageIO.write(img.getSubimage(x0, y0, x1 - x0 + 1, y1 - y0 + 1), "png", dir.resolve(id + "_" + n + ".png").toFile());
+					meta.println(id + " " + n + " " + (x0 + (int) Math.floor(r.Xmin * scale / 20)) + " " + (y0 + (int) Math.floor(r.Ymin * scale / 20)) + " " + (x1 - x0 + 1) + " " + (y1 - y0 + 1));
 					total++;
+				}
 				}
 			}
 		}

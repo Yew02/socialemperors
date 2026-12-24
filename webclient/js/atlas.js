@@ -1,8 +1,10 @@
 // Pictures made by webclient/convert/convert.py. There are two kinds, both give views with show(frame).
 import { loadPage } from "./textures.js";
-import { rigFrames, rigParts, RigView } from "./rig.js";
+import { rigBuffer, rigFrames, rigShader, RigView } from "./rig.js";
 
+const VERSION = 3;	// the same as in convert.py
 const DIRECTIONS = 5;
+const CORE = 3;
 
 export class Atlas {
 	static cache = new Map();
@@ -16,6 +18,7 @@ export class Atlas {
 		const response = await fetch(`atlas/${name}.json`);
 		if (!response.ok) return null;
 		const data = await response.json();
+		if (data.version !== VERSION) return null;	// made by an older convert.py
 		return data.kind === "rig" ? new RigAtlas(name, data) : new FrameAtlas(name, data);
 	}
 
@@ -37,7 +40,7 @@ export class Atlas {
 	animation(number) {
 		if (!this.has(number)) number = 0;
 		if (!this.animations.has(number)) {
-			this.animations.set(number, this.loadAnimation(this.data.states.slice(number * DIRECTIONS, (number + 1) * DIRECTIONS)));
+			this.animations.set(number, this.loadAnimation(this.data.states.slice(number * DIRECTIONS, (number + 1) * DIRECTIONS), number));
 		}
 		return this.animations.get(number);
 	}
@@ -78,13 +81,17 @@ class FrameView {
 }
 
 class RigAtlas extends Atlas {
-	/** Parts are used by several animations, so all of them are loaded together. */
-	async loadAnimation(states) {
-		this.shared ??= Promise.all([
-			fetch(`atlas/${this.name}.bin`).then(response => response.arrayBuffer()),
-			Promise.all(this.data.pages.map((_, i) => this.page(i))),
-		]).then(([vertices, sources]) => rigParts(vertices, sources));
-		return rigFrames(states, await this.shared);
+	/** Parts are used by several animations, so these are loaded together. */
+	async loadAnimation(states, number) {
+		this.vertices ??= fetch(`atlas/${this.name}.bin`)
+			.then(response => new Response(response.body.pipeThrough(new DecompressionStream("gzip"))).arrayBuffer()).then(rigBuffer);
+		// the first group of pages is for idle, walk and attack. The others have their own pages in addition
+		const group = Math.max(0, number - CORE + 1);
+		const pages = [this.data.groups[0], ...(group ? [this.data.groups[group]] : [])]
+			.flatMap(([first, end]) => Array.from({ length: end - first }, (_, i) => first + i));
+		this.shaders ??= [];
+		this.shaders[group] ??= Promise.all(pages.map(i => this.page(i))).then(rigShader);
+		return rigFrames(states, await this.vertices, await this.shaders[group]);
 	}
 
 	createView(parent) { return new RigView(parent); }

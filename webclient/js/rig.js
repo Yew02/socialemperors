@@ -23,8 +23,14 @@ const fragment = pages => `#version 300 es
 		float a = clamp(c.a * vMultiply.a + vAdd.a, 0.0, 1.0);
 		vec3 rgb = clamp(c.rgb / c.a * vMultiply.rgb + vAdd.rgb, 0.0, 1.0);
 		// colors are premultiplied: without alpha they are added to what is behind
-		if (vPart.y == 1) color = vec4(rgb * a, 0.0);
-		else if (vPart.y == 2) color = vec4(0.0, 0.0, 0.0, a * (1.0 - dot(rgb, vec3(0.299, 0.587, 0.114))));
+		// this can not read what is behind, so the blend modes are close but not exact. Check.java has the same formulas
+		float light = dot(rgb, vec3(0.299, 0.587, 0.114));
+		if (vPart.y == 1) color = vec4(rgb * a, 0.0);	// add
+		else if (vPart.y == 2) color = vec4(0.0, 0.0, 0.0, a * (1.0 - light));	// multiply
+		else if (vPart.y == 3) color = vec4(rgb * a, a * light);	// screen
+		else if (vPart.y >= 4 && light < 0.5) color = vec4(0.0, 0.0, 0.0, a * (1.0 - 2.0 * light) * (vPart.y == 4 ? 0.67 : 1.0));
+		else if (vPart.y == 4) color = vec4(clamp(2.0 * rgb - 1.0, 0.0, 1.0) * 0.33 * a, 0.0);	// overlay
+		else if (vPart.y == 5) color = vec4(clamp(2.0 * rgb - 1.0, 0.0, 1.0) * a, a * (2.0 * light - 1.0));	// hard light
 		else color = vec4(rgb * a, a);
 	}`;
 
@@ -34,20 +40,21 @@ function program(pages) {
 	return programs.get(pages);
 }
 
-/** What all animations of a unit have in common. */
-export function rigParts(vertices, sources) {
+/** The corners of all animations of a unit. */
+export function rigBuffer(vertices) {
 	stats.bytes += vertices.byteLength;
-	return {
-		buffer: new PIXI.Buffer({ data: new Uint8Array(vertices), usage: PIXI.BufferUsage.VERTEX | PIXI.BufferUsage.COPY_DST }),
-		shader: new PIXI.Shader({
-			glProgram: program(sources.length),
-			resources: Object.fromEntries(sources.map((source, i) => [`uPage${i}`, source])),
-		}),
-	};
+	return new PIXI.Buffer({ data: new Uint8Array(vertices), usage: PIXI.BufferUsage.VERTEX | PIXI.BufferUsage.COPY_DST });
+}
+
+export function rigShader(sources) {
+	return new PIXI.Shader({
+		glProgram: program(sources.length),
+		resources: Object.fromEntries(sources.map((source, i) => [`uPage${i}`, source])),
+	});
 }
 
 /** Turns the ranges of an atlas into frames: [[first part, number of parts]] -> geometries, made when first shown. */
-export function rigFrames(ranges, { buffer, shader }) {
+export function rigFrames(ranges, buffer, shader) {
 	return ranges.map(frames => frames.map(([first, count]) => ({ first, count, buffer, shader, geometry: null })));
 }
 
