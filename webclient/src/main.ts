@@ -9,7 +9,7 @@ import type { Settings, Ui } from "./ui/types.ts";
 
 declare global { interface Window { game?: { world: World; renderer: Renderer } } }
 
-const root = document.getElementById("game")!;
+const root = document.getElementById("app")!;
 let world: World | undefined, renderer: Renderer | undefined, settings: Settings | undefined;
 
 function apply() {
@@ -52,5 +52,6 @@ const ui = createUi(root, {
 start(ui).catch((error: unknown) => {
 	console.error(error);
 	const detail = error instanceof Error ? error.message : String(error);
-	ui.showMessage({ type: "error", reason: error instanceof NetError ? error.reason : "graphics", detail });
+	const graphics = document.createElement("canvas").getContext("webgl2");
+	ui.showMessage({ type: "error", reason: error instanceof NetError ? error.reason : graphics ? "unknown" : "graphics", detail });
 });

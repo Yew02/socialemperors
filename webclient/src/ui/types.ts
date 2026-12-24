@@ -39,7 +39,7 @@ export type Message =
 	| { readonly type: "loading" }
 	| { readonly type: "loaded"; readonly seconds: number; readonly missing: readonly string[] }
 	| { readonly type: "retrying"; readonly attempt: number }
-	| { readonly type: "error"; readonly reason: "offline" | "noVillage" | "badData" | "graphics"; readonly detail?: string };
+	| { readonly type: "error"; readonly reason: "offline" | "noVillage" | "badData" | "graphics" | "unknown"; readonly detail?: string };
 
 /** src/ui/ui.ts exports: createUi */
 export type CreateUi = (parent: HTMLElement, options: UiOptions) => Ui;

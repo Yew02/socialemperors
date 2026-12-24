@@ -25,6 +25,17 @@ class TestVillage(unittest.TestCase):
 		self.assertFalse(result["kinds"][26]["unit"])
 		self.assertEqual(save, before)
 
+	def test_late_village(self):
+		serve = load("webclient_serve", "serve.py")
+		for i in range(30):
+			serve.items[i] = {"name": "x", "img_name": f"image{i // 2}", "type": "u" if i < 20 else "b", "width": "1", "height": "1", "velocity": "1"}
+		result = serve.late_village(lambda image: image != "image0", units=5, buildings=100, each=2)
+		self.assertEqual(result, serve.late_village(lambda image: image != "image0", units=5, buildings=100, each=2))
+		images = [kind["image"] for kind in result["kinds"].values()]
+		self.assertEqual((len(images), len(set(images))), (5 + 5, 5 + 5))	# every picture once, only 5 buildings exist
+		self.assertNotIn("image0", images)
+		self.assertEqual(len(result["items"]), 20)
+
 class TestPacking(unittest.TestCase):
 	def setUp(self):
 		try:

@@ -1,0 +1,39 @@
+.ui { font: 14px/1.5 system-ui, "Microsoft JhengHei", sans-serif; color: #f2f5f6; }
+.ui *, .ui *::before { box-sizing: border-box; }
+
+.ui-panel {
+	position: fixed; top: 12px; left: 12px; z-index: 1;
+	width: 250px; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px);
+	padding: 8px 14px; border-radius: 8px; background: #1b2a33e6;
+	overflow-y: auto; overscroll-behavior: contain;
+}
+.ui-panel:has(> .ui-body[hidden]) { width: auto; }
+.ui-body { padding: 6px 0 4px; }
+
+.ui-toggle {
+	display: flex; gap: 8px; align-items: center; width: 100%; padding: 4px 0;
+	border: 0; background: none; color: inherit; font: inherit; font-weight: 600; text-align: left; cursor: pointer;
+}
+.ui-toggle::before { content: "▸"; }
+.ui-toggle[aria-expanded="true"]::before { content: "▾"; }
+
+.ui-stats { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin: 0 0 10px; font-variant-numeric: tabular-nums; }
+.ui-stats dd { margin: 0; text-align: right; }
+.ui-small { margin: 0 0 10px; font-size: 12px; color: #cbd3d7; overflow-wrap: anywhere; }
+.ui-hint { margin: 4px 0; }
+
+.ui-body label { display: block; margin: 6px 0; }
+.ui-body select, .ui-add { font: inherit; width: 100%; padding: 5px 8px; margin-top: 4px; }
+
+.ui :focus-visible { outline: 2px solid #ffd54a; outline-offset: 2px; }
+
+/* Wide as the window, so the village below must stay clickable. */
+.ui-status { position: fixed; inset: auto 12px 16px; z-index: 2; text-align: center; pointer-events: none; }
+.ui-message {
+	display: inline-block; max-width: min(560px, 100%); padding: 6px 14px; border-radius: 8px;
+	background: #1b2a33e6; overflow-wrap: anywhere;
+}
+.ui-message p { margin: 0; }
+/* An error can be selected, to copy it. */
+.ui-error { background: #6b1a1a; pointer-events: auto; }
+.ui-error .ui-small { margin-top: 4px; color: #f3d9d9; }
