@@ -59,3 +59,14 @@ Social Empires preservation project.
 Copyright (C) 2022  The Social Emperors team
 See the GNU General Public License <https://www.gnu.org/licenses/>.
 ```
+
+## New web client (in development)
+
+A client without Flash, with the same saves. See [webclient/ARCHITECTURE.md](webclient/ARCHITECTURE.md) and [webclient/API.md](webclient/API.md).
+
+	cd webclient && npm install && npm run build
+	python webclient/testserver.py
+
+The test server plays on copies of the saves: http://127.0.0.1:5052/web/ (new client) and http://127.0.0.1:5052/ (Flash client).
+The game server has the new client at `/web/` too, there it changes the real saves.
+The pictures come from `webclient/convert/convert.py` (needs a JDK and the JPEXS library).
