@@ -51,13 +51,16 @@ def used_in_saves():
 	return ids
 
 def render(job, raw):
-	name, states, scale, step = job
+	name, states, scale, step, kind = job
 	command = [os.path.join(TOOLS, "jdk", "bin", "java"), "-Xmx800m", "-Djava.awt.headless=true",
 		"-cp", os.path.join(TOOLS, "classes") + os.pathsep + os.path.join(TOOLS, "ffdec", "*"), "RenderSwf",
-		raw, str(states), str(step), str(scale), os.path.join(SPRITES, name + ".swf")]
+		raw, str(states), str(step), str(scale), kind, os.path.join(SPRITES, name + ".swf")]
 	result = subprocess.run(command, capture_output=True, text=True)
 	if "ERROR" in result.stdout or not os.path.exists(os.path.join(raw, name, "frames.txt")):
 		raise RuntimeError(f"{name}: {result.stdout[-300:]} {result.stderr[-300:]}")
+	for line in result.stdout.splitlines():
+		if line.startswith("NOTE"):
+			print(line)
 
 def place(sizes):
 	"""Shelf packing. Returns [(page, x, y)] and the size of every page."""
@@ -81,7 +84,7 @@ def place(sizes):
 	return spots, pages
 
 def pack(job, raw):
-	name, _, scale, step = job
+	name, _, scale, step, _ = job
 	folder = os.path.join(raw, name)
 	with open(os.path.join(folder, "frames.txt")) as f:
 		header, *lines = f.read().splitlines()
@@ -153,7 +156,7 @@ def main():
 		item = by_name[name]
 		unit = item["type"] == "u"
 		huge = unit and item["size"] == "2"
-		jobs.append((name, UNIT_STATES if unit else BUILDING_STATES, HUGE_SCALE if huge else 1.0, HUGE_STEP if huge else STEP))
+		jobs.append((name, UNIT_STATES if unit else BUILDING_STATES, HUGE_SCALE if huge else 1.0, HUGE_STEP if huge else STEP, "unit" if unit else "building"))
 
 	raw = tempfile.mkdtemp(prefix="se_convert_")
 	failed = memory = size = 0

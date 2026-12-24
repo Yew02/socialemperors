@@ -20,9 +20,10 @@ import javax.imageio.ImageIO;
  * Every SWF holds one sprite with the same name as the file. Each frame of it is one state:
  *   units:     animation * 5 + direction (0 = up ... 4 = down), animations: idle, walk, attack, die...
  *   buildings: orientation
- * and the state itself is a nested looping sprite.
+ * and the state itself is a nested sprite. For units it is a loop. For buildings its frames are variants (seasons of a
+ * tree, workers on a farm): the game stops it at the first one, and only what is inside of that keeps moving.
  *
- * usage: RenderSwf <out dir> <max states> <keep 1 of n frames> <scale> <file.swf>...
+ * usage: RenderSwf <out dir> <max states> <keep 1 of n frames> <scale> <unit|building> <file.swf>...
  * writes <out>/<name>/<state>_<n>.png and <out>/<name>/frames.txt (state n x y w h, relative to the origin)
  */
 public class RenderSwf {
@@ -46,15 +47,15 @@ public class RenderSwf {
 		Path out = Paths.get(a[0]);
 		int maxStates = Integer.parseInt(a[1]), step = Integer.parseInt(a[2]);
 		double scale = Double.parseDouble(a[3]);
-		for (int i = 4; i < a.length; i++) {
+		for (int i = 5; i < a.length; i++) {
 			String name = Paths.get(a[i]).getFileName().toString().replaceFirst("\\.swf$", "");
-			try { render(out.resolve(name), name, a[i], maxStates, step, scale); }
+			try { render(out.resolve(name), name, a[i], maxStates, step, scale, a[4].equals("building")); }
 			catch (Throwable e) { System.out.println("ERROR " + name + " " + e); e.printStackTrace(); }
 		}
 		System.exit(0);
 	}
 
-	static void render(Path dir, String name, String file, int maxStates, int step, double scale) throws Exception {
+	static void render(Path dir, String name, String file, int maxStates, int step, double scale, boolean building) throws Exception {
 		long t0 = System.currentTimeMillis();
 		SWF swf;
 		try (InputStream in = new BufferedInputStream(new FileInputStream(file))) { swf = new SWF(in, false); }
@@ -68,9 +69,24 @@ public class RenderSwf {
 			meta.println("fps " + swf.frameRate + " step " + step);
 			int states = Math.min(tl.getFrameCount(), maxStates);
 			for (int s = 0; s < states; s++) {
-				int len = length(swf, tl.getFrame(s));
+				Timeline drawn = tl;
+				Matrix matrix = new Matrix();
+				int number = s, len = length(swf, tl.getFrame(s));
+				if (building) {
+					Collection<DepthState> layers = tl.getFrame(s).layers.values();
+					DepthState first = layers.isEmpty() ? null : layers.iterator().next();
+					if (layers.size() == 1 && first.getCharacter() instanceof DefineSpriteTag) {
+						drawn = ((DefineSpriteTag) first.getCharacter()).getTimeline();
+						matrix = new Matrix(first.matrix);
+						number = 0;
+						len = length(swf, drawn.getFrame(0));
+					} else {
+						len = 1;
+						if (layers.size() > 1) System.out.println("NOTE " + name + " state " + s + " has " + layers.size() + " layers, not animated");
+					}
+				}
 				for (int t = 0, n = 0; t < len; t += step, n++) {
-					BufferedImage img = SWF.frameToImageGet(tl, s, t, null, 0, r, new Matrix(), new ColorTransform(),
+					BufferedImage img = SWF.frameToImageGet(drawn, number, t, null, 0, r, matrix, new ColorTransform(),
 						null, scale, true, 1).getBufferedImage();
 					int w = img.getWidth(), h = img.getHeight(), x0 = w, y0 = h, x1 = -1, y1 = -1;
 					int[] px = img.getRGB(0, 0, w, h, null, 0, w);
