@@ -1,0 +1,106 @@
+import { expect } from "vitest";
+import { createWorld } from "../../src/game/world.ts";
+import type {
+	Change, Command, CommandResult, GameEvent, ItemData, Kind, Refusal, Resource, Status, Thing, VillageData, World, WorldOptions,
+} from "../../src/game/types.ts";
+
+export type Item = [kind: number, x: number, y: number, orientation?: number, ready?: number | null];
+
+export const kind = (unit: boolean, size = 1, more: Partial<Kind> = {}): Omit<Kind, "id"> => ({
+	name: "name", image: "image", unit, width: size, height: size, orientations: unit ? 1 : 2, velocity: unit ? 10 : 0,
+	life: 100, attack: 1, sell: { resource: "gold", amount: 5 }, collect: null, ...more,
+});
+
+export const HOUSE = 1, SOLDIER = 2, WALL = 3, FARM = 4, STATUE = 5, ARCHER = 6;
+export const KINDS: VillageData["kinds"] = {
+	[HOUSE]: kind(false, 3), [SOLDIER]: kind(true), [WALL]: kind(false),
+	[FARM]: kind(false, 2, { collect: { resource: "food", amount: 40, seconds: 60 } }),
+	[STATUE]: kind(true, 1, { velocity: 0, sell: null }), [ARCHER]: kind(true),
+};
+export const kindOf = (id: number): Kind => ({ ...KINDS[id]!, id });
+
+export const RESOURCES: Record<Resource, number> = { gold: 100, wood: 100, stone: 100, food: 100, cash: 10 };
+export const TIME = 1000;	// of the server when the village was opened
+
+export const item = ([kind, x, y, orientation = 0, ready = null]: Item): ItemData => ({ kind, x, y, orientation, ready });
+export const village = (items: Item[], more: Partial<VillageData> = {}): VillageData => ({
+	time: TIME, player: { id: "1", name: "Player" }, readOnly: false, level: 7, xp: 50, levelStart: 20, nextLevel: 100, resources: RESOURCES,
+	land: [{ x: 0, y: 0, width: 100, height: 100 }], items: items.map(item), kinds: KINDS, ...more,
+});
+
+export const all = (world: World) => [...world.things.values()];
+export const at = (world: World, index: number): Thing => all(world)[index]!;
+export const positions = (things: readonly Thing[]) => things.map(({ x, y }) => [x, y]);
+
+/** A repeatable source of many different numbers. */
+export function seeded(seed: number) {
+	return () => (seed = seed * 16807 % 2147483647) / 2147483647;
+}
+
+export function record(world: World) {
+	const events: GameEvent[] = [];
+	world.listen(event => { events.push(event); });
+	return events;
+}
+
+export function run(world: World, seconds: number, check?: () => void) {
+	for (let i = 0; i < seconds * 20; i++) {
+		world.update(0.05);
+		check?.();
+	}
+}
+
+/** Whether a tile is under a building. */
+export const covered = (world: World, x: number, y: number) => all(world).some(({ kind, x: right, y: bottom }) =>
+	!kind.unit && x <= right && x > right - kind.width && y <= bottom && y > bottom - kind.height);
+
+/** Walks until everybody stands, never through a building. */
+export function arrive(world: World, seconds = 120) {
+	run(world, seconds, () => {
+		for (const { kind, x, y } of all(world)) if (kind.unit) expect(covered(world, Math.round(x), Math.round(y)), `${x}, ${y}`).toBe(false);
+	});
+}
+
+/** A server that answers when the test wants it. */
+export function connected(items: Item[], more: Partial<VillageData> = {}, options: WorldOptions = {}) {
+	const commands: Command[] = [];
+	const open: ((result: CommandResult) => void)[] = [];
+	let clock = 0;
+	const world = createWorld(village(items, more), {
+		now: () => clock,
+		send(command) {
+			commands.push(structuredClone(command));
+			return new Promise(resolve => open.push(resolve));
+		},
+		...options,
+	});
+	async function answer(result: CommandResult) {
+		expect(open.length, "commands without an answer").toBe(1);
+		open.shift()!(result);
+		for (let i = 0; i < 5; i++) await Promise.resolve();
+	}
+	const status = (change: Partial<Status> = {}) => {
+		const { level, xp, levelStart, nextLevel, resources } = { ...world.status, ...change };
+		return { level, xp, levelStart, nextLevel, resources };
+	};
+	const accept = (changes: Change[], change: Partial<Status> = {}, more: { time?: number; kinds?: VillageData["kinds"] } = {}) =>
+		answer({ ok: true, time: TIME + clock, status: status(change), changes, kinds: {}, ...more });
+	return {
+		world, commands, accept, events: record(world),
+		waiting: () => open.length,
+		wait(seconds: number) { clock += seconds; },
+		/** Does the last move. */
+		acceptMove() {
+			const command = commands.at(-1)!;
+			if (command.type !== "move") throw new Error("not a move");
+			return accept(command.moves.map(({ item, x, y, orientation }) =>
+				({ type: "changed", from: item, item: { kind: item.kind, x, y, orientation, ready: null } })));
+		},
+		refuse: (reason: Refusal, resource?: Resource) =>
+			answer({ ok: false, time: reason === "offline" ? null : TIME + clock, reason, ...(resource && { resource }) }),
+		order(ids: number[], x: number, y: number) {
+			world.dispatch({ type: "select", ids });
+			world.dispatch({ type: "walk", x, y });
+		},
+	};
+}

@@ -1,15 +1,10 @@
 import { describe, expect, test, vi } from "vitest";
 import { createWorld } from "../../src/game/world.ts";
-import type { GameEvent, Kind, Thing, VillageData, World } from "../../src/game/types.ts";
+import { all, connected, HOUSE, item, kind, KINDS, seeded, SOLDIER, TIME, village } from "./helpers.ts";
+import type { GameEvent, Thing } from "../../src/game/types.ts";
+import type { Item } from "./helpers.ts";
 
-type Item = VillageData["items"][number];
-
-const kind = (unit: boolean, size = 1, velocity = 10): Omit<Kind, "id"> =>
-	({ name: "name", image: "image", unit, width: size, height: size, velocity });
-const HOUSE = 1, SOLDIER = 2;
-const KINDS = { [HOUSE]: kind(false, 3), [SOLDIER]: kind(true) };
-const village = (items: Item[], kinds: VillageData["kinds"] = KINDS): VillageData => ({ level: 7, items, kinds });
-const all = (world: World) => [...world.things.values()];
+const speed = (velocity: number) => ({ velocity });
 
 /** Repeats these numbers. */
 function sequence(...values: number[]) {
@@ -17,16 +12,11 @@ function sequence(...values: number[]) {
 	return () => values[i++ % values.length]!;
 }
 
-/** A repeatable source of many different numbers. */
-function seeded(seed: number) {
-	return () => (seed = seed * 16807 % 2147483647) / 2147483647;
-}
-
 /** The random number that gives a target this far away. */
 const offset = (tiles: number) => (tiles + 6) / 12;
 
 function walker(random: () => number, x = 50, y = 50, velocity = 10) {
-	const world = createWorld(village([[SOLDIER, x, y, 0]], { [SOLDIER]: kind(true, 1, velocity) }), { random });
+	const world = createWorld(village([[SOLDIER, x, y, 0]], { kinds: { [SOLDIER]: kind(true, 1, speed(velocity)) } }), { random });
 	world.dispatch({ type: "animate", animation: 1 });
 	return { world, unit: all(world)[0]! };
 }
@@ -35,7 +25,7 @@ describe("creating", () => {
 	test("things keep the order of the save, unknown kinds are skipped", () => {
 		const world = createWorld(village([[SOLDIER, 5, 6, 1], [99, 1, 1, 0], [HOUSE, 20, 30, 1], [HOUSE, 40, 41, 0]]));
 		expect(world.size).toBe(100);
-		expect(world.level).toBe(7);
+		expect(world.status.level).toBe(7);
 		expect(all(world)).toMatchObject([
 			{ kind: { id: SOLDIER }, x: 5, y: 6, orientation: 1, direction: 3, mirrored: false, animation: 0 },
 			{ kind: { id: HOUSE }, x: 20, y: 30, orientation: 1, direction: 1, mirrored: false, animation: 0 },
@@ -45,11 +35,60 @@ describe("creating", () => {
 	});
 
 	test("an empty village works", () => {
-		const world = createWorld(village([], {}));
+		const world = createWorld(village([], { kinds: {} }));
 		world.dispatch({ type: "animate", animation: 1 });
 		world.dispatch({ type: "addUnits", count: 50 });
 		world.update(0.1);
 		expect(world.things.size).toBe(0);
+	});
+});
+
+describe("the village", () => {
+	test("has the state of the server", () => {
+		const data = village([[HOUSE, 20, 20, 0, 1234]], { land: [{ x: 5, y: 5, width: 20, height: 20 }] });
+		const world = createWorld(data);
+		expect(world.land).toEqual(data.land);
+		expect(world.status).toMatchObject({ player: { id: "1" }, readOnly: false, xp: 50, levelStart: 20, nextLevel: 100, resources: { gold: 100 } });
+		expect(all(world)[0]!.ready).toBe(1234);
+		expect(world.placement).toBeNull();
+		expect(world.selection.size).toBe(0);
+	});
+
+	test("the clock is that of the server and goes on", async () => {
+		const { world, wait, order, accept } = connected([[SOLDIER, 5, 5]]);
+		expect(world.time()).toBe(TIME);
+		wait(7);
+		expect(world.time()).toBe(TIME + 7);
+		order([1], 6, 6);
+		await accept([], {}, { time: 5000 });
+		expect(world.time()).toBe(5000);
+		wait(1.5);
+		expect(world.time()).toBe(5001.5);
+	});
+
+	test("a changed status is told once, new kinds can be used", async () => {
+		const { world, order, accept, events } = connected([[SOLDIER, 5, 5]]);
+		order([1], 6, 6);
+		events.length = 0;
+		await accept([{ type: "added", item: item([50, 30, 30]) }, { type: "added", item: item([51, 40, 40]) }],
+			{ level: 8, xp: 120, levelStart: 100, nextLevel: 200 }, { kinds: { 50: kind(false, 2) } });
+		expect(world.status).toMatchObject({ level: 8, xp: 120, levelStart: 100, nextLevel: 200, player: { id: "1" } });
+		expect(events.map(event => event.type)).toEqual(["status", "added"]);
+		expect(all(world)[1]).toMatchObject({ kind: { id: 50, width: 2 }, x: 30, y: 30 });
+
+		order([1], 9, 9);
+		events.length = 0;
+		await accept([]);
+		expect(events).toEqual([]);
+	});
+
+	test("overlapping buildings and things outside of the map or land break nothing", () => {
+		const world = createWorld(village([[HOUSE, 20, 20], [HOUSE, 21, 20], [HOUSE, 0, 0], [HOUSE, 101, 101], [HOUSE, -30, 500], [SOLDIER, -4, 120]],
+			{ land: [{ x: -5, y: 90, width: 300, height: 300 }] }));
+		world.dispatch({ type: "select", ids: [6] });
+		world.dispatch({ type: "walk", x: 3, y: 95 });
+		for (let i = 0; i < 100; i++) world.update(0.5);
+		expect(all(world)[5]).toMatchObject({ x: 3, y: 95 });
 	});
 });
 
@@ -86,25 +125,25 @@ describe("addUnits", () => {
 	};
 
 	test("cycles over the 4 largest kinds of units", () => {
-		const world = createWorld(village([], kinds));
+		const world = createWorld(village([], { kinds }));
 		world.dispatch({ type: "addUnits", count: 6 });
 		expect(all(world).map(thing => thing.kind.id)).toEqual([3, 5, 4, 6, 3, 5]);
 	});
 
 	test("uses what there is when the village has fewer kinds", () => {
-		const world = createWorld(village([]));
+		const world = createWorld(village([], { kinds: { [SOLDIER]: KINDS[SOLDIER]! } }));
 		world.dispatch({ type: "addUnits", count: 3 });
 		expect(all(world).map(thing => thing.kind.id)).toEqual([SOLDIER, SOLDIER, SOLDIER]);
 	});
 
 	test("does nothing in a village without units", () => {
-		const world = createWorld(village([[HOUSE, 20, 20, 0]], { [HOUSE]: kind(false) }));
+		const world = createWorld(village([[HOUSE, 20, 20, 0]], { kinds: { [HOUSE]: kind(false) } }));
 		world.dispatch({ type: "addUnits", count: 3 });
 		expect(world.things.size).toBe(1);
 	});
 
 	test("places them near the middle", () => {
-		const world = createWorld(village([]), { random: sequence(0, 0.5, 0.25, 0.75) });
+		const world = createWorld(village([], { kinds: { [SOLDIER]: KINDS[SOLDIER]! } }), { random: sequence(0, 0.5, 0.25, 0.75) });
 		world.dispatch({ type: "addUnits", count: 2 });
 		expect(all(world)).toMatchObject([{ x: 38, y: 50 }, { x: 44, y: 56 }]);
 	});
@@ -197,10 +236,10 @@ test("the same random numbers give the same game", () => {
 
 describe("listening", () => {
 	test("tells about added units during the call, when they are already in the world", () => {
-		const world = createWorld(village([[SOLDIER, 5, 5, 0]]));
+		const world = createWorld(village([[SOLDIER, 5, 5, 0]], { kinds: { [SOLDIER]: KINDS[SOLDIER]! } }));
 		const events: GameEvent[] = [];
 		world.listen(event => {
-			expect(world.things.get(event.thing.id)).toBe(event.thing);
+			if (event.type === "added") expect(world.things.get(event.thing.id)).toBe(event.thing);
 			events.push(event);
 		});
 		world.dispatch({ type: "addUnits", count: 2 });
@@ -208,7 +247,7 @@ describe("listening", () => {
 	});
 
 	test("stops after unsubscribing", () => {
-		const world = createWorld(village([]));
+		const world = createWorld(village([], { kinds: { [SOLDIER]: KINDS[SOLDIER]! } }));
 		const listener = vi.fn(), other = vi.fn();
 		const stop = world.listen(listener);
 		world.listen(other);
@@ -220,7 +259,7 @@ describe("listening", () => {
 	});
 
 	test("listeners can unsubscribe themselves and others during a call", () => {
-		const world = createWorld(village([]));
+		const world = createWorld(village([], { kinds: { [SOLDIER]: KINDS[SOLDIER]! } }));
 		const first = vi.fn(() => { stopFirst(); stopSecond(); }), second = vi.fn(), third = vi.fn();
 		const stopFirst = world.listen(first), stopSecond = world.listen(second);
 		world.listen(third);
@@ -231,7 +270,7 @@ describe("listening", () => {
 	});
 
 	test("a listener added during a call only hears about later events", () => {
-		const world = createWorld(village([]));
+		const world = createWorld(village([], { kinds: { [SOLDIER]: KINDS[SOLDIER]! } }));
 		const late = vi.fn();
 		const stop = world.listen(() => { stop(); world.listen(late); });
 		world.dispatch({ type: "addUnits", count: 2 });
@@ -239,7 +278,7 @@ describe("listening", () => {
 	});
 
 	test("listeners can dispatch during a call", () => {
-		const world = createWorld(village([]));
+		const world = createWorld(village([], { kinds: { [SOLDIER]: KINDS[SOLDIER]! } }));
 		const seen = new Set<number>();
 		let again = true;
 		world.listen(() => {
@@ -248,7 +287,7 @@ describe("listening", () => {
 			world.dispatch({ type: "addUnits", count: 2 });
 			world.dispatch({ type: "animate", animation: 1 });
 		});
-		world.listen(event => { seen.add(event.thing.id); });
+		world.listen(event => { if (event.type === "added") seen.add(event.thing.id); });
 		world.dispatch({ type: "addUnits", count: 2 });
 		expect(world.things.size).toBe(4);
 		expect([...seen].sort()).toEqual([...world.things.keys()].sort());
