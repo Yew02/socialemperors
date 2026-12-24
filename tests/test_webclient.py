@@ -1,6 +1,8 @@
 import copy
 import importlib.util
 import os
+import struct
+import tempfile
 import unittest
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -42,6 +44,35 @@ class TestPacking(unittest.TestCase):
 		self.assertTrue(all(max(size) <= self.convert.PAGE for size in pages))
 
 	def test_more_than_one_page(self):
-		spots, pages = self.convert.place([(1000, 1000)] * 20)
+		spots, pages = self.convert.place([(500, 500)] * 20)
 		self.assertGreater(len(pages), 1)
 		self.assertEqual(len({*spots}), 20)
+
+	def test_large_picture_gets_a_large_page(self):
+		spots, pages = self.convert.place([(1500, 40), (30, 1300)])
+		self.assertGreaterEqual(pages[spots[0][0]][0], 1500)
+		self.assertGreaterEqual(pages[spots[1][0]][1], 1300)
+
+	def test_rig(self):
+		from PIL import Image
+		with tempfile.TemporaryDirectory() as raw:
+			folder = os.path.join(raw, "unit")
+			os.mkdir(folder)
+			Image.new("RGBA", (10, 20), (255, 0, 0, 255)).save(os.path.join(folder, "0.png"))
+			Image.new("RGBA", (10, 20), (255, 0, 0, 255)).save(os.path.join(folder, "1.png"))	# the same picture
+			colors = "1 1 1 0.5 0 0 0 0"
+			with open(os.path.join(folder, "rig.txt"), "w") as f:
+				f.write("fps 24\nimage 0 -5 -10 0.5\nimage 1 0 0 1\n"
+					f"frame 0\npart 0 1 0 0 1 100 200 0 {colors}\npart 1 0 1 -1 0 0 0 8 {colors}\n"
+					f"frame 0\nframe 2\npart 1 1 0 0 1 0 0 3 {colors}\n")
+			self.convert.java = lambda *args: None
+			atlas, sheets, vertices = self.convert.pack_rig(("unit", 15, 1, 1, "unit"), raw)
+		self.assertEqual(atlas["states"], [[[0, 2], [2, 0]], [], [[2, 1]]])
+		self.assertEqual((len(sheets), sheets[0].size), (1, (12, 22)))	# stored once
+		corners = list(struct.iter_unpack("<4f12B", vertices))
+		self.assertEqual(len(corners), 3 * 4)
+		self.assertEqual(corners[0][:2], (95, 190))	# moved
+		self.assertEqual(corners[2][:2], (115, 230))	# 10 x 20 pixels at half size
+		self.assertEqual(corners[6][:2], (-20, 10))	# turned by 90 degrees
+		self.assertEqual([corner[7] for corner in corners[:1]], [128])	# alpha
+		self.assertEqual([corners[i * 4][13] for i in range(3)], [0, 1, 2])	# normal, add, multiply

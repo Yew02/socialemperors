@@ -1,5 +1,6 @@
 // Web client prototype: draws the village of the newest save. Nothing is sent back to the server.
-import { Atlas, textureBytes } from "./atlas.js";
+import { Atlas } from "./atlas.js";
+import { stats, uploadNext, useRenderer } from "./textures.js";
 
 const MAP = 100;	// tiles per side
 const TILE = 54;	// half the width of a tile, the same as in the Flash client
@@ -13,9 +14,9 @@ class Thing {
 	constructor(kind, atlas, x, y, orientation) {
 		Object.assign(this, { kind, atlas, x, y, orientation });
 		this.view = new PIXI.Container();
-		this.sprite = new PIXI.Sprite();
-		this.sprite.scale.set(1 / atlas.data.scale);
-		this.view.addChild(this.sprite);
+		this.body = new PIXI.Container();
+		this.view.addChild(this.body);
+		this.picture = atlas.createView(this.body);
 		this.direction = kind.unit ? 3 : orientation;	// down right, like the game
 		this.time = Math.random() * 10;
 		this.frames = null;
@@ -64,12 +65,12 @@ class Thing {
 		const frame = state[Math.floor(this.time * this.atlas.data.fps) % state.length];
 		if (frame === this.shown) return;
 		this.shown = frame;
-		this.sprite.visible = !!frame;
-		if (!frame) return;
-		this.sprite.texture = frame.texture;
+		this.picture.show(frame);
 		// units are drawn around the middle of their tile, buildings end at its front corner
-		if (this.kind.unit) this.sprite.position.set(frame.x, frame.y);
-		else this.sprite.position.set(frame.x - this.size().right / 2, frame.y - this.size().bottom + TILE / 2);
+		if (!this.kind.unit) {
+			const { right, bottom } = this.size();
+			this.body.position.set(-right / 2, TILE / 2 - bottom);
+		}
 	}
 
 	/** Buildings are placed by the size of their picture, use one frame so that they do not shake. */
@@ -95,6 +96,7 @@ async function start() {
 	const app = new PIXI.Application();
 	await app.init({ resizeTo: window, background: 0x2f5d73, antialias: false, autoDensity: true, resolution: window.devicePixelRatio, preference: "webgl" });
 	document.body.prepend(app.canvas);
+	useRenderer(app.renderer);
 
 	const response = await fetch("village.json");
 	if (!response.ok) throw new Error("沒有找到存檔");
@@ -170,6 +172,7 @@ async function start() {
 		last = now;
 		times.push(elapsed);
 		const before = performance.now();
+		uploadNext();
 		cull();
 		const seconds = Math.min(elapsed, 100) / 1000;
 		for (const thing of things) if (thing.view.visible || thing.animation === WALK) thing.update(seconds);
@@ -181,7 +184,7 @@ async function start() {
 			$("slow").textContent = times.sort((a, b) => a - b)[Math.floor(times.length * 0.95)].toFixed(1) + " ms";
 			$("cpu").textContent = average(cpu).toFixed(1) + " ms";
 			$("count").textContent = `${things.length}（${visible}）`;
-			$("memory").textContent = (textureBytes / 1e6).toFixed(0) + " MB";
+			$("memory").textContent = (stats.bytes / 1e6).toFixed(0) + " MB";
 			times.length = cpu.length = 0;
 			shown = now;
 		}
@@ -195,7 +198,12 @@ async function start() {
 		footprints.poly(corners(t.x - t.kind.width + 1, t.y - t.kind.height + 1, t.x + 1, t.y + 1)).stroke({ width: 2, color: 0xffffff });
 	}
 	$("message").textContent = `載入 ${((performance.now() - begun) / 1000).toFixed(1)} 秒` + (missing.size ? `，缺少素材：${[...missing].join(", ")}` : "");
-	window.prototype_ = { things, look, stress, world };	// for tests
+	// the other animations, so that nothing has to wait for them later
+	for (const atlas of new Set(things.filter(t => t.kind.unit).map(t => t.atlas))) {
+		await atlas.animation(1);
+		await atlas.animation(2);
+	}
+	window.prototype_ = { app, Atlas, things, look, stress, world };	// for tests
 }
 
 start().catch(error => {
