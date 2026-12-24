@@ -1,0 +1,27 @@
+"""
+Who controls a village: the web client that opened it last, until the Flash client sends something.
+Only in memory: after a restart of the server the village has to be opened again. Use it with storage.lock.
+"""
+import secrets
+
+_sessions = {}	# player -> Session
+
+class Session:
+	def __init__(self):
+		self.token = secrets.token_urlsafe(24)
+		self.number = 0		# of the last command
+		self.answer = None	# to it
+
+def open_session(player):
+	_sessions[player] = Session()
+	return _sessions[player]
+
+def get_session(player, token):
+	"""None if somebody else has the village now."""
+	session = _sessions.get(player)
+	if session and secrets.compare_digest(session.token.encode(), token.encode("utf-8", "replace")):
+		return session
+	return None
+
+def flash_takes_over(player):
+	_sessions.pop(player, None)

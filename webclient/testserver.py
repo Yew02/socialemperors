@@ -28,6 +28,13 @@ def main():
 	os.chdir(REPO)
 	import bundle
 	bundle.SAVES_DIR = folder	# before sessions is imported, it takes the value from here
+	# the server converts old villages in these folders and fills them, so it gets copies as well
+	others = tempfile.mkdtemp(prefix="se_test_")
+	for name in ("ENEMIES_DIR", "FRIENDS_DIR"):
+		copy = os.path.join(others, name)
+		if os.path.isdir(getattr(bundle, name)):
+			shutil.copytree(getattr(bundle, name), copy)
+		setattr(bundle, name, copy)
 	import sessions
 	import server
 	assert sessions.SAVES_DIR == folder

@@ -1,0 +1,147 @@
+"""HTTP of the web client: /web/ and /web/api/, see webclient/API.md. Does not use the session cookie of the Flash client."""
+import json
+import logging
+import pickle
+from urllib.parse import urlsplit
+
+from flask import Blueprint, request
+
+import sessions
+import storage
+from engine import timestamp_now
+from get_game_config import config_refresh
+
+from api import commands, control, describe, files
+
+MAX_BODY = 1024 * 1024
+
+log = logging.getLogger('__main__')
+
+web = Blueprint("web", __name__, url_prefix="/web")
+
+# pages ----------------------------------------------------------------------------------------------------------------
+
+@web.route("/")
+def page():
+	return files.page()
+
+@web.route("/assets/<path:path>")
+def built(path):
+	return files.built(path)
+
+@web.route("/atlas/<path:path>")
+def atlas(path):
+	return files.atlas(path)
+
+@web.route("/api/thumbs/<image>.jpg")
+def thumbnail(image):
+	return files.thumbnail(image)
+
+# api ------------------------------------------------------------------------------------------------------------------
+
+@web.before_request
+def check_origin():
+	"""Other web sites must not play. A browser asks before it sends JSON to another site, and gets no permission."""
+	if request.method != "POST":
+		return None
+	origin = request.headers.get("Origin")
+	if origin is not None and urlsplit(origin).netloc != request.host:
+		return {"error": "origin"}, 403
+	if request.mimetype != "application/json":
+		return {"error": "contentType"}, 415
+	return None
+
+def _bad_request(message):
+	return {"error": "badRequest", "message": message}, 400
+
+def _body():
+	"""The JSON object in the request, or None."""
+	if request.content_length is None or request.content_length > MAX_BODY:
+		return None
+	try:
+		data = json.loads(request.get_data())
+	except (ValueError, RecursionError):
+		return None
+	return data if type(data) is dict else None
+
+def _find_save(player):
+	if player == "":
+		saves = describe.newest_first(_saves())
+		return saves[0] if saves else None
+	return sessions.session(player)
+
+def _saves():
+	return [sessions.session(player) for player in sessions.all_saves_userid()]
+
+_NO_VILLAGE = {"error": "noVillage"}, 404
+
+@web.route("/api/players")
+def players():
+	with storage.lock:
+		return describe.players(_saves())
+
+@web.route("/api/catalog")
+def catalog():
+	with storage.lock:
+		save = _find_save(request.args.get("player", ""))
+		if save is None:
+			return _NO_VILLAGE
+		config_refresh(timestamp_now())	# what is in the shop changes every few days
+		return describe.catalog(save)
+
+@web.route("/api/open", methods=["POST"])
+def open_village():
+	body = _body()
+	if body is None or type(body.get("player", "")) is not str:
+		return _bad_request("player is missing")
+	with storage.lock:
+		save = _find_save(body.get("player", ""))
+		if save is None:
+			return _NO_VILLAGE
+		village = describe.village(save, timestamp_now())
+		return {"session": control.open_session(village["player"]["id"]).token, "village": village}
+
+@web.route("/api/command", methods=["POST"])
+def command():
+	body = _body()
+	if body is None or type(body.get("player")) is not str or type(body.get("session")) is not str or type(body.get("number")) is not int:
+		return _bad_request("player, session or number is missing")
+	try:
+		commands.check_format(body.get("command"))
+	except ValueError as error:
+		return _bad_request(str(error))
+
+	player, number = body["player"], body["number"]
+	with storage.lock:
+		session, save = control.get_session(player, body["session"]), sessions.session(player)
+		if session is None or save is None:
+			return _refusal({"reason": "takenOver"})
+		if number == session.number and session.answer is not None:
+			return session.answer	# the browser sent the request twice
+		if number != session.number + 1:
+			return _bad_request("wrong number")
+		answer = _run(player, save, body["command"])
+		if answer is None:	# nothing was done, the same number can be used again
+			return {"error": "notSaved"}, 503
+		session.number, session.answer = number, answer
+		return answer
+
+def _refusal(details):
+	return {"ok": False, "time": timestamp_now(), **details}
+
+def _run(player, save, data):
+	"""None if the save could not be written. Then everything is as before."""
+	before = pickle.dumps(save)
+	try:
+		result = commands.run(save, data)
+		sessions.save_session(player)
+	except commands.Refused as refused:
+		return _refusal(refused.answer)
+	except Exception:
+		# in place, because other modules hold references to this save
+		save.clear()
+		save.update(pickle.loads(before))
+		log.exception(f"[WEB] CRASH: {player} -> {data['type']}")
+		return None
+	log.info(f"[WEB] OK: [{save['playerInfo']['name']}] -> {data['type']}")
+	return {"ok": True, "time": timestamp_now(), **result}

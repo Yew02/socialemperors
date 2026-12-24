@@ -74,8 +74,12 @@ from version import version_name, quest_ids, survival_arenas
 from constants import Constant
 from server_hmac import construct_hash_and_payload, check_hmac
 from avatars import get_avatars
+from api.control import flash_takes_over
+from api.routes import web
 
 log.info(" [+] Configuring server routes...")
+
+app.register_blueprint(web)	# the web client: /web/
 
 ##########
 # ROUTES #
@@ -97,7 +101,8 @@ async def login():
 
 	# Reload saves. Allows saves modification without server reset
 	if get_server_config()["server"]["allow_save_reloading"]:
-		reload_saves()
+		with lock:	# not while a command changes or writes one
+			reload_saves()
 	# If logging in, set session USERID, and go to play
 	if request.method == 'POST':
 		flasksession['USERID'] = request.form['USERID']
@@ -551,6 +556,9 @@ async def get_player_info_response():
 	user = request.values['user'] if 'user' in request.values else None
 	map = int(request.values['map']) if 'map' in request.values else 0
 
+	with lock:
+		flash_takes_over(USERID)
+
 	log.info(f"get_player_info: USERID: {USERID}. user: {user} --", request.values)
 
 	# Current Player
@@ -656,6 +664,8 @@ async def command_response():
 		spdebug = request.values['spdebug']
 	language = request.values['language']
 	client_id = request.values['client_id']
+	with lock:
+		flash_takes_over(USERID)
 	last_town_id = 0
 	if "TOWNID" in flasksession:
 		last_town_id = flasksession["TOWNID"]
