@@ -39,6 +39,8 @@ def main():
 	import server
 	assert sessions.SAVES_DIR == folder
 	print(f"Copies of the saves: {folder}", flush=True)
+	# the page of the Flash client contains the address: without this it would play on the real server
+	server.host, server.port = "127.0.0.1", PORT
 	server.app.secret_key = "TEST"
 	server.app.config["SESSION_COOKIE_NAME"] = "se_test"	# cookies are shared between ports, do not log out the real game
 	server.app.run(host="127.0.0.1", port=PORT, threaded=True)
