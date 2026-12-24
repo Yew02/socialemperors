@@ -68,6 +68,7 @@ function checkItem(item: unknown, field: string) {
 	checkRef(item, field);
 	checkNumbers(item, `${field}.`, ["orientation"]);
 	check(item.ready === null || isNumber(item.ready), `${field}.ready`, "a number or null");
+	check(typeof item.own === "boolean", `${field}.own`, "true or false");
 }
 
 /** The part of Status that commands change. `path` is "" or ends with a dot. */

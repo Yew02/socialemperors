@@ -43,7 +43,7 @@ class TestServe(unittest.TestCase):
 			answer = self.client.post("/api/open", json={"player": player}).json
 			village = answer["village"]
 			self.assertEqual((answer["session"], village["player"]["id"], village["readOnly"]), ("", expected, True))
-			self.assertEqual(village["items"], [{"kind": 26, "x": 52, "y": 51, "orientation": 1, "ready": None}])	# unknown items are skipped
+			self.assertEqual(village["items"], [{"kind": 26, "x": 52, "y": 51, "orientation": 1, "ready": None, "own": True}])	# unknown items are skipped
 			self.assertEqual((village["kinds"]["26"]["width"], village["kinds"]["26"]["unit"]), (4, False))
 			self.assertTrue(self.client.get("/api/catalog?player=" + player).json["entries"])
 		self.assertEqual(self.client.post("/api/open", json={"player": "nobody"}).status_code, 404)

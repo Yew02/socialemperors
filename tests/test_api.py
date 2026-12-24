@@ -117,9 +117,9 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual((village["readOnly"], village["time"], village["level"], village["xp"]), (False, self.time, 20, 5000))
 		self.assertEqual(village["land"], [{"x": 40, "y": 40, "width": 20, "height": 20}, {"x": 60, "y": 40, "width": 20, "height": 20}])
 		self.assertEqual(village["items"], [
-			{"kind": TOWN_HALL, "x": 45, "y": 45, "orientation": 0, "ready": None},
-			{"kind": GOLD_MINE, "x": 50, "y": 50, "orientation": 0, "ready": 1300},
-			{"kind": FIELD, "x": 55, "y": 55, "orientation": 1, "ready": None}])
+			{"kind": TOWN_HALL, "x": 45, "y": 45, "orientation": 0, "ready": None, "own": True},
+			{"kind": GOLD_MINE, "x": 50, "y": 50, "orientation": 0, "ready": 1300, "own": True},
+			{"kind": FIELD, "x": 55, "y": 55, "orientation": 1, "ready": None, "own": True}])
 		self.assertEqual(village["kinds"][str(GOLD_MINE)]["collect"], {"resource": "gold", "amount": 200, "seconds": 3600})
 		self.assertIsNone(village["kinds"][str(TOWN_HALL)]["sell"])
 		self.assertEqual(village["resources"], {"gold": 100000, "wood": 100000, "stone": 100000, "food": 100000, "cash": 100})
@@ -161,7 +161,7 @@ class ApiTest(unittest.TestCase):
 		result = self.done(self.move((GOLD_MINE, 50, 50, 51, 50, 1), (SOLDIER, 41, 41, 10, 10, 4)))	# onto its own tiles
 		self.assertEqual((mine, soldier), ([GOLD_MINE, 51, 50, 1, 77, 0, [PEASANT], {}], [SOLDIER, 10, 10, 4, 0, 0, [], {}]))
 		self.assertEqual(result["changes"][1], {"type": "changed", "from": {"kind": SOLDIER, "x": 41, "y": 41},
-			"item": {"kind": SOLDIER, "x": 10, "y": 10, "orientation": 4, "ready": None}})
+			"item": {"kind": SOLDIER, "x": 10, "y": 10, "orientation": 4, "ready": None, "own": True}})
 		self.assertEqual(result["kinds"], {})
 
 	def test_move_two_of_the_same(self):
@@ -265,7 +265,7 @@ class ApiTest(unittest.TestCase):
 		result = self.done(self.build(HOUSE, 50, 50, 1))
 		self.assertEqual(self.town["items"][-1], [HOUSE, 50, 50, 1, self.time, 0, [], {}])
 		self.assertEqual((self.town["wood"], self.town["xp"]), (100000 - int(data["cost"]), 5000 + int(data["xp"])))
-		self.assertEqual(result["changes"], [{"type": "added", "item": {"kind": HOUSE, "x": 50, "y": 50, "orientation": 1, "ready": None}}])
+		self.assertEqual(result["changes"], [{"type": "added", "item": {"kind": HOUSE, "x": 50, "y": 50, "orientation": 1, "ready": None, "own": True}}])
 		self.assertEqual(result["kinds"][str(HOUSE)]["name"], data["name"])
 		self.assertEqual(self.town["level"], 20)
 

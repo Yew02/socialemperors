@@ -53,12 +53,14 @@ export interface Thing {
 	readonly animation: AnimationId;
 	/** When it can be collected, null: never. Compare with World.time(). */
 	readonly ready: Time | null;
+	/** The player can give orders to it. false: belongs to an enemy or nobody, or is busy. */
+	readonly own: boolean;
 }
 
 // ---- server ----
 
 export interface ItemRef { readonly kind: number; readonly x: Tile; readonly y: Tile }
-export interface ItemData extends ItemRef { readonly orientation: Orientation; readonly ready: Time | null }
+export interface ItemData extends ItemRef { readonly orientation: Orientation; readonly ready: Time | null; readonly own: boolean }
 
 export interface Status {
 	readonly player: { readonly id: string; readonly name: string } | null;

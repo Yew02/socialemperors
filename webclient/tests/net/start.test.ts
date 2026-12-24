@@ -122,7 +122,7 @@ test.each<[typeof LOADERS[number]["name"], unknown, string, unknown]>([
 		["nextLevel", undefined], ["levelStart", null], ["resources", []], ["resources.gold", "1"], ["resources.wood", null], ["resources.stone", undefined],
 		["resources.food", undefined], ["resources.cash", undefined], ["land", undefined], ["land.0", [0, 0, 1, 1]], ["land.0.x", null],
 		["land.0.y", "0"], ["land.0.width", undefined], ["land.0.height", undefined], ["items", {}], ["items.1", [1, 1, 1, 0]],
-		["items.0.kind", "1"], ["items.0.x", null], ["items.0.y", undefined], ["items.0.orientation", undefined], ["items.0.ready", undefined],
+		["items.0.kind", "1"], ["items.0.x", null], ["items.0.y", undefined], ["items.0.orientation", undefined], ["items.0.ready", undefined], ["items.0.own", null],
 		["items.1.ready", "5"], ["kinds", []], ["kinds.1", null], ["kinds.1.name", 5], ["kinds.1.image", undefined], ["kinds.1.unit", 1],
 		["kinds.1.width", "3"], ["kinds.1.height", null], ["kinds.1.orientations", undefined], ["kinds.1.velocity", undefined],
 		["kinds.1.life", undefined], ["kinds.1.attack", "0"], ["kinds.1.sell", undefined], ["kinds.1.sell.resource", "xp"],

@@ -68,7 +68,7 @@ def late_village(items, has_atlas, units=200, buildings=100, each=3):
 		"resources": dict.fromkeys(rules.RESOURCES.values(), 0),
 		"time": int(time.time()),
 		"land": [{"x": 0, "y": 0, "width": rules.MAP_SIZE, "height": rules.MAP_SIZE}],
-		"items": [{"kind": int(item["id"]), "x": chance.randrange(5, 95), "y": chance.randrange(5, 95), "orientation": 0, "ready": None}
+		"items": [{"kind": int(item["id"]), "x": chance.randrange(5, 95), "y": chance.randrange(5, 95), "orientation": 0, "ready": None, "own": True}
 			for item in chosen for _ in range(each)],
 		"kinds": {str(item["id"]): describe.kind(item, "h") for item in chosen},
 	}

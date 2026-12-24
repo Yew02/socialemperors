@@ -18,6 +18,8 @@ takes over as well: every request to `command.php` or `get_player_info.php` for 
 
 404 `{"error": "noVillage"}`: there is no such save.
 
+`own` of an item: whether the player can give it orders. Monsters, neutral buildings and buildings that are training units are false.
+
 ## POST command
 
 `{"player", "session", "number", "command": Command}` → 200 and a `CommandResult`, also if the command was refused (`ok: false`).

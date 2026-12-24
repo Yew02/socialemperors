@@ -29,6 +29,7 @@ def item_data(item, data, town):
 		# the initial village has fields with orientation 2, Flash shows the last picture for them
 		"orientation": min(max(0, int(item[3])), rules.orientations(data) - 1),
 		"ready": collecting and collecting[0],
+		"own": rules.is_own(item, data, town) and not rules.is_training(item),
 	}
 
 def status(save):

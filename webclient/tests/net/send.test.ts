@@ -7,9 +7,9 @@ const collect = (x: number): Command => ({ type: "collect", item: { kind: 1, x, 
 const DONE: CommandResult = {
 	ok: true, time: 1001, status: PROGRESS, kinds: { 5: KIND },
 	changes: [
-		{ type: "added", item: { kind: 5, x: 1, y: 1, orientation: 0, ready: null } },
+		{ type: "added", item: { kind: 5, x: 1, y: 1, orientation: 0, ready: null, own: true } },
 		{ type: "removed", item: { kind: 1, x: 2, y: 2 } },
-		{ type: "changed", from: { kind: 1, x: 3, y: 3 }, item: { kind: 1, x: 4, y: 4, orientation: 1, ready: 1100 } },
+		{ type: "changed", from: { kind: 1, x: 3, y: 3 }, item: { kind: 1, x: 4, y: 4, orientation: 1, ready: 1100, own: true } },
 	],
 };
 const OFFLINE = { ok: false, time: null, reason: "offline" };

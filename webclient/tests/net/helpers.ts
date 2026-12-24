@@ -18,7 +18,7 @@ export const VILLAGE: VillageData = {
 	readOnly: false,
 	time: 1000,
 	land: [{ x: 0, y: 0, width: 20, height: 20 }],
-	items: [{ kind: 1, x: 10, y: 20, orientation: 0, ready: 1060 }, { kind: 99, x: 5, y: 5, orientation: 1, ready: null }],	// 99 is not in kinds
+	items: [{ kind: 1, x: 10, y: 20, orientation: 0, ready: 1060, own: true }, { kind: 99, x: 5, y: 5, orientation: 1, ready: null, own: true }],	// 99 is not in kinds
 	kinds: { 1: KIND },
 };
 export const OPENED = { session: "s1", village: VILLAGE };
