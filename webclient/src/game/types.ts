@@ -66,6 +66,8 @@ export interface Status {
 	readonly readOnly: boolean;
 	readonly level: number;
 	readonly xp: number;
+	/** xp at which this level began, xp counts on from there */
+	readonly levelStart: number;
 	/** xp for the next level, null: highest level */
 	readonly nextLevel: number | null;
 	readonly resources: Readonly<Record<Resource, number>>;
@@ -83,7 +85,7 @@ export interface CatalogEntry {
 	readonly kind: Kind;
 	readonly price: Price;
 	readonly level: number;	// that the player needs
-	readonly category: "houses" | "resources" | "village" | "defense" | "decorations" | "other";
+	readonly category: "houses" | "resources" | "village" | "army" | "defense" | "decorations" | "other";
 	/** How many more can be built, null: no limit */
 	readonly left: number | null;
 }
@@ -105,7 +107,7 @@ export type Change =
 	| { readonly type: "changed"; readonly from: ItemRef; readonly item: ItemData };
 
 export type CommandResult =
-	| { readonly ok: true; readonly time: Time; readonly status: Pick<Status, "level" | "xp" | "nextLevel" | "resources">; readonly changes: readonly Change[]; readonly kinds: VillageData["kinds"] }	// kinds that are new
+	| { readonly ok: true; readonly time: Time; readonly status: Pick<Status, "level" | "xp" | "levelStart" | "nextLevel" | "resources">; readonly changes: readonly Change[]; readonly kinds: VillageData["kinds"] }	// kinds that are new
 	| { readonly ok: false; readonly time: Time | null; readonly reason: Refusal; readonly resource?: Resource };	// notEnough: of what
 
 // ---- game ----

@@ -17,8 +17,9 @@ function memory(text: string | null = null) {
 	const saved = { text };
 	return { saved, getItem: (key: string) => key === STORAGE_KEY ? saved.text : null, setItem: (_: string, value: string) => { saved.text = value; } };
 }
+const others = { loadCatalog: async () => [], thumbnail: (image: string) => image, onReload: () => {} };
 function create(storage: UiOptions["storage"] = memory()) {
-	ui = createUi(parent, { dispatch, onSettings, storage });
+	ui = createUi(parent, { ...others, dispatch, onSettings, storage });
 }
 const find = <T extends HTMLElement = HTMLElement>(selector: string) => parent.querySelector<T>(selector)!;
 const value = (name: string) => find(`[data-value=${name}]`).textContent;
@@ -92,7 +93,7 @@ test("settings are reported once at the start and after every change, and stored
 });
 
 test("localStorage is the default", () => {
-	ui = createUi(parent, { dispatch, onSettings });
+	ui = createUi(parent, { ...others, dispatch, onSettings });
 	find("input[name=footprints]").click();
 	expect(JSON.parse(localStorage.getItem(STORAGE_KEY)!)).toEqual({ footprints: true, textureBudget: null });
 });
@@ -122,7 +123,7 @@ test("a storage that throws", () => {
 test("a browser that does not even allow access to localStorage", () => {
 	const spy = vi.spyOn(globalThis, "localStorage", "get").mockImplementation(() => { throw new Error("SecurityError"); });
 	try {
-		ui = createUi(parent, { dispatch, onSettings });
+		ui = createUi(parent, { ...others, dispatch, onSettings });
 		find("input[name=footprints]").click();
 		expect(onSettings).toHaveBeenLastCalledWith({ footprints: true, textureBudget: null });
 	} finally {
@@ -130,15 +131,15 @@ test("a browser that does not even allow access to localStorage", () => {
 	}
 });
 
-test("the panel can be collapsed", () => {
+test("the panel is behind a small button at first", () => {
 	create();
 	const toggle = find(".ui-toggle"), body = document.getElementById(toggle.getAttribute("aria-controls")!)!;
-	expect(toggle.tagName).toBe("BUTTON");
-	expect([toggle.getAttribute("aria-expanded"), body.hidden]).toEqual(["true", false]);
-	toggle.click();
+	expect([toggle.tagName, toggle.textContent]).toEqual(["BUTTON", "效能"]);
 	expect([toggle.getAttribute("aria-expanded"), body.hidden]).toEqual(["false", true]);
 	toggle.click();
 	expect([toggle.getAttribute("aria-expanded"), body.hidden]).toEqual(["true", false]);
+	toggle.click();
+	expect([toggle.getAttribute("aria-expanded"), body.hidden]).toEqual(["false", true]);
 });
 
 test("the game below does not notice clicks and scrolling on the panel", () => {

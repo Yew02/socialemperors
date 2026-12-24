@@ -1,0 +1,251 @@
+import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import type { Command, CommandResult } from "../../src/game/types.ts";
+import type { ApiOptions } from "../../src/net/types.ts";
+import { broken, change, failure, json, KIND, offline, OPENED, PROGRESS, settle, setup, status, VILLAGE } from "./helpers.ts";
+
+const collect = (x: number): Command => ({ type: "collect", item: { kind: 1, x, y: 1 } });
+const DONE: CommandResult = {
+	ok: true, time: 1001, status: PROGRESS, kinds: { 5: KIND },
+	changes: [
+		{ type: "added", item: { kind: 5, x: 1, y: 1, orientation: 0, ready: null } },
+		{ type: "removed", item: { kind: 1, x: 2, y: 2 } },
+		{ type: "changed", from: { kind: 1, x: 3, y: 3 }, item: { kind: 1, x: 4, y: 4, orientation: 1, ready: 1100 } },
+	],
+};
+const OFFLINE = { ok: false, time: null, reason: "offline" };
+const TAKEN = { ok: false, time: 1002, reason: "takenOver" };
+
+const error = vi.spyOn(console, "error"), warn = vi.spyOn(console, "warn");
+beforeEach(() => {
+	error.mockReset().mockImplementation(() => {});
+	warn.mockReset().mockImplementation(() => {});
+});
+afterEach(() => { vi.useRealTimers(); });
+
+type Answer = Response | Error | Promise<Response>;
+
+/** Opens get the tokens s1, s2, ... `answer` is only for commands. */
+async function opened(answer: (count: number) => Answer, options?: ApiOptions) {
+	let opens = 0, commands = 0;
+	const server = setup(url => url === "api/open" ? json({ ...OPENED, session: `s${++opens}` }) : answer(++commands), options);
+	await server.api.open();
+	return { ...server, sent: () => server.calls.filter(({ url }) => url === "api/command") };
+}
+
+/** Commands stay unanswered until answer() is called. */
+async function manual() {
+	const open: ((response: Response) => void)[] = [];
+	return { ...await opened(() => new Promise(done => open.push(done))), answer: (index: number, response: Response) => open[index]!(response) };
+}
+
+test("sends player, session and command as JSON", async () => {
+	const { api, sent } = await opened(() => json(DONE));
+	const { send } = api;	// main.ts passes it on like this
+	expect(await send(collect(1))).toEqual(DONE);
+	expect(sent()).toHaveLength(1);
+	expect(sent()[0]!.body).toEqual({ player: "p1", session: "s1", number: 1, command: collect(1) });
+	expect(sent()[0]!.init).toMatchObject({ method: "POST", headers: { "Content-Type": "application/json" } });
+});
+
+test("one after the other in the order of the calls", async () => {
+	const { api, sent, answer } = await manual();
+	const done: number[] = [];
+	const results = [1, 2, 3].map(x => api.send(collect(x)).then(result => { done.push(x); return result; }));
+	for (let i = 0; i < 3; i++) {
+		await settle();
+		expect(sent().map(({ body }) => body.command.item.x)).toEqual([1, 2, 3].slice(0, i + 1));
+		expect(done).toEqual([1, 2, 3].slice(0, i));
+		answer(i, json({ ...DONE, time: i }));
+	}
+	expect((await Promise.all(results)).map(({ time }) => time)).toEqual([0, 1, 2]);
+});
+
+test("a normal refusal is passed on and does not stop the next command", async () => {
+	const refusal = { ok: false, time: 1001, reason: "notEnough", resource: "wood" };
+	const { api, sent } = await opened(count => json(count === 1 ? refusal : DONE));
+	expect(await Promise.all([api.send(collect(1)), api.send(collect(2))])).toEqual([refusal, DONE]);
+	expect(sent()).toHaveLength(2);
+});
+
+test("an unknown reason becomes notAllowed", async () => {
+	for (const reason of ["tooHot", "offline"]) {	// the server can not know that it is offline
+		const { api } = await opened(count => json(count === 1 ? { ok: false, time: 1, reason } : DONE));
+		expect(await api.send(collect(1))).toEqual({ ok: false, time: 1, reason: "notAllowed" });
+		expect(warn.mock.lastCall![0]).toContain(reason);
+		expect(await api.send(collect(2))).toEqual(DONE);
+	}
+});
+
+test("commands are numbered, starting again after open and not counting a 400", async () => {
+	const { api, sent } = await opened(count => count === 2 ? new Response("", { status: 400 }) : json(count === 1 ? { ok: false, time: 5, reason: "notReady" } : DONE));
+	for (let x = 1; x <= 3; x++) await api.send(collect(x));
+	await api.open();
+	await api.send(collect(4));
+	expect(sent().map(({ body }) => body.number)).toEqual([1, 2, 2, 1]);
+});
+
+test("400 is reported and only refuses this command", async () => {
+	const { api, sent } = await opened(count => count === 1 ? new Response("no kind", { status: 400 }) : count === 2 ? new Response(broken().body, { status: 400 }) : json(DONE));
+	for (const x of [1, 2]) expect(await api.send(collect(x))).toEqual({ ok: false, time: null, reason: "notAllowed" });
+	expect(error).toHaveBeenCalledTimes(2);
+	expect(error.mock.calls[0]).toContain("no kind");
+	expect(await api.send(collect(3))).toEqual(DONE);
+	expect(sent()).toHaveLength(3);
+});
+
+test("before open and in a read-only village nothing is sent", async () => {
+	const { api, urls } = setup(() => json({ village: { ...VILLAGE, readOnly: true } }));
+	const refusal = { ok: false, time: null, reason: "readOnly" };
+	expect(await api.send(collect(1))).toEqual(refusal);
+	await api.open();
+	expect(await api.send(collect(1))).toEqual(refusal);
+	expect(urls).toEqual(["api/open"]);
+});
+
+// ---- never twice ----
+
+test.each<[string, () => Answer]>([
+	["no answer", offline],
+	["a broken body", broken],
+	["500", () => status(500)],
+	["503", () => status(503)],
+	["404", () => status(404)],
+	["an empty answer", () => new Response("")],
+	["not JSON", () => new Response("<html>")],
+	["wrong data", () => json({ ok: true })],
+])("%s: offline for this, waiting and later commands, with one request", async (_, answer) => {
+	const { api, sent, log } = await opened(answer);
+	expect(await Promise.all([1, 2, 3].map(x => api.send(collect(x))))).toEqual([OFFLINE, OFFLINE, OFFLINE]);
+	expect(await api.send(collect(4))).toEqual(OFFLINE);
+	await settle();
+	expect(sent()).toHaveLength(1);
+	expect(log).toEqual(["fetch", "fetch"]);	// open and the command, no waits
+});
+
+test("no answer for 15 s is offline, a late one changes nothing", async () => {
+	vi.useFakeTimers();
+	const { api, sent, answer } = await manual();
+	const results = Promise.all([api.send(collect(1)), api.send(collect(2))]);
+	await vi.advanceTimersByTimeAsync(14_999);
+	expect(sent()[0]!.init!.signal!.aborted).toBe(false);
+	await vi.advanceTimersByTimeAsync(1);
+	expect(sent()[0]!.init!.signal!.aborted).toBe(true);
+	expect(await results).toEqual([OFFLINE, OFFLINE]);
+	answer(0, json(DONE));
+	await vi.advanceTimersByTimeAsync(60_000);
+	expect(await api.send(collect(3))).toEqual(OFFLINE);
+	expect(sent()).toHaveLength(1);
+});
+
+test("a body that never ends is offline too", async () => {
+	vi.useFakeTimers();
+	const { api, sent } = await opened(() => new Response(new ReadableStream()));
+	const result = api.send(collect(1));
+	await vi.advanceTimersByTimeAsync(15_000);
+	expect(await result).toEqual(OFFLINE);
+	expect(sent()).toHaveLength(1);
+});
+
+test("the 15 s start when a command is sent, not while it waits", async () => {
+	vi.useFakeTimers();
+	const { api, answer } = await manual();
+	const results = Promise.all([api.send(collect(1)), api.send(collect(2))]);
+	await vi.advanceTimersByTimeAsync(10_000);
+	answer(0, json(DONE));
+	await vi.advanceTimersByTimeAsync(10_000);
+	answer(1, json(DONE));
+	expect(await results).toEqual([DONE, DONE]);
+	expect(vi.getTimerCount()).toBe(0);
+});
+
+test.each(["takenOver", "readOnly"])("%s is repeated without a request", async reason => {
+	const { api, sent } = await opened(() => json({ ok: false, time: 1002, reason }));
+	expect(await Promise.all([api.send(collect(1)), api.send(collect(2))])).toEqual([{ ok: false, time: 1002, reason }, { ok: false, time: null, reason }]);
+	expect(await api.send(collect(3))).toEqual({ ok: false, time: null, reason });
+	expect(sent()).toHaveLength(1);
+});
+
+// ---- opening again ----
+
+test.each<[string, () => Answer]>([["offline", offline], ["takenOver", () => json(TAKEN)]])("works again after %s and a new open", async (reason, first) => {
+	const { api, sent } = await opened(count => count === 1 ? first() : json(DONE));
+	expect(await api.send(collect(1))).toMatchObject({ ok: false, reason });
+	await api.open("p1");
+	expect(await api.send(collect(2))).toEqual(DONE);
+	expect(sent().map(({ body }) => [body.session, body.command.item.x])).toEqual([["s1", 1], ["s2", 2]]);
+});
+
+test("waiting commands do not get the new token, and an old answer does not stop the new session", async () => {
+	for (const last of [json(DONE), status(500), json(TAKEN)]) {
+		const { api, sent, answer } = await manual();
+		const old = [api.send(collect(1)), api.send(collect(2))];
+		await settle();
+		await api.open();
+		const next = api.send(collect(3));
+		answer(0, last);
+		await old[0];
+		expect(await old[1]).toMatchObject({ ok: false, time: null });
+		await settle();
+		answer(1, json(DONE));
+		expect(await next).toEqual(DONE);
+		expect(sent().map(({ body }) => [body.session, body.command.item.x])).toEqual([["s1", 1], ["s2", 3]]);
+	}
+});
+
+test("a failed open changes nothing", async () => {
+	let opens = 0;
+	const { api, calls } = setup(url => url === "api/open" ? ++opens === 1 ? json(OPENED) : status(404) : json(DONE));
+	await api.open();
+	expect((await failure(api.open("p9"))).reason).toBe("noVillage");
+	expect(await api.send(collect(1))).toEqual(DONE);
+	expect(calls.at(-1)!.body.session).toBe("s1");
+});
+
+test("the last call of open counts, not the last answer", async () => {
+	const waiting: ((response: Response) => void)[] = [];
+	const { api, calls } = setup(url => url === "api/open" ? new Promise(done => waiting.push(done)) : json(DONE));
+	const both = [api.open("p1"), api.open("p2")];
+	await settle();
+	waiting[1]!(json(change(change(OPENED, "session", "s2"), "village.player.id", "p2")));
+	await both[1];
+	waiting[0]!(json(OPENED));
+	await both[0];
+	await api.send(collect(1));
+	expect(calls.at(-1)!.body).toMatchObject({ player: "p2", session: "s2" });
+});
+
+// ---- broken answers ----
+
+test.each<[unknown, string, unknown]>([
+	[DONE, "ok", 1],
+	[DONE, "time", null],
+	[DONE, "status", undefined],
+	[DONE, "status.level", "1"],
+	[DONE, "status.xp", undefined],
+	[DONE, "status.nextLevel", undefined],
+	[DONE, "status.resources", null],
+	[DONE, "status.resources.cash", undefined],
+	[DONE, "changes", {}],
+	[DONE, "changes.0", null],
+	[DONE, "changes.0.type", "moved"],
+	[DONE, "changes.0.item", undefined],
+	[DONE, "changes.0.item.ready", undefined],
+	[DONE, "changes.1.item.x", null],
+	[DONE, "changes.2.from", undefined],
+	[DONE, "changes.2.from.y", "3"],
+	[DONE, "changes.2.item.orientation", undefined],
+	[DONE, "kinds", []],
+	[DONE, "kinds.5.life", undefined],
+	[TAKEN, "time", undefined],
+	[TAKEN, "reason", undefined],
+	[TAKEN, "resource", "xp"],
+])("a wrong result is offline and named (%#: %2$s)", async (good, path, value) => {
+	const { api, sent } = await opened(() => json(change(good, path, value)));
+	expect(await api.send(collect(1))).toEqual(OFFLINE);
+	expect(String(warn.mock.lastCall![1])).toContain(`${path.replace(/changes\.(\d)/, "changes[$1]")} is not `);
+	expect(sent()).toHaveLength(1);
+});
+
+test("a result can have unknown extra fields", async () => {
+	expect(await (await opened(() => json({ ...DONE, extra: 1 }))).api.send(collect(1))).toMatchObject(DONE);
+});

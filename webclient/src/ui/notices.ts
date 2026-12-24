@@ -1,0 +1,65 @@
+// Short messages about what just happened, and the window for what can only be solved by opening the village again.
+import type { Dialogs } from "./dialog.ts";
+import { button, element, setText } from "./dom.ts";
+import { icon } from "./icons.ts";
+import { zhTW as texts } from "./texts.ts";
+import type { Price, Refusal, Resource } from "../game/types.ts";
+
+const REFUSED_MS = 4500;
+const COLLECTED_MS = 2500;
+
+export function createNotices(dialogs: Dialogs, onReload: () => void) {
+	const refused = element("p", "ui-notice ui-refused"), collected = element("p", "ui-notice ui-collected");
+	const box = element("div", "ui-notices");
+	// Stays in the page while empty: screen readers only announce changes of an element they already know.
+	box.setAttribute("role", "log");
+	box.setAttribute("aria-live", "polite");
+	const sums = new Map<Resource, number>();
+	let refusedTimer: ReturnType<typeof setTimeout> | undefined, collectedTimer: ReturnType<typeof setTimeout> | undefined;
+	let lost: { readonly reason: Refusal; readonly close: () => void } | null = null;
+
+	const hideRefused = () => refused.remove();
+	const hideCollected = () => { sums.clear(); collected.remove(); };
+
+	return {
+		box,
+		refuse(reason: Refusal, resource?: Resource) {
+			if (reason === "takenOver" || reason === "offline") {
+				// Several commands can fail together. That the village is open elsewhere explains more.
+				if (lost?.reason === reason || lost?.reason === "takenOver") return;
+				const close = dialogs.open({
+					title: reason === "offline" ? texts.offlineTitle : texts.takenOverTitle,
+					className: "ui-question",
+					alert: true,
+					fixed: true,
+					content(signal) {
+						const reload = button("ui-main", signal, onReload, texts.reload);
+						return { nodes: [element("p", "", texts.refusals[reason]), element("div", "ui-buttons", reload)], focus: reload };
+					},
+				});
+				lost = { reason, close };
+				return;
+			}
+			setText(refused, reason === "notEnough" && resource ? texts.missingResource(texts.resources[resource]) : texts.refusals[reason]);
+			box.append(refused);
+			clearTimeout(refusedTimer);
+			refusedTimer = setTimeout(hideRefused, REFUSED_MS);
+		},
+		collect({ resource, amount }: Price) {
+			sums.set(resource, (sums.get(resource) ?? 0) + amount);
+			collected.replaceChildren(...[...sums].flatMap(([name, sum], i) =>
+				[i ? texts.and : "", icon(name), " ", texts.gained(texts.number(sum), texts.resources[name])]));
+			box.prepend(collected);
+			clearTimeout(collectedTimer);
+			collectedTimer = setTimeout(hideCollected, COLLECTED_MS);
+		},
+		stop() {
+			clearTimeout(refusedTimer);
+			clearTimeout(collectedTimer);
+			hideRefused();
+			hideCollected();
+			lost?.close();
+			lost = null;
+		},
+	};
+}

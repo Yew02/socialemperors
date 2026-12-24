@@ -1,10 +1,12 @@
 // Everything that comes from the server.
-import { checkAtlas, checkVillage } from "./check.ts";
+import type { Command, CommandResult, Refusal } from "../game/types.ts";
+import { checkAtlas, checkCatalog, checkOpened, checkPlayers, checkResult } from "./check.ts";
 import type { Api, CreateApi, NetErrorReason, NetErrorShape } from "./types.ts";
 
-const VILLAGE_WAITS = [500, 1000, 2000, 4000, 5000, 5000, 5000];	// ms before the attempts 2 - 8
+const START_WAITS = [500, 1000, 2000, 4000, 5000, 5000, 5000];	// ms before the attempts 2 - 8
 const ASSET_WAITS = [500, 1000];
 const MAX_REQUESTS = 8;	// for assets at the same time
+const TIMEOUT = 15_000;	// ms for one attempt, not for assets: they can be large
 const PART_BYTES = 112;	// 4 corners of 28 bytes, see pack_rig() in convert.py
 
 export class NetError extends Error implements NetErrorShape {
@@ -28,6 +30,38 @@ function parse<T>(url: string, text: string, check: (data: unknown) => T): T {
 		throw failed("badData", url, error);
 	}
 }
+
+/** One opened village. Commands belong to the one that was open when they were given. */
+interface Session {
+	readonly number: number;
+	readonly player: string;
+	readonly token: string;
+	/** Set when nothing can be sent any more, all other commands get this answer. */
+	stopped: Refusal | null;
+	/** Of the next command. The server does a number only once, also if the browser repeats the request. */
+	next: number;
+}
+
+const refused = (reason: Refusal): CommandResult => ({ ok: false, time: null, reason });
+
+/** Fails as "offline" after TIMEOUT, also if `work` ignores the signal. */
+async function limited<T>(url: string, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
+	const controller = new AbortController();
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const late = new Promise<never>((_, reject) => {
+		timer = setTimeout(() => {
+			reject(new NetError("offline", `${url}: no answer after ${TIMEOUT / 1000} s`));
+			controller.abort();
+		}, TIMEOUT);
+	});
+	try {
+		return await Promise.race([work(controller.signal), late]);
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
+const post = (data: unknown): RequestInit => ({ method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data) });
 
 /** At most `size` at the same time, the others wait in order. */
 function createQueue(size: number) {
@@ -54,6 +88,9 @@ export const createApi: CreateApi = (options = {}) => {
 	const wait = options.wait ?? (milliseconds => new Promise<void>(done => setTimeout(done, milliseconds)));
 	const queue = createQueue(MAX_REQUESTS);
 	const running = new Map<string, Promise<unknown>>();
+	let opens = 0;
+	let session: Session | null = null;
+	let lastCommand: Promise<unknown> = Promise.resolve();
 
 	/** One attempt. null: 404. "offline" is the only error that can be gone the next time. `read` must only read the body. */
 	async function get<T>(url: string, read: (response: Response) => Promise<T>, init?: RequestInit): Promise<T | null> {
@@ -95,12 +132,65 @@ export const createApi: CreateApi = (options = {}) => {
 		return promise;
 	}
 
+	/** Text of an answer that is not a file. 404: noVillage */
+	async function load(url: string, waits: readonly number[], init: RequestInit, before?: (attempt: number) => void): Promise<string> {
+		const text = await repeat(waits, () => limited(url, signal => get(url, response => response.text(), { ...init, cache: "no-store", signal })), before);
+		if (text === null) throw new NetError("noVillage", `${url}: there is no village`);
+		return text;
+	}
+
+	/** Exactly one request, whatever happens: after a failure it is not known if the server did the command. */
+	async function deliver(from: Session, command: Command): Promise<CommandResult> {
+		if (from.stopped) return refused(from.stopped);
+		const url = `${root}api/command`;
+		try {
+			const result = await limited(url, async signal => {
+				const response = await request(url, { ...post({ player: from.player, session: from.token, number: from.next, command }), signal });
+				if (response.status === 400) {
+					console.error(`${url}: the server does not understand the command`, command, await response.text().catch(() => ""));
+					return refused("notAllowed");
+				}
+				if (!response.ok) throw new Error(`status ${response.status}`);
+				from.next++;
+				return checkResult(JSON.parse(await response.text()));
+			});
+			if (!result.ok && (result.reason === "takenOver" || result.reason === "readOnly")) from.stopped = result.reason;
+			return result;
+		} catch (error) {
+			console.warn(`${url}: no usable answer, the village has to be opened again`, error);
+			from.stopped = "offline";
+			return refused("offline");
+		}
+	}
+
 	const api: Api = {
-		loadVillage: () => share(`${root}village.json`, async url => {
-			const text = await repeat(VILLAGE_WAITS, () => get(url, response => response.text(), { cache: "no-store" }), onRetry);
-			if (text === null) throw new NetError("noVillage", `${url}: there is no village`);
-			return parse(url, text, checkVillage);
-		}),
+		players: () => share(`${root}api/players`, async url => parse(url, await load(url, START_WAITS, {}, onRetry), checkPlayers)),
+
+		async open(player = "") {
+			const number = ++opens;
+			const url = `${root}api/open`;
+			const opened = parse(url, await load(url, START_WAITS, post({ player }), onRetry), checkOpened);
+			// An answer that was overtaken by the one of a later call must not replace it.
+			if (!session || session.number < number) {
+				if (session) session.stopped ??= "takenOver";
+				const { village } = opened;
+				session = { number, player: village.player?.id ?? "", token: opened.session, stopped: village.readOnly ? "readOnly" : null, next: 1 };
+			}
+			return opened.village;
+		},
+
+		send(command) {
+			const from = session;
+			if (!from) return Promise.resolve(refused("readOnly"));
+			const result = lastCommand.then(() => deliver(from, command));
+			lastCommand = result;
+			return result;
+		},
+
+		catalog: () => share(`${root}api/catalog?player=${encodeURIComponent(session?.player ?? "")}`,
+			async url => parse(url, await load(url, ASSET_WAITS, {}), checkCatalog)),
+
+		thumbnail: image => `${root}api/thumbs/${encodeURIComponent(image)}.jpg`,
 
 		atlas: name => share(assetUrl(name + ".json"), async url => {
 			const text = await asset(url, response => response.text());

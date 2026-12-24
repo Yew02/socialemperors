@@ -1,0 +1,28 @@
+import { element } from "./dom.ts";
+import { icon } from "./icons.ts";
+import type { Kind } from "../game/types.ts";
+import type { UiOptions } from "./types.ts";
+
+export type Thumbnail = (kind: Kind, label?: string) => HTMLElement;
+
+/** A picture of a kind that is only loaded when it is nearly visible, or a drawing if there is none. */
+export function createThumbnails(address: UiOptions["thumbnail"], signal: AbortSignal): Thumbnail {
+	const missing = new Set<string>();
+	return (kind, label) => {
+		const box = element("span", "ui-thumb");
+		const fallback = () => box.replaceChildren(icon(kind.unit ? "helmet" : "house", label));
+		if (missing.has(kind.image)) {
+			fallback();
+			return box;
+		}
+		const picture = element("img");
+		picture.loading = "lazy";	// before src, or it starts at once
+		picture.decoding = "async";
+		picture.draggable = false;
+		picture.alt = label ?? "";
+		picture.addEventListener("error", () => { missing.add(kind.image); fallback(); }, { signal, once: true });
+		picture.src = address(kind.image);
+		box.append(picture);
+		return box;
+	};
+}

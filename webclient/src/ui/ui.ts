@@ -1,10 +1,21 @@
-// The user interface: a panel and messages on top of the canvas, plain HTML.
+// The user interface on top of the canvas, plain HTML. This file puts the parts together.
 import "./ui.css";
-import { BUDGETS, loadSettings, saveSettings } from "./settings.ts";
+import "./shop.css";
+import { createDeveloperPanel, decimals } from "./developer.ts";
+import { createDialogs } from "./dialog.ts";
+import { button, element } from "./dom.ts";
+import { icon } from "./icons.ts";
+import { createNotices } from "./notices.ts";
+import { createPlacementBar } from "./placement.ts";
+import { choosePlayer } from "./players.ts";
+import { createResourceBar } from "./resources.ts";
+import { createSelectionPanel } from "./selection.ts";
+import { createShop } from "./shop.ts";
 import { zhTW as texts } from "./texts.ts";
-import type { CreateUi, Message, PanelStats, Settings } from "./types.ts";
+import { createThumbnails } from "./thumbnail.ts";
+import type { GameEvent, Price, World } from "../game/types.ts";
+import type { CreateUi, Message } from "./types.ts";
 
-const MANY = 50;	// units for the performance test
 const NAMES = 5;	// missing pictures in a message
 const LOADED_MS = 5000;
 
@@ -12,42 +23,12 @@ const LOADED_MS = 5000;
 // started on the canvas may end above the panel.
 const KEPT = ["pointerdown", "mousedown", "touchstart", "click", "dblclick", "contextmenu", "wheel", "keydown"];
 
-/** Children are always text or elements, never HTML: names come from outside. */
-function element<K extends keyof HTMLElementTagNameMap>(tag: K, className = "", ...children: (Node | string)[]) {
-	const result = document.createElement(tag);
-	if (className) result.className = className;
-	result.append(...children);
-	return result;
-}
-
-function select(choices: readonly (readonly [value: string, text: string])[]) {
-	const result = element("select");
-	for (const [value, text] of choices) {
-		const option = element("option", "", text);
-		option.value = value;
-		result.append(option);
-	}
-	return result;
-}
-
-const number = (value: number, digits: number) => Number.isFinite(value) ? value.toFixed(digits) : texts.unknownValue;
-const megabytes = (bytes: number) => number(bytes / 1e6, 0);
-
-const ROWS: readonly { name: string; label: string; hint?: string; value: (stats: PanelStats) => string }[] = [
-	{ name: "fps", label: texts.fps, value: s => number(s.fps, 0) },
-	{ name: "slowest", label: texts.slowest, value: s => texts.milliseconds(number(s.slowest, 1)) },
-	{ name: "cpu", label: texts.cpu, value: s => texts.milliseconds(number(s.cpu, 1)) },
-	{ name: "things", label: texts.things, value: s => texts.count(s.things, s.visible) },
-	{ name: "kinds", label: texts.kinds, value: s => String(s.atlases) },
-	{ name: "memory", label: texts.memory, hint: texts.memoryHint, value: s => texts.megabytes(megabytes(s.textureBytes), megabytes(s.budgetBytes)) },
-];
-
 function describe(message: Message): string {
 	switch (message.type) {
 		case "loading": return texts.loading;
 		case "loaded": {
 			const { missing } = message;
-			return texts.loaded(number(message.seconds, 1))
+			return texts.loaded(decimals(message.seconds, 1))
 				+ (missing.length ? texts.missing(missing.slice(0, NAMES), Math.max(0, missing.length - NAMES)) : "");
 		}
 		case "retrying": return texts.retrying(message.attempt);
@@ -55,101 +36,118 @@ function describe(message: Message): string {
 	}
 }
 
-export const createUi: CreateUi = (parent, { dispatch, onSettings, storage }) => {
-	const listeners = new AbortController();
-	const { signal } = listeners;
-	let settings = loadSettings(storage);
-	const change = (part: Partial<Settings>) => {
-		settings = { ...settings, ...part };
-		saveSettings(storage, settings);
-		onSettings(settings);
-	};
+export const createUi: CreateUi = (parent, options) => {
+	const { dispatch } = options;
+	const listeners = new AbortController(), { signal } = listeners;
+	let world: World | null = null, stopListening: (() => void) | null = null;
 
-	const stats = element("dl", "ui-stats");
-	const values = ROWS.map(({ name, label, hint }) => {
-		const term = element("dt", "", label), value = element("dd", "", texts.unknownValue);
-		if (hint) term.title = hint;
-		value.dataset.value = name;
-		stats.append(term, value);
-		return value;
-	});
-	const gpu = element("p", "ui-small", texts.gpu(texts.unknownValue));
-	gpu.dataset.value = "gpu";
+	const developer = createDeveloperPanel(options, signal);
+	const resources = createResourceBar();
+	const thumbnail = createThumbnails(options.thumbnail, signal);
 
-	const animation = select(texts.animations.map((text, id) => [String(id), text]));
-	animation.name = "animation";
-	animation.addEventListener("change", () => dispatch({ type: "animate", animation: Number(animation.value) }), { signal });
-
-	const footprints = element("input");
-	footprints.type = "checkbox";
-	footprints.name = "footprints";
-	footprints.checked = settings.footprints;
-	footprints.addEventListener("change", () => change({ footprints: footprints.checked }), { signal });
-
-	const budget = select([["", texts.budgetAuto], ...BUDGETS.map(mb => [String(mb), texts.budgetValue(mb)] as const)]);
-	budget.name = "textureBudget";
-	budget.value = String(settings.textureBudget ?? "");
-	budget.addEventListener("change", () => change({ textureBudget: budget.value ? Number(budget.value) : null }), { signal });
-	const hint = element("p", "ui-small ui-hint", texts.budgetHint);
-	hint.id = "ui-budget-hint";
-	budget.setAttribute("aria-describedby", hint.id);
-
-	const add = element("button", "ui-add", texts.addUnits(MANY));
-	add.type = "button";
-	add.addEventListener("click", () => dispatch({ type: "addUnits", count: MANY }), { signal });
-
-	const body = element("div", "ui-body",
-		stats, gpu,
-		element("label", "", texts.animation, animation),
-		element("label", "", footprints, " ", texts.footprints),
-		element("label", "", texts.budget, budget), hint,
-		add);
-	body.id = "ui-body";
-
-	const toggle = element("button", "ui-toggle", texts.panel);
-	toggle.type = "button";
-	toggle.setAttribute("aria-controls", body.id);
-	toggle.setAttribute("aria-expanded", "true");
-	toggle.addEventListener("click", () => {
-		body.hidden = !body.hidden;
-		toggle.setAttribute("aria-expanded", String(!body.hidden));
-	}, { signal });
-
-	const panel = element("section", "ui-panel", toggle, body);
-	panel.setAttribute("aria-label", texts.panel);
-	// Stays in the page while empty: screen readers only announce changes of an element they already know.
+	const badge = element("details", "ui-badge", element("summary", "", texts.readOnly), element("p", "", texts.readOnlyHint));
+	badge.hidden = true;
+	// Stays in the page while empty, like the notices.
 	const status = element("div", "ui-status");
 	status.setAttribute("role", "status");
-	for (const box of [panel, status]) for (const type of KEPT) {
-		box.addEventListener(type, event => event.stopPropagation(), { signal, passive: true });
-	}
 
-	const root = element("div", "ui", panel, status);
+	const bottom = element("footer", "ui-bottom"), side = element("div", "ui-side", badge, developer.panel);
+	const main = element("div", "ui-main-layer", resources.bar, side, bottom);
+	const build = button("ui-build", signal, () => shop.open(), icon("hammer"), texts.build);
+	build.hidden = true;
+
+	const dialogs = createDialogs([main], () => build, signal);
+	const prices = new Map<number, Price>();	// of what was chosen in the shop, a placement does not know it
+	const shop = createShop(thumbnail, dialogs, async () => options.loadCatalog(), () => world?.status, ({ kind, price }) => {
+		prices.set(kind.id, price);
+		dispatch({ type: "startBuilding", kind });
+	});
+	const selection = createSelectionPanel(thumbnail, dialogs, dispatch);
+	const placement = createPlacementBar(thumbnail, kind => prices.get(kind.id), dispatch, signal);
+	const notices = createNotices(dialogs, options.onReload);
+	bottom.append(status, notices.box, element("div", "ui-row", selection.panel, placement.panel, build));
+
+	const root = element("div", "ui", main, dialogs.layer);
 	root.lang = texts.language;
+	for (const type of KEPT) root.addEventListener(type, event => event.stopPropagation(), { signal, passive: true });
+	// input.ts does not hear these keys while a button has the focus, for example the one that was just clicked.
+	root.addEventListener("keydown", event => {
+		if (!world || !dialogs.layer.hidden || event.ctrlKey || event.metaKey || event.altKey) return;
+		if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
+		if (event.key === "Escape") dispatch(world.placement ? { type: "cancel" } : { type: "select", ids: [] });
+		else if (event.key.toLowerCase() === "r" && world.placement) dispatch({ type: "rotate" });
+	}, { signal });
 	parent.append(root);
 
-	let timer: ReturnType<typeof setTimeout> | undefined;
-	onSettings(settings);
+	function showStatus({ status }: World) {
+		resources.show(status);
+		badge.hidden = !status.readOnly;
+		shop.update();
+	}
+	/** The lower part of the screen. */
+	function showBottom(game: World) {
+		const active = document.activeElement, inside = active !== null && bottom.contains(active), before = !placement.panel.hidden;
+		placement.show(game.placement);
+		selection.show();
+		build.hidden = game.status.readOnly || game.placement !== null;
+		if (!inside) return;
+		// What had the focus can be gone, and the keys for the placement are heard in its bar.
+		if (game.placement && !before) placement.panel.focus();
+		else if (!build.hidden && (!active.isConnected || active.closest("[hidden]"))) build.focus();
+	}
+	function hear(game: World, event: GameEvent) {
+		if (event.type === "added") return;	// can not be selected yet, and there can be many
+		if (event.type === "status") showStatus(game);
+		if (event.type === "collected") notices.collect(event.gained);
+		if (event.type === "refused") notices.refuse(event.reason, event.resource);
+		showBottom(game);
+	}
+	function detach() {
+		stopListening?.();
+		stopListening = null;
+		world = null;
+		shop.close();
+		selection.stop();
+		notices.stop();
+		resources.stop();
+	}
 
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	function showMessage(message: Message | null) {
+		clearTimeout(timer);
+		status.replaceChildren();
+		if (!message || signal.aborted) return;
+		const box = element("div", "ui-message", element("p", "", describe(message)));
+		if (message.type === "error") {
+			box.classList.add("ui-error");
+			if (message.detail) box.append(element("p", "ui-small", message.detail));
+		}
+		status.append(box);
+		if (message.type === "loaded" && !message.missing.length) timer = setTimeout(() => status.replaceChildren(), LOADED_MS);
+	}
+
+	developer.start();
 	return {
-		showStats(current) {
-			ROWS.forEach((row, i) => { values[i]!.textContent = row.value(current); });
-			gpu.textContent = texts.gpu(current.gpu || texts.unknownGpu);
+		async choosePlayer(players) {
+			showMessage(null);	// nothing is being loaded while the player thinks
+			const id = await choosePlayer(dialogs, players);
+			showMessage({ type: "loading" });
+			return id;
 		},
-		showMessage(message) {
-			clearTimeout(timer);
-			status.replaceChildren();
-			if (!message || signal.aborted) return;
-			const box = element("div", "ui-message", element("p", "", describe(message)));
-			if (message.type === "error") {
-				box.classList.add("ui-error");
-				if (message.detail) box.append(element("p", "ui-small", message.detail));
-			}
-			status.append(box);
-			if (message.type === "loaded" && !message.missing.length) timer = setTimeout(() => status.replaceChildren(), LOADED_MS);
+		attach(game) {
+			if (signal.aborted) return;
+			detach();
+			world = game;
+			stopListening = game.listen(event => hear(game, event));
+			selection.attach(game);
+			showStatus(game);
+			showBottom(game);
 		},
+		showStats: developer.show,
+		showMessage,
 		destroy() {
 			clearTimeout(timer);
+			detach();
 			listeners.abort();
 			root.remove();
 		},

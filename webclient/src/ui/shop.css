@@ -1,0 +1,31 @@
+.ui-shop { width: min(1000px, 100%); height: min(720px, 100%); }
+.ui-shelves { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.ui .ui-empty { margin: auto; padding: 24px; text-align: center; }
+.ui-empty .ui-button { margin-top: 12px; }
+
+.ui-tabs { flex: none; display: flex; flex-wrap: wrap; gap: 4px; padding: 10px 12px 0; border-bottom: 3px solid #8a5a28; }
+.ui-tab { flex: 0 1 auto; border-bottom: 0; border-radius: 9px 9px 0 0; background: #d3b277; box-shadow: none; }
+.ui-tab:focus-visible { position: relative; z-index: 1; }
+.ui-tab[aria-selected="true"] { background: #8a5a28; color: #fff; }
+
+.ui-cards {
+	flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 12px;
+	display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); grid-auto-rows: max-content; gap: 10px;
+}
+.ui-card {
+	display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 8px 6px; white-space: normal; text-align: center;
+	content-visibility: auto; contain-intrinsic-size: auto 150px auto 190px;	/* cards that can not be seen cost nothing */
+}
+.ui-card .ui-name { line-height: 1.25; }
+.ui-card .ui-price { font-size: 15px; }
+.ui-details { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 8px; font-size: 12px; font-weight: 400; }
+.ui-reason { color: #8f2418; font-size: 13px; }
+.ui-reason:empty { display: none; }
+.ui-card:disabled { background: #e3d6ba; }
+.ui-card:disabled .ui-thumb img { filter: grayscale(.8); opacity: .75; }
+
+@media (max-width: 560px) {
+	.ui-tabs { padding-inline: 6px; }
+	.ui-tab { flex: 1 0 auto; padding-inline: 8px; }
+	.ui-cards { grid-template-columns: repeat(auto-fill, minmax(135px, 1fr)); padding: 8px; gap: 8px; }
+}

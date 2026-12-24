@@ -1,0 +1,83 @@
+// A small World that only does what a test tells it to.
+import { vi } from "vitest";
+import { createUi } from "../../src/ui/ui.ts";
+import type { Action, CatalogEntry, GameEvent, Kind, Placement, Status, Thing, World } from "../../src/game/types.ts";
+import type { UiOptions } from "../../src/ui/types.ts";
+
+export const EVIL = '<img src=x onerror="alert(1)">';
+
+export const kind = (part: Partial<Kind> = {}): Kind => ({
+	id: 1, name: "Mill I", image: "mill", unit: false, width: 2, height: 3, orientations: 2, velocity: 0, life: 1200, attack: 0,
+	sell: { resource: "wood", amount: 5 }, collect: { resource: "food", amount: 250, seconds: 21600 }, ...part,
+});
+export const knight = kind({ id: 2, name: "Knight", image: "knight", unit: true, attack: 35, life: 90, collect: null, sell: null });
+export const entry = (part: Partial<CatalogEntry> = {}): CatalogEntry => ({
+	kind: kind(), price: { resource: "gold", amount: 100 }, level: 1, category: "houses", left: null, ...part,
+});
+export const STATUS: Status = {
+	player: { id: "7", name: "Arthur" }, readOnly: false, level: 12, xp: 1500, levelStart: 0, nextLevel: 6000,
+	resources: { gold: 1234567, wood: 200, stone: 30, food: 4000, cash: 5 },
+};
+
+/** The parts of a World that are only read can be written here. */
+export type FakeWorld = { -readonly [K in keyof Omit<World, "things">]: World[K] } & {
+	readonly things: Map<number, Thing>;
+	emit(event: GameEvent): void;
+	readonly listeners: Set<(event: GameEvent) => void>;
+	put(id: number, kind: Kind, ready?: number | null): Thing;
+	select(...ids: number[]): void;
+	place(placement: Partial<Placement> | null): void;
+	change(status: Partial<Status>): void;
+};
+
+export function fakeWorld(status: Partial<Status> = {}): FakeWorld {
+	const things = new Map<number, Thing>(), listeners = new Set<(event: GameEvent) => void>();
+	return {
+		size: 100, land: [], status: { ...STATUS, ...status }, things, selection: new Set(), placement: null, listeners,
+		time: () => Date.now() / 1000,
+		dispatch: () => { throw new Error("the ui must use options.dispatch"); },
+		update() {},
+		listen(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
+		emit(event) { for (const listener of [...listeners]) listener(event); },
+		put(id, kind, ready = null) {
+			const thing: Thing = { id, kind, ready, x: 5, y: 5, orientation: 0, direction: 0, mirrored: false, animation: 0 };
+			things.set(id, thing);
+			return thing;
+		},
+		select(...ids) { this.selection = new Set(ids); this.emit({ type: "selection" }); },
+		place(part) {
+			this.placement = part && { kind: kind(), thing: null, x: 1, y: 1, orientation: 0, allowed: true, waiting: false, ...part };
+			this.emit({ type: "placement" });
+		},
+		change(part) { this.status = { ...this.status, ...part }; this.emit({ type: "status" }); },
+	};
+}
+
+export function setup(options: Partial<UiOptions> = {}) {
+	const parent = document.createElement("div");
+	document.body.append(parent);
+	const dispatch = vi.fn<(action: Action) => void>(), onReload = vi.fn<() => void>();
+	const ui = createUi(parent, {
+		dispatch, onReload, onSettings() {}, loadCatalog: async () => [], thumbnail: image => `thumbs/${image}.jpg`,
+		storage: { getItem: () => null, setItem() {} }, ...options,
+	});
+	const find = <T extends HTMLElement = HTMLElement>(selector: string) => parent.querySelector<T>(selector);
+	const visible = (node: Element | null) => node !== null && !node.closest("[hidden]");
+	const buttons = (selector: string) => [...parent.querySelectorAll<HTMLButtonElement>(`${selector} button`)].filter(visible);
+	return {
+		parent, ui, dispatch, onReload, find, visible, buttons,
+		button: (selector: string, text: string) => buttons(selector).find(one => one.textContent!.startsWith(text)),
+		text: (selector: string) => { const node = find(selector); return visible(node) ? node!.textContent! : null; },
+		dialog: () => find("[role=dialog], [role=alertdialog]"),
+		actions: () => dispatch.mock.calls.map(([action]) => action),
+	};
+}
+
+/** Returns if the event reached the window, where input.ts listens. */
+export function press(target: EventTarget, key: string) {
+	const heard = vi.fn();
+	window.addEventListener("keydown", heard);
+	target.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+	window.removeEventListener("keydown", heard);
+	return heard.mock.calls.length > 0;
+}

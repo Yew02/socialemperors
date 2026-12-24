@@ -3,120 +3,14 @@ import { join, resolve } from "node:path";
 import { gzipSync } from "node:zlib";
 import { afterEach, expect, test, vi } from "vitest";
 import { createApi, NetError } from "../../src/net/api.ts";
-import type { ApiOptions } from "../../src/net/types.ts";
+import { broken, failure, json, offline, OPENED, settle, setup, status, VILLAGE } from "./helpers.ts";
 
-type Answer = Response | Error | Promise<Response>;
-
-const VILLAGE = {
-	level: 7,
-	items: [[1, 10, 20, 0], [99, 5, 5, 1]],	// 99 has no kind
-	kinds: { 1: { name: "House", image: "casa1", unit: false, width: 3, height: 3, velocity: 0 } },
-};
 const FRAMES = { kind: "frames", version: 3, fps: 24, scale: 1, pages: ["a_0.webp"], states: [[[0, 0, 0, 5, 6, -1, -2], null]] };
 const RIG = { kind: "rig", version: 3, fps: 30, pages: ["r_0.webp", "r_1.webp"], groups: [[0, 1], [1, 2]], states: Array(20).fill([[0, 1]]) };
-
-const json = (data: unknown) => new Response(JSON.stringify(data));
-const status = (code: number) => new Response("", { status: code });
-const offline = () => new TypeError("fetch failed");
-/** The headers arrive, the body does not. */
-const broken = () => new Response(new ReadableStream({ start: controller => controller.error(offline()) }));
-
-function setup(answer: (url: string, count: number) => Answer, options: ApiOptions = {}) {
-	const urls: string[] = [], log: string[] = [];
-	const api = createApi({
-		fetch: async input => {
-			urls.push(String(input));
-			log.push("fetch");
-			const result = await answer(String(input), urls.length);
-			if (result instanceof Error) throw result;
-			return result;
-		},
-		wait: async milliseconds => { log.push(`wait ${milliseconds}`); },
-		onRetry: attempt => log.push(`retry ${attempt}`),
-		...options,
-	});
-	return { api, urls, log };
-}
-
-async function failure(promise: Promise<unknown>): Promise<NetError> {
-	const error = await promise.then(() => null, (reason: unknown) => reason);
-	expect(error).toBeInstanceOf(NetError);
-	return error as NetError;
-}
-
-const settle = () => new Promise(done => setTimeout(done, 5));
 
 afterEach(() => {
 	vi.unstubAllGlobals();
 	vi.useRealTimers();
-});
-
-// ---- loadVillage ----
-
-test("loads the village, also with an item without a kind", async () => {
-	const { api, urls, log } = setup(() => json(VILLAGE));
-	expect(await api.loadVillage()).toEqual(VILLAGE);
-	expect(urls).toEqual(["village.json"]);
-	expect(log).toEqual(["fetch"]);
-});
-
-test("base is used for all requests, with or without a slash at the end", async () => {
-	for (const base of ["http://host/app", "http://host/app/"]) {
-		const { api, urls } = setup(url => url.includes("village") ? json(VILLAGE) : json(FRAMES), { base });
-		await api.loadVillage();
-		await api.atlas("a");
-		expect(urls).toEqual(["http://host/app/village.json", "http://host/app/atlas/a.json"]);
-	}
-});
-
-test("tries 8 times to reach the server", async () => {
-	const { api, log } = setup((_, count) => count % 2 ? offline() : status(503));
-	expect((await failure(api.loadVillage())).reason).toBe("offline");
-	expect(log).toEqual(["fetch",
-		...[500, 1000, 2000, 4000, 5000, 5000, 5000].flatMap((time, i) => [`wait ${time}`, `retry ${i + 1}`, "fetch"])]);
-});
-
-test("continues when the server is back", async () => {
-	const { api, log } = setup((_, count) => [offline(), broken()][count - 1] ?? json(VILLAGE));
-	expect(await api.loadVillage()).toEqual(VILLAGE);
-	expect(log).toEqual(["fetch", "wait 500", "retry 1", "fetch", "wait 1000", "retry 2", "fetch"]);
-});
-
-test.each([[404, "noVillage"], [403, "badData"]])("status %i is %s at once", async (code, reason) => {
-	const { api, log } = setup(() => status(code));
-	expect((await failure(api.loadVillage())).reason).toBe(reason);
-	expect(log).toEqual(["fetch"]);
-});
-
-const kind = (change: object) => ({ ...VILLAGE, kinds: { 1: { ...VILLAGE.kinds[1], ...change } } });
-test.each<[string, unknown]>([
-	["the village", null],
-	["the village", []],
-	["level", { ...VILLAGE, level: "7" }],
-	["items", { ...VILLAGE, items: {} }],
-	["items[1]", { ...VILLAGE, items: [[1, 1, 1, 0], [1, 1, 1]] }],
-	["items[0]", { ...VILLAGE, items: [[1, 1, 1, 0, 0]] }],
-	["items[0]", { ...VILLAGE, items: [[1, null, 1, 0]] }],
-	["kinds", { ...VILLAGE, kinds: [] }],
-	["kinds.1", { ...VILLAGE, kinds: { 1: null } }],
-	["kinds.1.name", kind({ name: 5 })],
-	["kinds.1.image", kind({ image: undefined })],
-	["kinds.1.unit", kind({ unit: 1 })],
-	["kinds.1.width", kind({ width: "3" })],
-	["kinds.1.height", kind({ height: null })],
-	["kinds.1.velocity", kind({ velocity: undefined })],
-])("wrong village data names %s", async (field, data) => {
-	const { api, log } = setup(() => json(data));
-	const error = await failure(api.loadVillage());
-	expect(error.reason).toBe("badData");
-	expect(error.message).toContain(`: ${field} is not `);
-	expect(log).toEqual(["fetch"]);
-});
-
-test("infinite numbers and text that is not JSON are bad data", async () => {
-	for (const text of [`{"level":1e999,"items":[],"kinds":{}}`, "<html>"]) {
-		expect((await failure(setup(() => new Response(text)).api.loadVillage())).reason).toBe("badData");
-	}
 });
 
 // ---- atlas ----
@@ -227,8 +121,8 @@ test.each(["page", "vertices"] as const)("a missing file for %s is bad data at o
 });
 
 test("shares requests in progress, but forgets them when they are done", async () => {
-	const { api, urls } = setup(url => url.includes("village") ? json(VILLAGE) : url.endsWith(".bin") ? new Response(gzipSync(new Uint8Array(112))) : json(FRAMES));
-	for (const load of [() => api.loadVillage(), () => api.atlas("a"), () => api.vertices("a")]) {
+	const { api, urls } = setup(url => url.endsWith(".bin") ? new Response(gzipSync(new Uint8Array(112))) : json(FRAMES));
+	for (const load of [() => api.atlas("a"), () => api.vertices("a")]) {
 		urls.length = 0;
 		const [a, b] = await Promise.all([load(), load()]);
 		expect(a).toBe(b);
@@ -247,14 +141,14 @@ test("a failed request is forgotten too", async () => {
 
 test("at most 8 assets at the same time, the others in order, failures free their place", async () => {
 	const open: { url: string; answer: (response: Response) => void; fail: (error: Error) => void }[] = [];
-	const { api, urls } = setup(url => url === "village.json" ? json(VILLAGE)
+	const { api, urls } = setup(url => url === "api/open" ? json(OPENED)
 		: new Promise((answer, fail) => open.push({ url, answer, fail })), { wait: () => new Promise(() => {}) });
 	const names = Array.from({ length: 12 }, (_, i) => `n${i}`);
 	const results = names.map(name => api.atlas(name).catch((error: unknown) => error));
 	await settle();
 	expect(urls).toEqual(names.slice(0, 8).map(name => `atlas/${name}.json`));
 
-	await api.loadVillage();	// does not wait for assets
+	await api.open();	// does not wait for assets
 
 	open[3]!.fail(offline());	// waits for its next attempt without a place
 	open[0]!.answer(status(404));
@@ -292,9 +186,9 @@ test("uses the global fetch with the right this, and real waits", async () => {
 	vi.stubGlobal("fetch", async function (this: unknown) {
 		if (this !== undefined && this !== globalThis) throw new Error("Illegal invocation");
 		if (++calls === 1) throw offline();
-		return json(VILLAGE);
+		return json(OPENED);
 	});
-	const loading = createApi().loadVillage();
+	const loading = createApi().open();
 	await vi.advanceTimersByTimeAsync(499);
 	expect(calls).toBe(1);
 	await vi.advanceTimersByTimeAsync(1);
@@ -306,10 +200,10 @@ test("a given fetch is not called as a method of the options", async () => {
 	const { api } = setup(offline, {
 		fetch: async function (this: unknown) {
 			expect(this).toBeUndefined();
-			return json(VILLAGE);
+			return json(OPENED);
 		},
 	});
-	expect(await api.loadVillage()).toEqual(VILLAGE);
+	expect(await api.open()).toEqual(VILLAGE);
 });
 
 // ---- real files ----

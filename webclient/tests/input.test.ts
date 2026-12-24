@@ -1,0 +1,123 @@
+import { expect, test } from "vitest";
+import type { Action, Kind, Placement, Thing } from "../src/game/types.ts";
+import { createPointerHandler, keyAction } from "../src/input.ts";
+
+const kind = (unit: boolean): Kind => ({
+	id: 1, name: "", image: "", unit, width: 1, height: 1, orientations: 1, velocity: 0, life: 1, attack: 0, sell: null, collect: null,
+});
+const thing = (id: number, unit: boolean, ready: number | null = null): Thing => ({
+	id, kind: kind(unit), x: 0, y: 0, orientation: 0, direction: 0, mirrored: false, animation: 0, ready,
+});
+
+const UNIT = 1, HOUSE = 2, READY = 3, READY_NOW = 4, NOT_READY = 5, GONE = 99;
+const THINGS = [thing(UNIT, true), thing(HOUSE, false), thing(READY, false, 50), thing(READY_NOW, false, 100), thing(NOT_READY, false, 101)];
+const PLACEMENT: Placement = { kind: kind(false), thing: null, x: 4, y: 5, orientation: 0, allowed: true, waiting: false };
+const NONE = { shift: false, ctrl: false }, SHIFT = { shift: true, ctrl: false }, CTRL = { shift: false, ctrl: true };
+
+function setup({ selection = [], placement = null }: { selection?: number[]; placement?: Placement | null } = {}) {
+	const actions: Action[] = [];
+	const world = {
+		things: new Map(THINGS.map(one => [one.id, one])),
+		selection: new Set(selection),
+		placement,
+		time: () => 100,
+		dispatch: (action: Action) => { actions.push(action); },
+	};
+	return { world, actions, handler: createPointerHandler(world) };
+}
+const at = (id: number | null) => ({ x: 7, y: 8, thing: id });
+const WALK = { type: "walk", x: 7, y: 8 };
+
+// ---- click ----
+
+test("a click places and confirms, whatever is there", () => {
+	for (const id of [null, UNIT, READY]) {
+		const { handler, actions } = setup({ placement: PLACEMENT, selection: [UNIT] });
+		handler.click(at(id), NONE);
+		expect(actions).toEqual([{ type: "place", x: 7, y: 8 }, { type: "confirm" }]);
+	}
+});
+
+test.each([[[], false], [[HOUSE], false], [[GONE], false], [[UNIT], true], [[HOUSE, UNIT], true]])("a click on the ground with %j selected", (selection, walks) => {
+	for (const id of [null, GONE]) {	// a thing that was just removed is ground
+		const { handler, actions } = setup({ selection });
+		handler.click(at(id), NONE);
+		expect(actions).toEqual([walks ? WALK : { type: "select", ids: [] }]);
+	}
+});
+
+test.each([READY, READY_NOW])("a click collects what is ready (%i)", id => {
+	const { handler, actions } = setup({ selection: [UNIT] });
+	handler.click(at(id), NONE);
+	expect(actions).toEqual([{ type: "collect", id }]);
+});
+
+test.each([UNIT, HOUSE, NOT_READY])("a click selects what is not ready (%i)", id => {
+	const { handler, actions } = setup({ selection: [UNIT] });
+	handler.click(at(id), NONE);
+	expect(actions).toEqual([{ type: "select", ids: [id], add: false }]);
+});
+
+test.each([SHIFT, CTRL])("%j adds to the selection, also what is ready", modifiers => {
+	const { handler, actions } = setup();
+	handler.click(at(READY), modifiers);
+	handler.click(at(UNIT), modifiers);
+	expect(actions).toEqual([{ type: "select", ids: [READY], add: true }, { type: "select", ids: [UNIT], add: true }]);
+});
+
+// ---- box, hover, alternate ----
+
+test("a box selects, ctrl adds, shift is needed for the box itself", () => {
+	const { handler, actions } = setup();
+	handler.box([UNIT], SHIFT);
+	handler.box([UNIT], { shift: true, ctrl: true });
+	expect(actions).toEqual([{ type: "select", ids: [UNIT], add: false }, { type: "select", ids: [UNIT], add: true }]);
+});
+
+test("a box does nothing while placing", () => {
+	const { handler, actions } = setup({ placement: PLACEMENT });
+	handler.box([UNIT], SHIFT);
+	expect(actions).toEqual([]);
+});
+
+test("hover moves the placement, but only to another tile", () => {
+	const { handler, actions } = setup({ placement: PLACEMENT });
+	handler.hover({ x: 4, y: 5, thing: null });
+	expect(actions).toEqual([]);
+	handler.hover({ x: 4, y: 6, thing: null });
+	handler.hover({ x: 3, y: 5, thing: HOUSE });
+	expect(actions).toEqual([{ type: "place", x: 4, y: 6 }, { type: "place", x: 3, y: 5 }]);
+});
+
+test("hover does nothing without a placement", () => {
+	const { handler, actions } = setup({ selection: [UNIT] });
+	handler.hover(at(HOUSE));
+	expect(actions).toEqual([]);
+});
+
+test("the other button cancels, walks or does nothing", () => {
+	for (const [options, expected] of [
+		[{ placement: PLACEMENT, selection: [UNIT] }, [{ type: "cancel" }]],
+		[{ selection: [UNIT] }, [WALK]],
+		[{ selection: [HOUSE] }, []],
+		[{}, []],
+	] as const) {
+		const { handler, actions } = setup({ ...options, selection: [...("selection" in options ? options.selection : [])] });
+		handler.alternate(at(HOUSE), NONE);
+		expect(actions).toEqual(expected);
+	}
+});
+
+// ---- keys ----
+
+test("keys", () => {
+	const placing = setup({ placement: PLACEMENT }), idle = setup({ selection: [UNIT] });
+	expect(keyAction("Escape", placing.world)).toEqual({ type: "cancel" });
+	expect(keyAction("Escape", idle.world)).toEqual({ type: "select", ids: [] });
+	for (const key of ["r", "R"]) {
+		expect(keyAction(key, placing.world)).toEqual({ type: "rotate" });
+		expect(keyAction(key, idle.world)).toBeNull();
+	}
+	expect(keyAction("x", placing.world)).toBeNull();
+	expect([...placing.actions, ...idle.actions]).toEqual([]);	// keyAction only says what to do
+});
