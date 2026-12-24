@@ -46,12 +46,10 @@ CORE = 3		# animations every unit needs: idle, walk, attack. The others (die, sp
 HUGE_SCALE = 0.6	# "size 2" units (dragons, colossi) are 600 px tall, the game shows them at 70% zoom
 HUGE_STEP = 2	# their pictures would need too much memory with every frame
 RIG_FROM = 4_000_000	# bytes of texture from which a rig is worth its extra draw call
-RIG_LARGE = 60_000_000	# bytes from which it is worth trying if pictures are smaller
 MAX_CORE = 48_000_000	# bytes for the pictures of the main animations together
 MAX_EXTRA = 24_000_000	# bytes for the pictures of a special animation, above that its effects are made smaller
 MIN_DETAIL = 0.5
 SMALLER = ((2, 1), (3, 0.7), (4, 0.5))	# step and scale for buildings with a variant above that (hundreds of frames)
-TOLERANCE = 5	# percent of a unit that may look different when it is drawn from its parts
 HEAP = ("1200m", "3g", "8g")	# memory for Java, the next is used if it was not enough
 TIMEOUT = 3600
 
@@ -336,7 +334,7 @@ def convert(job, raw):
 	try:
 		if job.huge:
 			rig = as_rig()
-			if rig is None or rig[4][0] > TOLERANCE or rig[3] > RIG_LARGE:
+			if rig is None:
 				frames = as_frames()
 		else:
 			frames = as_frames()
@@ -354,13 +352,8 @@ def convert(job, raw):
 			report["detail"] = round(rig[5], 2)
 			first, last = max(rig[0]["groups"][1:], key=lambda g: texture_bytes(rig[1][g[0]:g[1]]), default=(0, 0))
 			report["largest"] = texture_bytes(rig[1][first:last])
-		# pictures are always exact, but not worth any amount of memory
-		if rig and frames:
-			bad = rig[4][0] > TOLERANCE
-			if frames[2] < rig[3] or (bad and frames[2] < RIG_LARGE):
-				rig = None
-			elif bad:
-				report["notes"].append("looks different from the original")
+		if rig and frames and frames[2] < rig[3]:
+			rig = None
 		if rig:
 			atlas, sheets, vertices, core, _, _ = rig
 		else:
