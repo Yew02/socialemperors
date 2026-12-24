@@ -6,7 +6,7 @@ const kind = (unit: boolean): Kind => ({
 	id: 1, name: "", image: "", unit, width: 1, height: 1, orientations: 1, velocity: 0, life: 1, attack: 0, sell: null, collect: null,
 });
 const thing = (id: number, unit: boolean, ready: number | null = null): Thing => ({
-	id, kind: kind(unit), x: 0, y: 0, orientation: 0, direction: 0, mirrored: false, animation: 0, ready,
+	id, kind: kind(unit), x: 0, y: 0, orientation: 0, direction: 0, mirrored: false, animation: 0, ready, own: true,
 });
 
 const UNIT = 1, HOUSE = 2, READY = 3, READY_NOW = 4, NOT_READY = 5, GONE = 99;
