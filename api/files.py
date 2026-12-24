@@ -1,7 +1,7 @@
 """The files of the web client, for server.py and webclient/serve.py."""
 import os
 
-from flask import send_from_directory
+from flask import request, send_from_directory
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEBCLIENT = os.path.join(_REPO, "webclient")
@@ -19,7 +19,12 @@ def built(path):
 	return send_from_directory(os.path.join(WEBCLIENT, "dist", "assets"), path)
 
 def atlas(path):
-	return send_from_directory(os.path.join(WEBCLIENT, "atlas"), path, max_age=0)
+	response = send_from_directory(os.path.join(WEBCLIENT, "atlas"), path, max_age=0)
+	if path.endswith(".bin") and "gzip" in request.accept_encodings and response.status_code == 200:
+		# the files are gzip already: browsers unpack it in the background, without stopping the game
+		response.headers["Content-Encoding"] = "gzip"
+		response.vary.add("Accept-Encoding")
+	return response
 
 def thumbnail(image):
 	"""Some of the pictures are PNG, the web client always asks for .jpg."""

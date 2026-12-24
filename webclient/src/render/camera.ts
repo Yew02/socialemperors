@@ -29,12 +29,26 @@ export class Camera {
 		this.y = height / 2 - tileY(x, y) * this.zoom;
 	}
 
+	/** From the screen to the world. */
+	worldX(x: number) { return (x - this.x) / this.zoom; }
+	worldY(y: number) { return (y - this.y) / this.zoom; }
+
 	/** The point of the world at (x, y) of the screen stays there. */
 	zoomAt(x: number, y: number, factor: number) {
 		const next = clampZoom(this.zoom * factor);
 		this.x = x - (x - this.x) * next / this.zoom;
 		this.y = y - (y - this.y) * next / this.zoom;
 		this.zoom = next;
+	}
+
+	/** From the middle of the screen: 1 is its edge. */
+	distance(x: number, y: number): number {
+		const { left, right, top, bottom } = this.visible;
+		const width = right - left - SIDE * 2, height = bottom - top - ABOVE - BELOW;
+		const middleX = left + SIDE + width / 2, middleY = top + ABOVE + height / 2;
+		// pictures are above their point, so what is a little below the screen can be seen
+		const dy = Math.max(Math.abs(y - middleY) - (y > middleY ? 100 : 0), 0);
+		return Math.max(Math.abs(x - middleX) / width, dy / height) * 2;
 	}
 
 	/** Call when the camera or the size of the screen could have changed. */
@@ -53,33 +67,3 @@ export class Camera {
 }
 
 const clampZoom = (zoom: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom));
-
-/** Moves the camera with the mouse. Returns the function that stops it. */
-export function controlCamera(canvas: HTMLCanvasElement, camera: Camera): () => void {
-	const stop = new AbortController(), { signal } = stop;
-	let pointer: number | null = null, x = 0, y = 0;
-	canvas.addEventListener("pointerdown", e => {
-		if (pointer !== null) return;
-		pointer = e.pointerId;
-		x = e.clientX - camera.x;
-		y = e.clientY - camera.y;
-		canvas.setPointerCapture(e.pointerId);
-	}, { signal });
-	canvas.addEventListener("pointermove", e => {
-		if (e.pointerId !== pointer) return;
-		camera.x = e.clientX - x;
-		camera.y = e.clientY - y;
-	}, { signal });
-	const end = (e: PointerEvent) => { if (e.pointerId === pointer) pointer = null; };
-	canvas.addEventListener("pointerup", end, { signal });
-	canvas.addEventListener("pointercancel", end, { signal });
-	canvas.addEventListener("wheel", e => {
-		e.preventDefault();
-		const before = camera.x, beforeY = camera.y;
-		camera.zoomAt(e.offsetX, e.offsetY, Math.exp(-e.deltaY / 800));
-		// a drag at the same time goes on from the new position
-		x -= camera.x - before;
-		y -= camera.y - beforeY;
-	}, { signal, passive: false });
-	return () => stop.abort();
-}

@@ -1,18 +1,20 @@
 // The real PixiJS with a fake WebGL: finds objects that are not freed or used too long, not wrong pictures.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeWebGl2, installBrowser } from "./fakeWebGl.ts";
-import { frames, PAGE_BYTES, rig } from "./fixtures.ts";
-import type { GameEvent, Kind, Thing, World } from "../../src/game/types.ts";
-import type { AssetSource, AtlasData, Renderer } from "../../src/render/types.ts";
+import { frames, makeKind, PAGE_BYTES, rig } from "./fixtures.ts";
+import type { GameEvent, Thing, World } from "../../src/game/types.ts";
+import { tileX, tileY } from "../../src/render/map.ts";
+import type { AssetSource, AtlasData, Pick, Renderer } from "../../src/render/types.ts";
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
 
+const SHAPE = 20 * 24;	// bytes: the dragon has 20 states, its (invisible) parts are not kept
 const ATLASES: Record<string, AtlasData> = {
 	house: frames("house", [[0]], false),
 	archer: frames("archer", [[0], [1], [2], [3]]),
 	dragon: rig("dragon", [[0, 2], [2, 3]], 4),
 };
-const kind = (image: string, unit: boolean): Kind => ({ id: 1, name: image, image, unit, width: 2, height: 2, velocity: 10 });
+const kind = (image: string, unit: boolean) => makeKind({ name: image, image, unit, width: 2, height: 2, orientations: unit ? 1 : 2, collect: unit ? null : { resource: "gold", amount: 5, seconds: 60 } });
 
 let browser: ReturnType<typeof installBrowser>;
 beforeEach(() => {
@@ -23,8 +25,10 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 async function setup() {
 	const things = new Map<number, Thing>(), listeners = new Set<(event: GameEvent) => void>();
-	const world: World = {
-		size: 100, level: 1, things, dispatch() {}, update() {},
+	const world: Writable<World> = {
+		size: 100, things, dispatch() {}, update() {}, time: () => 1000, selection: new Set(), placement: null,
+		land: [{ x: 20, y: 20, width: 60, height: 60 }],
+		status: { player: null, readOnly: false, level: 1, xp: 0, levelStart: 0, nextLevel: null, resources: { gold: 0, wood: 0, stone: 0, food: 0, cash: 0 } },
 		listen(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 	};
 	let open = 0;
@@ -38,7 +42,7 @@ async function setup() {
 		vertices: async () => new ArrayBuffer(400 * 4 * 28),
 	};
 	const add = (image: string, x = 50, y = 50) => {
-		const thing: Writable<Thing> = { id: things.size + 1, kind: kind(image, image !== "house"), x, y, orientation: 0, direction: 3, mirrored: false, animation: 0 };
+		const thing: Writable<Thing> = { id: things.size + 1, kind: kind(image, image !== "house"), x, y, orientation: 0, direction: 3, mirrored: false, animation: 0, ready: null, own: true };
 		things.set(thing.id, thing);
 		for (const listener of listeners) listener({ type: "added", thing });
 		return thing;
@@ -54,15 +58,16 @@ async function setup() {
 	let now = 0;
 	const run = async (count = 40) => {
 		for (let i = 0; i < count; i++) {
-			const before = gl.uploads;
+			const before = gl.bytes;
 			renderer.draw(now += 50);
-			expect(gl.uploads - before).toBeLessThanOrEqual(1);
+			expect(gl.bytes - before).toBeLessThanOrEqual(4 * 1024 * 1024);
 			await new Promise(done => setImmediate(done));
 		}
 		expect(gl.errors).toEqual([]);
 	};
 	const count = () => ({ textures: gl.alive.Texture.size, buffers: gl.alive.Buffer.size, arrays: gl.alive.VertexArray.size });
-	return { renderer, gl, run, add, remove, count, listeners, open: () => open };
+	const send = (event: GameEvent) => { for (const listener of listeners) listener(event); };
+	return { renderer, world, send, gl, run, add, remove, count, listeners, open: () => open };
 }
 
 test("loads, draws, frees everything that left the screen, and loads it again", async () => {
@@ -81,7 +86,7 @@ test("loads, draws, frees everything that left the screen, and loads it again", 
 	await run();
 	const stats = renderer.stats();
 	expect(stats).toMatchObject({ things: 3, visible: 3, atlases: 3, budgetBytes: 1536e6, gpu: "NVIDIA GeForce RTX 3050" });
-	expect(stats.textureBytes).toBe((1 + 4 + 3) * PAGE_BYTES + 400 * 4 * 28);
+	expect(stats.textureBytes).toBe((1 + 4 + 3) * PAGE_BYTES + 400 * 4 * 28 + SHAPE);
 	expect(open()).toBe(0);
 	const all = count();
 	expect(all.textures).toBe(before.textures + 7);
@@ -100,7 +105,7 @@ test("loads, draws, frees everything that left the screen, and loads it again", 
 
 	archer.x = dragon.x = 50;
 	await run();
-	expect(renderer.stats().textureBytes).toBe((1 + 1 + 3) * PAGE_BYTES + 400 * 4 * 28);
+	expect(renderer.stats().textureBytes).toBe((1 + 1 + 3) * PAGE_BYTES + 400 * 4 * 28 + SHAPE);
 	renderer.setBudget(null);
 	await run();
 	expect(renderer.stats().budgetBytes).toBe(1536e6);
@@ -156,5 +161,110 @@ test("destroy while loading", async () => {
 	expect(listeners.size).toBe(0);
 	expect(browser.children).toEqual([]);
 	renderer.draw(1e6);	// main.ts goes on calling it
+	expect(gl.errors).toEqual([]);
+});
+
+/** A mouse event over a point of the map, look(50, 50, 1) puts the tile (50, 50) at (400, 300) of 800 x 600. */
+function mouse(renderer: Renderer, type: string, x: number, y: number, more: object = {}) {
+	const at = { clientX: 100 + 400 + x - tileX(50, 50), clientY: 50 + 300 + y - tileY(50, 50) };
+	renderer.canvas.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, pointerType: "mouse", button: 0, shiftKey: false, ctrlKey: false, metaKey: false, ...at, ...more }));
+}
+
+function record(renderer: Renderer) {
+	const calls: unknown[][] = [];
+	renderer.setPointerHandler({
+		click: (at, modifiers) => calls.push(["click", at, modifiers]), alternate: at => calls.push(["alternate", at]),
+		box: units => calls.push(["box", units]), hover: at => calls.push(["hover", at]),
+	});
+	return calls;
+}
+
+test("clicks, the box and hover are reported", async () => {
+	const { renderer, run, add, remove } = await setup(), calls = record(renderer);
+	renderer.look(50, 50, 1);
+	const archer = add("archer", 56, 50), dragon = add("dragon", 50, 57);
+	await run();
+	const click = (x: number, y: number, more = {}) => { mouse(renderer, "pointerdown", x, y, more); mouse(renderer, "pointerup", x, y, more); };
+	const x = tileX(56, 50), y = tileY(56, 50);
+	click(x + 40, y + 40, { ctrlKey: true });	// the picture is from (-10, -20) to (88, 78)
+	expect(calls.pop()).toEqual(["click", { x: 57, y: 50, thing: archer.id }, { shift: false, ctrl: true }]);
+	click(x + 40, y + 200, { button: 2 });
+	expect(calls.pop()).toEqual(["alternate", { x: 60, y: 53, thing: null }]);
+	archer.mirrored = true;
+	await run(1);
+	click(x + 40, y + 40);
+	expect((calls.pop()![1] as Pick).thing).toBeNull();
+	click(x - 40, y + 40);
+	expect((calls.pop()![1] as Pick).thing).toBe(archer.id);
+
+	mouse(renderer, "pointerdown", tileX(50, 60), tileY(56, 50) - 100, { shiftKey: true });
+	mouse(renderer, "pointermove", x + 50, y + 100);
+	calls.length = 0;
+	await run(1);
+	expect(calls).toEqual([]);	// no hover while a box is drawn
+	mouse(renderer, "pointerup", x + 50, y + 100);
+	expect(calls.pop()).toEqual(["box", [archer.id, dragon.id]]);	// not the house
+
+	mouse(renderer, "pointermove", 0, tileY(50, 50));
+	mouse(renderer, "pointermove", 0, tileY(50, 50));
+	expect(calls).toEqual([]);
+	await run(5);
+	expect(calls.splice(0)).toHaveLength(1);
+	renderer.look(40, 50, 1);	// the camera moves under the mouse
+	await run(5);
+	expect(calls.splice(0)).toMatchObject([["hover", { x: 40, y: 50 }]]);
+	mouse(renderer, "pointerleave", 0, 0);
+	renderer.look(50, 50, 1);
+	await run(5);
+	remove(archer);
+	renderer.setPointerHandler(null);
+	click(0, 0);
+	expect(calls).toEqual([]);
+	renderer.destroy();
+});
+
+test("marks, signs, the placement and amounts are drawn and freed", async () => {
+	const { renderer, world, send, gl, run, add, remove, count } = await setup(), calls = record(renderer);
+	renderer.look(50, 50, 1);
+	const house = world.things.get(1)! as Writable<Thing>;
+	await run();
+	/** Rectangles in a frame. */
+	const drawn = async () => { const before = gl.indices; await run(1); return (gl.indices - before) / 6; };
+	const nothing = await drawn(), before = count();
+
+	house.ready = 1001;
+	expect(await drawn()).toBe(nothing);
+	house.ready = 1000;	// without an event
+	expect(await drawn()).toBe(nothing + 1);
+	mouse(renderer, "pointerdown", tileX(50, 50), tileY(50, 50) - 60);	// above the picture
+	mouse(renderer, "pointerup", tileX(50, 50), tileY(50, 50) - 60);
+	expect(calls.at(-1)![1]).toMatchObject({ thing: house.id });
+	mouse(renderer, "pointerleave", 0, 0);
+
+	const archer = add("archer", 56, 50);
+	await run();
+	const without = await drawn();
+	world.selection = new Set([house.id, archer.id, 99]);
+	await run(1);	// makes the pictures of the marks
+	expect(await drawn()).toBe(without + 2);
+	remove(archer);
+	send({ type: "collected", thing: house, gained: { resource: "gold", amount: 1500 } });
+	house.ready = 5000;
+	await run(3);
+	world.selection = new Set();
+	world.placement = { kind: house.kind, thing: house, x: 52, y: 52, orientation: 1, allowed: true, waiting: false };
+	await run(3);
+	world.placement = { ...world.placement, x: 53, allowed: false, waiting: true };
+	const tiles = gl.indices;
+	await run(3);
+	expect(gl.indices - tiles).toBeGreaterThan(3 * 6 * nothing);
+	world.placement = null;
+	await run(30);	// the amount is gone as well
+	expect(await drawn()).toBe(nothing);
+	remove(house);
+	await run(2);
+	expect(count().arrays).toBeLessThanOrEqual(before.arrays + 3);
+	renderer.destroy();
+	renderer.destroy();
 	expect(gl.errors).toEqual([]);
 });

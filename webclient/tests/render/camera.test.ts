@@ -1,9 +1,9 @@
 import { expect, test } from "vitest";
 import { Camera, inside, MAX_ZOOM, MIN_ZOOM } from "../../src/render/camera.ts";
-import { corners, footprint, sortKey, tileX, tileY } from "../../src/render/map.ts";
-import type { Kind } from "../../src/game/types.ts";
+import { corners, footprint, outside, sortKey, tileAt, tileX, tileY } from "../../src/render/map.ts";
+import { makeKind } from "./fixtures.ts";
 
-const kind = (width: number, height: number): Kind => ({ id: 1, name: "", image: "", unit: false, width, height, velocity: 0 });
+const kind = (width: number, height: number) => makeKind({ width, height });
 
 test("tiles to pixels", () => {
 	expect([tileX(3, 1), tileY(3, 1)]).toEqual([108, 108]);
@@ -60,4 +60,33 @@ test("areas: margins of the prototype on the screen, more is prepared", () => {
 	camera.zoom = 2;
 	camera.updateAreas(1000, 600);
 	expect(camera.near.right - camera.visible.right).toBe(500);	// not less
+});
+
+test("distance from the middle of the screen", () => {
+	const camera = new Camera();
+	camera.look(0, 0, 1000, 600, 1);
+	camera.updateAreas(1000, 600);
+	expect(camera.distance(0, 0)).toBe(0);
+	expect(camera.distance(-500, 0)).toBe(1);
+	expect(camera.distance(0, -300)).toBe(1);
+	expect(camera.distance(0, 400)).toBe(1);	// pictures reach upwards
+});
+
+test("the tile at a point", () => {
+	expect(tileAt(tileX(7, 3), tileY(7, 3))).toEqual({ x: 7, y: 3 });
+	expect(tileAt(tileX(7.4, 2.6), tileY(7.4, 2.6))).toEqual({ x: 7, y: 3 });
+	expect(tileAt(0, 0)).toEqual({ x: 0, y: 0 });
+	expect(tileAt(0, -100)).toEqual({ x: -2, y: -2 });	// outside of the map
+});
+
+test("what is not land, without overlaps", () => {
+	const land = [{ x: 2, y: 2, width: 3, height: 3 }, { x: 5, y: 3, width: 2, height: 4 }], covered = new Map<string, number>();
+	for (const { x, y, width, height } of outside(10, land)) {
+		for (let i = x; i < x + width; i++) for (let j = y; j < y + height; j++) covered.set(`${i} ${j}`, (covered.get(`${i} ${j}`) ?? 0) + 1);
+	}
+	expect(covered.size).toBe(100 - 9 - 8);
+	expect(new Set(covered.values())).toEqual(new Set([1]));
+	expect(covered.has("2 2") || covered.has("6 6")).toBe(false);
+	expect(outside(10, [])).toEqual([{ x: 0, y: 0, width: 10, height: 10 }]);
+	expect(outside(10, [{ x: -5, y: -5, width: 50, height: 50 }])).toEqual([]);
 });

@@ -1,6 +1,6 @@
 import { Graphics } from "pixi.js";
-import { corners, footprint } from "./map.ts";
-import type { Thing, Tile } from "../game/types.ts";
+import { corners, footprint, outside } from "./map.ts";
+import type { Rect, Thing, Tile } from "../game/types.ts";
 
 const FIELD = 5;	// tiles
 
@@ -18,4 +18,11 @@ export function drawFootprints(graphics: Graphics, things: Iterable<Thing>) {
 	for (const { kind, x, y } of things) {
 		if (!kind.unit) graphics.poly(footprint(kind, x, y)).stroke({ width: 2, color: 0xffffff });
 	}
+}
+
+/** Where the player can not build. */
+export function drawForeignLand(graphics: Graphics, size: Tile, land: readonly Rect[]) {
+	graphics.clear();
+	for (const { x, y, width, height } of outside(size, land)) graphics.poly(corners(x, y, x + width, y + height));
+	graphics.fill({ color: 0x10261a, alpha: 0.45 });
 }

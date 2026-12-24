@@ -214,7 +214,10 @@ export const createApi: CreateApi = (options = {}) => {
 			if (!packed) throw new NetError("badData", `${url}: does not exist`);
 			let data: ArrayBuffer;
 			try {
-				data = await new Response(packed.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+				// Usually the browser has unpacked it already (Content-Encoding), which does not block the game.
+				const start = new Uint8Array(await packed.slice(0, 2).arrayBuffer());
+				const isGzip = start[0] === 0x1f && start[1] === 0x8b;
+				data = !isGzip ? await packed.arrayBuffer() : await new Response(packed.stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
 			} catch (error) {
 				throw failed("badData", url, error);
 			}

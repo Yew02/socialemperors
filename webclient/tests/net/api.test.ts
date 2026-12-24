@@ -93,6 +93,11 @@ test("unpacks vertices", async () => {
 	expect(urls).toEqual(["atlas/r%261.bin"]);
 });
 
+test("vertices that the browser has unpacked already", async () => {
+	const { api } = setup(() => new Response(new Uint8Array(224).fill(7)));
+	expect(new Uint8Array(await api.vertices("dragon.bin"))).toEqual(new Uint8Array(224).fill(7));
+});
+
 test("wrong vertices are bad data", async () => {
 	const good = gzipSync(new Uint8Array(224));
 	for (const data of [gzipSync(new Uint8Array(113)), good.subarray(0, good.length - 9), Buffer.from("not gzip")]) {

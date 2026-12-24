@@ -5,7 +5,7 @@ import type { Rank } from "./budget.ts";
 import type { AtlasData, FrameData, FramesData } from "./types.ts";
 
 export const STRIDE = 28;	// bytes of a corner, see pack_rig() in convert.py
-const DIRECTIONS = 5;
+export const DIRECTIONS = 5;
 export const CORE = 3;	// idle, walk and attack
 const PAGE = 1024 * 1024 * 4;	// bytes of a normal page
 
@@ -96,4 +96,12 @@ export function buildingOffset(frames: readonly FrameData[], scale: number): rea
 	if (!frame) return [0, 0];
 	const [, , , width, height, x, y] = frame;
 	return [-(x + width) / scale / 2, TILE / 2 - (y + height) / scale];
+}
+
+/** The middle of the upper edge, without the offset of buildings. */
+export function pictureTop(frames: readonly FrameData[], scale: number): readonly [number, number] {
+	const frame = frames.find(Boolean);
+	if (!frame) return [0, 0];
+	const [, , , width, , x, y] = frame;
+	return [(x + width / 2) / scale, y / scale];
 }

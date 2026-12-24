@@ -1,36 +1,70 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { Library } from "../../src/render/library.ts";
+import { Library, UPLOAD_BYTES } from "../../src/render/library.ts";
 import { frames, PAGE_BYTES, rig } from "./fixtures.ts";
 import type { Animation, Gpu, Resource } from "../../src/render/library.ts";
 import type { AssetSource, AtlasData } from "../../src/render/types.ts";
 
 type Shown = Animation<Resource, Resource, Resource> | null;
-interface Unit { image: string; animation: number; place: "screen" | "near" | "far"; shown: Shown }
+interface Unit { image: string; animation: number; place: "screen" | "near" | "far"; shown: Shown; distance: number }
 
 /** Everything that exists on the fake graphics card. */
 class FakeGpu implements Gpu<Resource, Resource, Resource> {
 	readonly alive = new Set<string>();
-	pagesPerUpload = 0;
+	/** Since the last draw. */
+	sent = 0;
+	reserved: number[] = [];
+	compiled = true;
+	steps = 1;	// frames that finishVertices needs
+	extra = 0;	// bytes kept for each page and for the vertices
+	readonly #next = new Map<Resource, number>();	// row or byte that has to be sent next
+	readonly #bytes = new Map<Resource, number>();	// of vertices
 	#number = 0;
 
 	#make(name: string): Resource {
 		const key = `${name}#${this.#number++}`;
 		this.alive.add(key);
-		return { destroy: () => { if (!this.alive.delete(key)) throw new Error(`${key} was destroyed twice`); } };
+		const resource = { destroy: () => { if (!this.alive.delete(key)) throw new Error(`${key} was destroyed twice`); } };
+		this.#next.set(resource, 0);
+		return resource;
 	}
-	page(bitmap: ImageBitmap) {
-		this.pagesPerUpload++;
-		bitmap.close();
+	#send(resource: Resource, first: number, count: number, bytes: number) {
+		expect(first).toBe(this.#next.get(resource));
+		this.#next.set(resource, first + count);
+		this.sent += bytes;
+	}
+	page(width: number, height: number) {
+		this.reserved.push(width * height * 4);
 		return this.#make("page");
 	}
-	vertices() { return this.#make("vertices"); }
+	sendRows(page: Resource, bitmap: ImageBitmap, first: number, count: number) {
+		expect(first + count).toBeLessThanOrEqual(bitmap.height);
+		this.#send(page, first, count, count * bitmap.width * 4);
+	}
+	vertices(bytes: number) {
+		this.reserved.push(bytes);
+		const vertices = this.#make("vertices");
+		this.#bytes.set(vertices, bytes);
+		return vertices;
+	}
+	sendVertices(vertices: Resource, _: ArrayBuffer, first: number, bytes: number) { this.#send(vertices, first, bytes, bytes); }
+	/** Both must come after the last byte. */
+	finishPage(page: Resource, bitmap: ImageBitmap) {
+		expect(this.#next.get(page)).toBe(bitmap.height);
+		return this.extra;
+	}
+	finishVertices(vertices: Resource) {
+		expect(this.#next.get(vertices)).toBe(this.#bytes.get(vertices));
+		if (this.steps-- > 1) return null;
+		return this.extra;
+	}
+	canShow() { return this.compiled; }
 	clip(_: AtlasData, layout: { number: number }) { return this.#make(`clip${layout.number}`); }
 	count(name: string) { return [...this.alive].filter(key => key.startsWith(name)).length; }
 }
 
-function setup(atlases: Record<string, AtlasData>, limit = 1e9) {
+function setup(atlases: Record<string, AtlasData>, limit = 1e9, pageSize = 100) {
 	const requests: string[] = [], held: (() => void)[] = [], broken = new Set<string>();
-	const state = { hold: false, open: 0 };	// open: pictures in memory that are not closed
+	const state = { hold: false, open: 0, time: 0 };	// open: pictures in memory that are not closed
 	const answer = async <T>(name: string, value: () => T): Promise<T> => {
 		requests.push(name);
 		if (state.hold) await new Promise<void>(done => held.push(done));
@@ -41,27 +75,35 @@ function setup(atlases: Record<string, AtlasData>, limit = 1e9) {
 		atlas: name => answer(name, () => atlases[name] ?? null),
 		page: file => answer(file, () => {
 			state.open++;
-			return { width: 100, height: 100, close: () => { state.open--; } } as ImageBitmap;
+			let closed = false;
+			return {
+				width: pageSize, get height() { expect(closed).toBe(false); return pageSize; },
+				close() { expect(closed).toBe(false); closed = true; state.open--; },
+			} as ImageBitmap;
 		}),
 		vertices: name => answer(name + ".bin", () => new ArrayBuffer(1e6)),
 	};
 	const gpu = new FakeGpu(), units: Unit[] = [];
 	const library = new Library(assets, gpu, limit, animation => {
 		for (const unit of units) if (unit.shown === animation) unit.shown = null;
-	});
+	}, () => state.time);
+	library.begin();	// an empty map: the faster loading at the start is over
+	library.end();
 	const draw = () => {
-		gpu.pagesPerUpload = 0;
+		gpu.sent = 0;
+		gpu.reserved = [];
 		library.upload();
-		expect(gpu.pagesPerUpload).toBeLessThanOrEqual(1);
+		expect(gpu.sent).toBeLessThanOrEqual(UPLOAD_BYTES);
+		if (gpu.reserved.length > 1) expect(gpu.reserved.reduce((a, b) => a + b)).toBeLessThanOrEqual(UPLOAD_BYTES);
 		library.begin();
 		for (const unit of units) {
 			const atlas = library.atlas(unit.image);
 			if (unit.place === "screen") {
 				const before = unit.shown;
-				unit.shown = library.choose(atlas, unit.animation, unit.shown);
+				unit.shown = library.choose(atlas, unit.animation, unit.shown, unit.distance);
 				if (before) expect(unit.shown, "a visible picture disappeared").not.toBeNull();
-				library.prepare(atlas);
-			} else if (unit.place === "near") library.near(atlas, unit.animation);
+				library.prepare(atlas, unit.distance);
+			} else if (unit.place === "near") library.near(atlas, unit.animation, unit.distance);
 			else library.far(atlas, unit.animation);
 		}
 		library.end();
@@ -74,12 +116,12 @@ function setup(atlases: Record<string, AtlasData>, limit = 1e9) {
 		}
 	};
 	const add = (image: string, place: Unit["place"] = "screen", animation = 0) => {
-		const unit: Unit = { image, place, animation, shown: null };
+		const unit: Unit = { image, place, animation, shown: null, distance: 0 };
 		units.push(unit);
 		return unit;
 	};
 	const release = () => { state.hold = false; for (const done of held.splice(0)) done(); };
-	return { library, gpu, requests, broken, state, units, draw, run, add, release };
+	return { assets, library, gpu, requests, broken, state, units, draw, run, add, release };
 }
 
 const files = (requests: string[]) => requests.filter(name => name.endsWith(".webp"));
@@ -106,6 +148,16 @@ describe("loading", () => {
 		await run();
 		expect(requests.slice(0, 2)).toEqual(["a", "near"]);
 		expect(files(requests)).toEqual(["a_0.webp", "near_0.webp", "a_1.webp", "a_2.webp"]);
+	});
+
+	test("the nearest first, and only the JSON of what is far away", async () => {
+		const names = ["a", "b", "c", "d"], { add, run, requests } = setup(Object.fromEntries(names.map(name => [name, frames(name, [[0]])])));
+		add("a").distance = 0.9;
+		add("b").distance = 0.5;
+		add("c").distance = 0.1;
+		add("d", "far");
+		await run();
+		expect(requests).toEqual(["c", "b", "a", "c_0.webp", "b_0.webp", "a_0.webp", "d"]);
 	});
 
 	test("the previous animation keeps playing until the next is loaded", async () => {
@@ -239,6 +291,37 @@ describe("releasing", () => {
 		expect(unit.shown).toBeNull();
 	});
 
+	test("reading the parts of a rig can take several frames", async () => {
+		const { add, gpu, run, library, state } = setup({ r: rig("r", [[0, 1]], 3) });
+		gpu.steps = 5;
+		const unit = add("r");
+		for (let i = 0; i < 60 && gpu.steps > 1; i++) { await run(1); expect(library.atlas("r").groups[0]?.state ?? "empty").not.toBe("loaded"); }
+		await run(3);
+		expect(unit.shown).not.toBeNull();
+		expect(state.open).toBe(0);
+		gpu.steps = 1000;	// released in the middle of it
+		library.releaseAll();
+		await run(10);
+		unit.place = "far";
+		library.budget.limit = 0;
+		library.releaseAll();
+		await run(3);
+		expect([library.uploaded, gpu.alive.size]).toEqual([0, 0]);
+	});
+
+	test("the bytes for clicking are counted, and freed with the pages", async () => {
+		const { add, library, gpu, run } = setup({ r: rig("r", [[0, 2], [2, 3]], 4) });
+		gpu.extra = 100;
+		const unit = add("r");
+		await run();
+		expect(library.uploaded).toBe(2 * PAGE_BYTES + 400 * 4 * 28 + 3 * 100);
+		expect(library.atlas("r").groups[0]!.size()).toBe(library.uploaded);
+		unit.place = "far";
+		library.budget.limit = 0;
+		await run();
+		expect(library.uploaded).toBe(0);
+	});
+
 	test("what is on the screen stays, whatever the limit is", async () => {
 		const { add, run, library, requests, units } = setup({ a: three("a"), b: three("b"), r: rig("r", [[0, 1], [1, 2]], 4) }, 1);
 		add("a");
@@ -316,6 +399,108 @@ describe("releasing", () => {
 			expect(library.uploaded).toBe(gpu.count("page") * PAGE_BYTES);
 		}
 		expect(state.open).toBe(0);
+	});
+});
+
+describe("large pages", () => {
+	const LARGE = 2048;	// 4 frames each
+
+	test("several frames for a page, shown after the last piece", async () => {
+		const { add, run, gpu, state, library } = setup({ a: frames("a", [[0, 1]]) }, 1e9, LARGE);
+		const unit = add("a");
+		await run(2);
+		const shown: boolean[] = [];
+		for (let i = 0; i < 9; i++) {
+			await run(1);
+			shown.push(!!unit.shown);
+			if (i === 0) expect([gpu.sent, state.open, library.uploaded]).toEqual([UPLOAD_BYTES, 2, LARGE * LARGE * 4]);
+		}
+		expect(shown).toEqual([false, false, false, false, false, false, false, true, true]);
+		expect(state.open).toBe(0);
+	});
+
+	test("faster until everything on the screen can be seen once", () => {
+		const { assets, gpu } = setup({}), library = new Library(assets, gpu, 1e9, () => {}, () => 0);
+		const atlas = library.atlas("a"), sent: number[] = [];
+		assets.atlas = async () => frames("a", [[0, 1]]);
+		assets.page = async () => ({ width: LARGE, height: LARGE, close() {} }) as ImageBitmap;
+		return (async () => {
+			for (let i = 0; i < 10; i++) {
+				gpu.sent = 0;
+				library.upload();
+				if (gpu.sent) sent.push(gpu.sent);
+				library.begin();
+				library.choose(atlas, 0, null);
+				library.end();
+				await new Promise(done => setImmediate(done));
+			}
+			expect(sent).toEqual([UPLOAD_BYTES * 4, UPLOAD_BYTES * 4]);
+		})();
+	});
+
+	test("a slow computer sends less per frame", async () => {
+		const { add, run, gpu, state } = setup({ a: frames("a", [[0]]) }, 1e9, LARGE);
+		const { sendRows } = gpu;
+		gpu.sendRows = (...values) => { sendRows.apply(gpu, values); state.time += 2; };
+		add("a");
+		await run(3);
+		expect(gpu.sent).toBe(UPLOAD_BYTES / 2);
+	});
+
+	test("small pages share a frame", async () => {
+		const { add, run, library } = setup({ a: frames("a", [[0, 1, 2, 3, 4, 5]]) });
+		add("a");
+		await run(3);
+		expect(library.uploaded).toBe(6 * PAGE_BYTES);
+	});
+
+	test("vertices are sent in pieces too", async () => {
+		const data = { ...rig("r", [[0, 1]], 1), states: Array.from({ length: 5 }, () => [[0, 100_000]] as const) };	// 11.2 MB
+		const { add, run, assets } = setup({ r: data });
+		assets.vertices = async () => new ArrayBuffer(100_000 * 4 * 28);
+		const unit = add("r");
+		await run(3);
+		expect(unit.shown).toBeNull();
+		await run(3);
+		expect(unit.shown).not.toBeNull();
+	});
+
+	test("what is on the screen overtakes a page that is only half sent", async () => {
+		const { add, run, state } = setup({ a: three("a"), b: three("b") }, 1e9, LARGE);
+		const a = add("a");
+		await run(3);
+		a.place = "near";
+		const b = add("b");
+		await run(7);
+		expect(b.shown).not.toBeNull();
+		expect(state.open).toBeGreaterThan(0);
+	});
+
+	test.each(["release", "destroy"])("%s in the middle of a page", async how => {
+		const { add, run, gpu, state, library } = setup({ a: frames("a", [[0]]) }, 1e9, LARGE);
+		const unit = add("a");
+		await run(4);
+		expect([state.open, gpu.count("page")]).toEqual([1, 1]);
+		if (how === "destroy") library.destroy();
+		else library.releaseAll();
+		expect([state.open, gpu.alive.size, library.uploaded]).toEqual([0, 0, 0]);
+		if (how === "destroy") return;
+		await run(10);	// from the beginning
+		expect(unit.shown).not.toBeNull();
+		expect(state.open).toBe(0);
+	});
+
+	test("waits for the programs", async () => {
+		const { add, run, gpu, library } = setup({ a: three("a") });
+		gpu.compiled = false;
+		const unit = add("a");
+		let ready = false;
+		void library.ready().then(() => { ready = true; });
+		await run(10);
+		expect([unit.shown, ready]).toEqual([null, false]);
+		gpu.compiled = true;
+		await run(2);
+		expect([!!unit.shown, ready]).toEqual([true, true]);
 	});
 });
 

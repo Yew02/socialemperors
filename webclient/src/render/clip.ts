@@ -1,7 +1,8 @@
 import { Container, Rectangle, Sprite, Texture } from "pixi.js";
-import { buildingOffset } from "./layout.ts";
-import type { TextureSource } from "pixi.js";
+import { buildingOffset, pictureTop } from "./layout.ts";
+import { hitsFrame } from "./picking.ts";
 import type { AnimationLayout } from "./layout.ts";
+import type { Page } from "./pixiGpu.ts";
 import type { FrameData } from "./types.ts";
 
 /** An animation that is on the graphics card. */
@@ -13,6 +14,10 @@ export interface Clip {
 	show(node: Container | null, parent: Container, state: number, frame: number): Container | null;
 	/** Where the picture of a building is. */
 	offset(state: number): readonly [number, number];
+	/** The middle of the upper edge of the picture, relative to the thing. */
+	top(state: number): readonly [number, number];
+	/** Whether something is there. The point is relative to the thing, without offset(). */
+	hits(state: number, frame: number, x: number, y: number): boolean;
 	destroy(): void;
 }
 
@@ -21,15 +26,16 @@ export class FrameClip implements Clip {
 	readonly states: readonly (readonly FrameData[])[];
 	readonly fps: number;
 	readonly #scale: number;
-	readonly #sources = new Map<number, TextureSource>();
+	readonly #pages = new Map<number, Page>();
 	readonly #textures = new Map<FrameData, Texture>();	// made when first shown
 	readonly #offsets: (readonly [number, number])[] = [];
+	readonly #tops: (readonly [number, number])[] = [];
 
-	constructor(layout: AnimationLayout, fps: number, scale: number, sources: readonly TextureSource[]) {
+	constructor(layout: AnimationLayout, fps: number, scale: number, pages: readonly Page[]) {
 		this.states = layout.states as readonly (readonly FrameData[])[];
 		this.fps = fps;
 		this.#scale = scale;
-		layout.pages.forEach((page, i) => this.#sources.set(page, sources[i]!));
+		layout.pages.forEach((page, i) => this.#pages.set(page, pages[i]!));
 	}
 
 	show(node: Container | null, parent: Container, state: number, number: number): Container | null {
@@ -42,7 +48,7 @@ export class FrameClip implements Clip {
 		let texture = this.#textures.get(frame);
 		if (!texture) {
 			const [page, x, y, width, height] = frame;
-			texture = new Texture({ source: this.#sources.get(page)!, frame: new Rectangle(x, y, width, height) });
+			texture = new Texture({ source: this.#pages.get(page)!.source, frame: new Rectangle(x, y, width, height) });
 			this.#textures.set(frame, texture);
 		}
 		sprite.visible = true;
@@ -53,6 +59,13 @@ export class FrameClip implements Clip {
 	}
 
 	offset(state: number) { return this.#offsets[state] ??= buildingOffset(this.states[state]!, this.#scale); }
+
+	top(state: number) { return this.#tops[state] ??= pictureTop(this.states[state]!, this.#scale); }
+
+	hits(state: number, number: number, x: number, y: number): boolean {
+		const frame = this.states[state]?.[number];
+		return !!frame && hitsFrame(frame, this.#scale, this.#pages.get(frame[0])!.mask, x, y);
+	}
 
 	destroy() {
 		for (const texture of this.#textures.values()) texture.destroy();
