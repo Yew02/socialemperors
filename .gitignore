@@ -17,3 +17,5 @@ Include/
 Lib/
 Scripts/
 pyvenv.cfg
+# made by webclient/convert/convert.py
+webclient/atlas/

@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>Social Emperors – 網頁原型</title>
+<style>
+	html, body { margin: 0; height: 100%; overflow: hidden; background: #2f5d73; font: 14px/1.5 system-ui, "Microsoft JhengHei", sans-serif; }
+	canvas { display: block; cursor: grab; }
+	#panel { position: fixed; top: 12px; left: 12px; width: 230px; padding: 12px 14px; border-radius: 8px; background: #1b2a33e6; color: #f2f5f6; }
+	#panel dl { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin: 0 0 10px; font-variant-numeric: tabular-nums; }
+	#panel dd { margin: 0; text-align: right; }
+	#panel label { display: block; margin: 6px 0; }
+	#panel select, #panel button { font: inherit; width: 100%; padding: 5px 8px; box-sizing: border-box; margin-top: 4px; }
+	#message { position: fixed; inset: auto 0 16px; text-align: center; color: #fff; }
+</style>
+</head>
+<body>
+<div id="panel">
+	<dl>
+		<dt>每秒格數</dt><dd id="fps">–</dd>
+		<dt>最慢的 5% 畫格</dt><dd id="slow">–</dd>
+		<dt>每格 CPU 時間</dt><dd id="cpu">–</dd>
+		<dt>物件（畫面內）</dt><dd id="count">–</dd>
+		<dt>貼圖記憶體</dt><dd id="memory">–</dd>
+	</dl>
+	<label>動作
+		<select id="animation"><option value="0">待機</option><option value="1">走動</option><option value="2">攻擊</option></select>
+	</label>
+	<label><input type="checkbox" id="footprints"> 顯示佔地格子</label>
+	<button id="stress">再放 50 隻大型單位</button>
+</div>
+<div id="message" role="status">載入中…</div>
+<script src="vendor/pixi.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
