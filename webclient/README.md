@@ -4,6 +4,8 @@ Draws the main town of the newest save in the browser with [PixiJS](https://pixi
 It is an experiment to find out if the graphics can be converted and if it runs smoothly. It only shows the town:
 nothing can be built, collected or attacked, and nothing is written to the save.
 
+The plan for a real client is in [ARCHITECTURE.md](ARCHITECTURE.md) (Chinese).
+
 ## Run
 
 	python webclient/serve.py
