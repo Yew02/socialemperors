@@ -1,213 +1,112 @@
-"""
-The commands of the web client. Each one does all its checks first, then changes the save, and returns the changes.
-The caller has the lock, writes the save and can undo everything.
-"""
-from engine import (add_map_currency, give_resource_type, map_add_item, map_pop_unit_short, pay_resource_type,
-	register_bought_unit, timestamp_now)
-from get_game_config import get_item_from_id
+"""The commands of the web client. The caller has the lock, writes the save and can undo everything."""
+import random
 
-from api import describe, rules
+from constants import Constant
+from engine import add_mana, add_store_item, give_levelup_reward
+from get_game_config import get_game_config, get_item_from_id
 
-MAX_MOVES = 5000
+from api import buildings, describe, rules, units
+from api.orders import Refused, add, remove
 
-class Refused(Exception):
-	def __init__(self, reason, resource=None):
-		super().__init__(reason)
-		self.answer = {"reason": reason, **({"resource": resource} if resource else {})}
+MAX_ITEMS = 5000	# in the list of a command
+LEVEL_MAGIC = 15	# Config.LEVEL_MAGIC
+
+_COMMANDS = {
+	"move": (buildings.move, {"moves": list}),
+	"build": (buildings.build, {"kind": int, "x": int, "y": int, "orientation": int}),
+	"sell": (buildings.sell, {"item": dict}),
+	"upgrade": (buildings.upgrade, {"item": dict}),
+	"buyLand": (buildings.buy_land, {"id": int, "resource": str}),
+	"store": (buildings.store, {"item": dict}),
+	"placeStored": (buildings.place_stored, {"kind": int, "x": int, "y": int, "orientation": int}),
+	"sellStored": (buildings.sell_stored, {"kind": int}),
+	"takeUnit": (buildings.take_unit, {"kind": int}),
+	"trade": (buildings.trade, {"resource": str, "buy": bool}),
+	"collect": (units.collect, {"item": dict}),
+	"enter": (units.enter, {"units": list, "target": dict}),
+	"leave": (units.leave, {"item": dict, "kind": (int, type(None))}),
+	"hours": (units.hours, {"item": dict, "choice": int}),
+	"hire": (units.hire, {"item": dict}),
+	"train": (units.train, {"item": dict}),
+	"cancelTraining": (units.cancel_training, {"item": dict}),
+	"finishTraining": (units.finish_training, {"item": dict}),
+	"speedUp": (units.speed_up, {"item": dict}),
+}
 
 # format ---------------------------------------------------------------------------------------------------------------
 
-def _check(data, **fields):
-	if type(data) is not dict or any(type(data.get(name)) is not expected for name, expected in fields.items()):
+def _check(data, fields):
+	"""`type(...) is`, because True is an int as well."""
+	if type(data) is not dict:
 		raise ValueError("wrong command")
+	for name, expected in fields.items():
+		if name not in data or type(data[name]) not in (expected if type(expected) is tuple else (expected,)):
+			raise ValueError(f"wrong {name}")
 
 def _check_ref(ref):
-	_check(ref, kind=int, x=int, y=int)
+	_check(ref, {"kind": int, "x": int, "y": int})
 
 def check_format(command):
-	"""Raises a ValueError. `type(...) is int`, because True is an int as well."""
-	_check(command, type=str)
-	if command["type"] == "move":
-		_check(command, moves=list)
-		if not 0 < len(command["moves"]) <= MAX_MOVES:
-			raise ValueError("wrong number of moves")
-		for move in command["moves"]:
-			_check(move, item=dict, x=int, y=int, orientation=int)
-			_check_ref(move["item"])
-	elif command["type"] == "build":
-		_check(command, kind=int, x=int, y=int, orientation=int)
-	elif command["type"] in ("collect", "sell"):
-		_check(command, item=dict)
-		_check_ref(command["item"])
-	else:
+	"""Raises a ValueError."""
+	_check(command, {"type": str})
+	if command["type"] not in _COMMANDS:
 		raise ValueError("unknown command")
+	fields = _COMMANDS[command["type"]][1]
+	_check(command, fields)
+	for name, expected in fields.items():
+		if expected is dict:
+			_check_ref(command[name])
+		elif expected is list:
+			if not 0 < len(command[name]) <= MAX_ITEMS:
+				raise ValueError(f"wrong number of {name}")
+			for entry in command[name]:
+				if name == "moves":
+					_check(entry, {"item": dict, "x": int, "y": int, "orientation": int})
+				_check_ref(entry["item"] if name == "moves" else entry)
 
-# checks ---------------------------------------------------------------------------------------------------------------
+# what happens by itself -----------------------------------------------------------------------------------------------
 
-def _ref_key(ref):
-	return ref["kind"], ref["x"], ref["y"]
-
-def _find(town, ref):
-	for item, data in rules.known_items(town):
-		if _ref_key(describe.item_ref(item)) == _ref_key(ref):
-			return item, data
-	raise Refused("notFound")
-
-def _check_orientation(data, orientation):
-	if not 0 <= orientation < rules.orientations(data):
-		raise Refused("notAllowed")
-
-def _check_land(data, x, y, land):
-	if not rules.is_on_map(data, x, y) or any(rules.land_number(*tile) not in land for tile in rules.footprint(data, x, y)):
-		raise Refused("outside")
-
-def _check_free(places):
-	"""`places`: (data, x, y, tiles it had before or None if it does not need a check) of everything on the map. Like in the
-	Flash client units are in the way of a building too (Base.checkOccupiedGrid), but not those who stood on it already."""
-	buildings, units, walkable = {}, set(), set()
-	for index, (data, x, y, _) in enumerate(places):
-		if rules.number(data, "category_id") == 6:
-			continue	# terrain
-		for tile in rules.footprint(data, x, y):
-			if rules.is_unit(data):
-				units.add(tile)
-			else:
-				buildings.setdefault(tile, []).append(index)
-				if rules.is_walkable(data):
-					walkable.add(index)
-	for index, (data, x, y, before) in enumerate(places):
-		if before is None:
-			continue
-		for tile in rules.footprint(data, x, y):
-			others = [other for other in buildings.get(tile, ()) if other != index]
-			if rules.is_unit(data):
-				others = [other for other in others if other not in walkable]
-			elif tile in units and tile not in before:
-				raise Refused("occupied")
-			if others:
-				raise Refused("occupied")
-
-# commands -------------------------------------------------------------------------------------------------------------
-
-def move(save, command):
-	town = save["maps"][0]
-	available = {}
-	for item, data in rules.known_items(town):
-		available.setdefault(_ref_key(describe.item_ref(item)), []).append((item, data))
-
-	targets = {}	# id(item) -> (item, data, move)
-	for wanted in command["moves"]:
-		found = available.get(_ref_key(wanted["item"]))
-		if not found:
-			raise Refused("notFound")
-		item, data = found.pop(0)
-		if not rules.is_own(item, data, town) or rules.is_training(item):
-			raise Refused("notAllowed")
-		_check_orientation(data, wanted["orientation"])
-		targets[id(item)] = item, data, wanted
-
-	land = rules.owned_land(town)
-	places = []
-	for item, data in rules.known_items(town):
-		wanted = targets[id(item)][2] if id(item) in targets else None
-		x, y = (wanted["x"], wanted["y"]) if wanted else (int(item[1]), int(item[2]))
-		moved = (x, y) != (item[1], item[2])	# turning is always possible
-		places.append((data, x, y, set(rules.footprint(data, item[1], item[2])) if moved else None))
-		if not moved:
-			continue
-		if rules.is_unit(data):
-			if not rules.is_on_map(data, x, y):
-				raise Refused("outside")
-			continue
-		_check_land(data, x, y, land)
-		# the Flash client checks the limits again for a moved building
-		if rules.left_to_build(data, town, item) == 0:
-			raise Refused("limit")
-		if rules.subcat(data) == rules.TOWER and rules.has_too_many_towers(x, y, town, item):
-			raise Refused("limit")
-	_check_free(places)
-
+def regenerate(village):
+	"""MapInitializer$.regenerateResources: stones and gold that were harvested come back as one of 4 pictures."""
 	changes = []
-	for item, data, wanted in targets.values():
-		before = describe.item_ref(item)
-		item[1:4] = wanted["x"], wanted["y"], wanted["orientation"]
-		changes.append({"type": "changed", "from": before, "item": describe.item_data(item, data, town)})
+	for kind, first in ((Constant.ID_BUILDING_REGEN_STONE, Constant.ID_BUILDING_STONE_1), (Constant.ID_BUILDING_REGEN_GOLD, Constant.ID_BUILDING_GOLD_1)):
+		data = get_item_from_id(kind)
+		for item in [item for item, _ in village.items() if item[0] == kind]:
+			if data and village.now >= int(item[4]) + rules.number(data, "activation"):
+				changes += [remove(village, item), add(village, first + random.randrange(4), int(item[1]), int(item[2]), 1)]
 	return changes
 
-def collect(save, command):
-	"""Not engine.building_collect: it does not check the time, trusts the number of workers, rounds in a different way,
-	and the Flash client sends more commands after it (for animals and the choice of hours)."""
-	town = save["maps"][0]
-	item, data = _find(town, command["item"])
-	collecting = rules.collecting(item, data, town)
-	if collecting is None:
-		raise Refused("notAllowed")
-	ready, amount = collecting
-	now = timestamp_now()
-	if now < ready:
-		raise Refused("notReady")
-	# without wood the Flash client removes the field
-	if town["wood"] < rules.farm_cost(data):
-		raise Refused("notEnough", "wood")
+def _level_up(village):
+	"""PlayerStatus.checkForLevelUp and op.cmd_rt_level_up. One after the other, every level has its reward."""
+	town, config, result = village.town, get_game_config(), []
+	levels = config["levels"]
+	while town["level"] < len(levels) and town["xp"] >= int(levels[town["level"]]["exp_required"]):
+		town["level"] += 1
+		level, reached = town["level"], levels[town["level"] - 1]
+		give_levelup_reward(village.save, town, reached)
+		if level >= config["globals"]["START_LEVEL_MANA_REWARD"]:
+			add_mana(village.save, config["globals"]["MANA_REWARD_PER_LEVEL"])
+		if level == LEVEL_MAGIC and village.race == "h":
+			# the Flash client looks for a place for it, GuiManager.onLevelUp
+			add_store_item(town, Constant.ID_BUILDING_WIZARDRY)
+		resource = rules.RESOURCES.get(reached["reward_type"])
+		result.append({
+			"level": level,
+			"name": str(reached["name"]),
+			"reward": describe.price(resource, int(reached["reward_amount"])) if resource else None,
+			"unlocked": [int(data["id"]) for data in config["items"] if rules.is_in_shop(data, town)
+				and max(rules.needed_level(data, village.save), rules.number(data, "store_level")) == level],
+		})
+	return result
 
-	before = describe.item_ref(item)
-	town["wood"] -= rules.farm_cost(data)
-	give_resource_type(save, town, data["collect_type"], amount)
-	add_map_currency(town, "xp", rules.number(data, "collect_xp"))
-	item[4] = now
-	item[7].pop("cp", None)	# PopupCollect.resetShit: the hours have to be chosen again
-	if rules.subcat(data) == rules.RANCH:
-		# one animal is used up, the client sends "pop_unit" for it
-		animal = next(unit for unit in item[6] if (get_item_from_id(unit) or {}).get("type") == "u")
-		map_pop_unit_short(town, item, animal)
-		register_bought_unit(save, animal)
-	return [{"type": "changed", "from": before, "item": describe.item_data(item, data, town)}]
+# ----------------------------------------------------------------------------------------------------------------------
 
-def build(save, command):
-	town = save["maps"][0]
-	data = get_item_from_id(command["kind"])
-	if data is None or not rules.is_in_shop(data, town):
-		raise Refused("notAllowed")
-	x, y, cost, cost_type = command["x"], command["y"], rules.number(data, "cost"), data["cost_type"]
-	_check_orientation(data, command["orientation"])
-	if town["level"] < rules.needed_level(data, save):
-		raise Refused("level")
-	if rules.left_to_build(data, town) == 0:
-		raise Refused("limit")
-	_check_land(data, x, y, rules.owned_land(town))
-	if rules.subcat(data) == rules.TOWER and rules.has_too_many_towers(x, y, town):
-		raise Refused("limit")
-	_check_free([(other, int(item[1]), int(item[2]), None) for item, other in rules.known_items(town)] + [(data, x, y, set())])
-	if cost < 0 or not pay_resource_type(save, town, cost_type, cost):
-		raise Refused("notEnough", rules.RESOURCES[cost_type])
-
-	add_map_currency(town, "xp", rules.number(data, "xp"))
-	map_add_item(town, command["kind"], x, y, orientation=command["orientation"], userid=save["playerInfo"]["pid"])
-	register_bought_unit(save, command["kind"])
-	return [{"type": "added", "item": describe.item_data(town["items"][-1], data, town)}]
-
-def sell(save, command):
-	town = save["maps"][0]
-	item, data = _find(town, command["item"])
-	price = rules.sell_price(data, town["race"])
-	# with units inside: the Flash client lets them out first
-	if price is None or not rules.is_own(item, data, town) or rules.is_training(item) or item[6]:
-		raise Refused("notAllowed")
-
-	town["items"][:] = [other for other in town["items"] if other is not item]
-	give_resource_type(save, town, data["cost_type"], price[1])
-	if int(item[0]) in rules.ALLIES_MARKETS:
-		town["resourceAlliesMarket"] = "n"	# IsoEngine.RemoveElement
-	return [{"type": "removed", "item": describe.item_ref(item)}]
-
-_COMMANDS = {"move": move, "collect": collect, "build": build, "sell": sell}
-
-def run(save, command):
-	"""Answers with everything of a CommandResult but `ok` and `time`. Raises Refused if nothing was changed."""
-	changes = _COMMANDS[command["type"]](save, command)
-	kinds = {}
-	for change in changes:
-		if change["type"] == "added":
-			new = change["item"]["kind"]
-			kinds[str(new)] = describe.kind(get_item_from_id(new), save["maps"][0]["race"])
-	return {"status": describe.status(save), "changes": changes, "kinds": kinds}
+def run(village, command, known_kinds=()):
+	"""Answers with everything of a CommandResult but `ok` and `time`. Raises Refused if the command is not possible."""
+	changes = _COMMANDS[command["type"]][0](village, command) + regenerate(village)
+	village.make_way()
+	levels = _level_up(village)
+	status = describe.status(village)
+	numbers = describe.named_kinds(status, [change["item"] for change in changes if change["type"] != "removed"])
+	numbers.update(kind for level in levels for kind in level["unlocked"])
+	return {"status": status, "changes": changes, "levels": levels, "kinds": describe.kinds(numbers, village.race, known_kinds)}

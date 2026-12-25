@@ -11,6 +11,8 @@ class Session:
 		self.token = secrets.token_urlsafe(24)
 		self.number = 0		# of the last command
 		self.answer = None	# to it
+		self.harvests = {}	# see village.Village
+		self.kinds = set()	# numbers of the kinds that the client knows
 
 def open_session(player):
 	_sessions[player] = Session()

@@ -12,6 +12,7 @@ from engine import timestamp_now
 from get_game_config import config_refresh
 
 from api import commands, control, describe, files
+from api.village import Village
 
 MAX_BODY = 1024 * 1024
 
@@ -98,8 +99,26 @@ def open_village():
 		save = _find_save(body.get("player", ""))
 		if save is None:
 			return _NO_VILLAGE
-		village = describe.village(save, timestamp_now())
-		return {"session": control.open_session(village["player"]["id"]).token, "village": village}
+		village = _open(save)
+		session = control.open_session(village["player"]["id"])
+		session.kinds = set(village["kinds"])
+		return {"session": session.token, "village": village}
+
+def _open(save):
+	village = Village(save, timestamp_now(), neighbors=_neighbors(save))
+	before = pickle.dumps(save)
+	try:
+		if commands.regenerate(village):
+			sessions.save_session(save["playerInfo"]["pid"])
+	except Exception:
+		_restore(save, before)
+		log.exception("[WEB] CRASH: open")
+		village = Village(save, timestamp_now(), neighbors=_neighbors(save))
+	return describe.village(village)
+
+def _neighbors(save):
+	"""Base.loadPlayerInfoSuccess"""
+	return sum(1 for neighbor in sessions.neighbors(save["playerInfo"]["pid"]) if neighbor.get("name") != "Best Empire")
 
 @web.route("/api/command", methods=["POST"])
 def command():
@@ -120,7 +139,7 @@ def command():
 			return session.answer	# the browser sent the request twice
 		if number != session.number + 1:
 			return _bad_request("wrong number")
-		answer = _run(player, save, body["command"])
+		answer = _run(player, save, session, body["command"])
 		if answer is None:	# nothing was done, the same number can be used again
 			return {"error": "notSaved"}, 503
 		session.number, session.answer = number, answer
@@ -129,19 +148,30 @@ def command():
 def _refusal(details):
 	return {"ok": False, "time": timestamp_now(), **details}
 
-def _run(player, save, data):
+def _restore(save, before):
+	"""In place, because other modules hold references to this save."""
+	save.clear()
+	save.update(pickle.loads(before))
+
+def _run(player, save, session, data):
 	"""None if the save could not be written. Then everything is as before."""
 	before = pickle.dumps(save)
 	try:
-		result = commands.run(save, data)
+		village = Village(save, timestamp_now(), session.harvests, _neighbors(save))
+		result = commands.run(village, data, session.kinds)
 		sessions.save_session(player)
+		session.harvests = village.harvests
+		session.kinds |= set(result["kinds"])
 	except commands.Refused as refused:
 		return _refusal(refused.answer)
 	except Exception:
-		# in place, because other modules hold references to this save
-		save.clear()
-		save.update(pickle.loads(before))
+		_restore(save, before)
 		log.exception(f"[WEB] CRASH: {player} -> {data['type']}")
 		return None
+	if result["levels"]:
+		try:
+			sessions.pvp_pool_modify(save)	# only in memory
+		except Exception:
+			log.exception("[WEB] CRASH: pvp pool")	# it is saved already
 	log.info(f"[WEB] OK: [{save['playerInfo']['name']}] -> {data['type']}")
 	return {"ok": True, "time": timestamp_now(), **result}

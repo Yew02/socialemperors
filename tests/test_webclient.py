@@ -43,7 +43,9 @@ class TestServe(unittest.TestCase):
 			answer = self.client.post("/api/open", json={"player": player}).json
 			village = answer["village"]
 			self.assertEqual((answer["session"], village["player"]["id"], village["readOnly"]), ("", expected, True))
-			self.assertEqual(village["items"], [{"kind": 26, "x": 52, "y": 51, "orientation": 1, "ready": None, "own": True}])	# unknown items are skipped
+			self.assertEqual(village["items"], [{"kind": 26, "x": 52, "y": 51, "orientation": 1, "ready": None, "own": True,
+				"activity": {"inside": [], "capacity": 0, "hours": None, "amount": None, "helpers": None, "training": None}}])	# unknown items are skipped
+			self.assertEqual((village["population"], village["storage"], village["market"]), ({"used": 0, "limit": 5}, [], None))
 			self.assertEqual((village["kinds"]["26"]["width"], village["kinds"]["26"]["unit"]), (4, False))
 			self.assertTrue(self.client.get("/api/catalog?player=" + player).json["entries"])
 		self.assertEqual(self.client.post("/api/open", json={"player": "nobody"}).status_code, 404)
@@ -53,11 +55,11 @@ class TestServe(unittest.TestCase):
 
 	def test_late_village(self):
 		items = [{"id": str(i), "name": "x", "img_name": f"image{i // 2}", "type": "u" if i < 20 else "b", "race": "h", "width": "1",
-			"height": "1", "velocity": "1", "cost": "1", "cost_type": "g", "subcat_functional": "411"} for i in range(30)]
+			"height": "1", "velocity": "1", "cost": "1", "cost_type": "g", "subcat_functional": "411", "trains": "0", "upgrades_to": "0", "unit_capacity": "0"} for i in range(30)]
 		make = lambda: self.serve.late_village(items, lambda image: image != "image0", units=5, buildings=100, each=2)
 		result = make()
 		self.assertEqual((result["items"], result["kinds"]), (make()["items"], make()["kinds"]))
-		images = [kind["image"] for kind in result["kinds"].values()]
+		images = [result["kinds"][number]["image"] for number in {str(item["kind"]) for item in result["items"]}]
 		self.assertEqual((len(images), len(set(images))), (5 + 5, 5 + 5))	# every picture once, only 5 buildings exist
 		self.assertNotIn("image0", images)
 		self.assertEqual(len(result["items"]), 20)

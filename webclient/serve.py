@@ -24,6 +24,7 @@ SAVES = os.path.join(REPO, "saves")
 sys.path.insert(0, REPO)
 os.chdir(REPO)	# the game config is read from the working directory
 from api import describe, files, rules
+from api.village import Village
 from get_game_config import get_game_config
 
 app = Flask(__name__, static_folder=None)
@@ -66,11 +67,17 @@ def late_village(items, has_atlas, units=200, buildings=100, each=3):
 		"levelStart": 0,
 		"nextLevel": None,
 		"resources": dict.fromkeys(rules.RESOURCES.values(), 0),
+		"population": {"used": 0, "limit": 0},
+		"training": {},
+		"storage": [],
+		"unitStorage": None,
+		"landOffer": None,
+		"market": None,
 		"time": int(time.time()),
 		"land": [{"x": 0, "y": 0, "width": rules.MAP_SIZE, "height": rules.MAP_SIZE}],
-		"items": [{"kind": int(item["id"]), "x": chance.randrange(5, 95), "y": chance.randrange(5, 95), "orientation": 0, "ready": None, "own": True}
+		"items": [{"kind": int(item["id"]), "x": chance.randrange(5, 95), "y": chance.randrange(5, 95), "orientation": 0, "ready": None, "own": True, "activity": None}
 			for item in chosen for _ in range(each)],
-		"kinds": {str(item["id"]): describe.kind(item, "h") for item in chosen},
+		"kinds": describe.kinds([item["id"] for item in chosen], "h"),
 	}
 
 # api ------------------------------------------------------------------------------------------------------------------
@@ -94,7 +101,7 @@ def late_players():
 
 @app.route("/api/open", methods=["POST"])
 def open_village():
-	return {"session": "", "village": describe.village(find_save(requested_player()), int(time.time()), read_only=True)}
+	return {"session": "", "village": describe.village(Village(find_save(requested_player()), int(time.time())), read_only=True)}
 
 @app.route("/late/api/open", methods=["POST"])
 def open_late_village():
@@ -143,7 +150,7 @@ def prototype():
 @app.route("/village.json")
 def prototype_village():
 	"""Older format, only for the prototype."""
-	village = describe.village(find_save(""), int(time.time()), read_only=True)
+	village = describe.village(Village(find_save(""), int(time.time())), read_only=True)
 	return {
 		"level": village["level"],
 		"items": [[item["kind"], item["x"], item["y"], item["orientation"]] for item in village["items"]],

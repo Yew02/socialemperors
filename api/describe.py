@@ -1,10 +1,18 @@
-"""Describes a save in the format of the web client, see webclient/API.md. Changes nothing."""
-from get_game_config import get_game_config
+"""Describes a village in the format of the web client, see webclient/API.md. Changes nothing."""
+from constants import Constant
+from get_game_config import get_game_config, get_item_from_id
 
 from api import rules
+from api.village import MARKET_RESET, MAX_TRADES
+
+def price(resource, amount):
+	return {"resource": resource, "amount": amount}
+
+# kinds ----------------------------------------------------------------------------------------------------------------
 
 def kind(data, race):
-	sell, made = rules.sell_price(data, race), rules.production(data, race)
+	sell, made, following = rules.sell_price(data, race), rules.production(data, race), rules.upgrade(data, race)
+	unit = rules.trained_unit(data, race)
 	return {
 		"name": str(data["name"]),
 		"image": str(data["img_name"]),
@@ -15,29 +23,117 @@ def kind(data, race):
 		"velocity": rules.number(data, "velocity"),
 		"life": rules.number(data, "life"),
 		"attack": rules.number(data, "attack"),
-		"sell": sell and {"resource": sell[0], "amount": sell[1]},
-		"collect": made and {"resource": made[0], "amount": made[1], "seconds": made[2]},
+		"sell": sell and price(*sell),
+		"collect": made and {**price(made[0], made[1]), "seconds": made[2]},
+		"accepts": rules.accepts(data, race),
+		"trains": unit and int(unit["id"]),
+		"upgrade": following and {
+			"kind": int(following[0]["id"]),
+			"name": str(following[0]["name"]),
+			"price": price(following[1], following[2]),
+			"level": rules.number(following[0], "min_level"),
+		},
+		"worker": rules.is_worker(data, race),
+		"harvest": rules.is_harvest(data),
+		"window": rules.window(data, race),
 	}
+
+def kinds(numbers, race, known=()):
+	"""Of these numbers and what they train, but not the known ones."""
+	result, waiting = {}, list(numbers)
+	while waiting:
+		number = str(waiting.pop())
+		data = get_item_from_id(number) if number not in result and number not in known else None
+		if data is not None:
+			result[number] = kind(data, race)
+			if result[number]["trains"] is not None:
+				waiting.append(result[number]["trains"])
+	return result
+
+def named_kinds(status, items):
+	"""Every kind that is named by its number in these. `items`: ItemData"""
+	numbers = {int(number) for number in status["training"]} | {stored["kind"] for stored in status["storage"]}
+	if status["unitStorage"]:
+		numbers |= {stored["kind"] for stored in status["unitStorage"]["units"]}
+	for item in items:
+		numbers.add(item["kind"])
+		if item["activity"]:
+			numbers.update(item["activity"]["inside"])
+			if item["activity"]["training"]:
+				numbers.add(item["activity"]["training"]["kind"])
+	return numbers
+
+# items ----------------------------------------------------------------------------------------------------------------
 
 def item_ref(item):
 	return {"kind": int(item[0]), "x": int(item[1]), "y": int(item[2])}
 
-def item_data(item, data, town):
-	collecting = rules.collecting(item, data, town)
+def item_data(village, item, data):
+	working = village.working(item, data)
 	return {
 		**item_ref(item),
 		# the initial village has fields with orientation 2, Flash shows the last picture for them
 		"orientation": min(max(0, int(item[3])), rules.orientations(data) - 1),
-		"ready": collecting and collecting[0],
-		"own": rules.is_own(item, data, town) and not rules.is_training(item),
+		"ready": working and working[0],
+		"own": village.is_own(item, data) and village.queue(item) is None,
+		"activity": _activity(village, item, data, working),
 	}
 
-def status(save):
-	"""What commands can change."""
-	town, levels = save["maps"][0], get_game_config()["levels"]
-	level = int(town["level"])
+def _activity(village, item, data, working):
+	amount = working and working[1]
+	if rules.is_harvest(data):
+		harvest = village.harvests.get((int(item[0]), int(item[1]), int(item[2])))
+		return harvest and {"inside": [kind for kind, _, _ in harvest["workers"]], "capacity": rules.capacity(data),
+			"hours": None, "amount": amount, "helpers": None, "training": None}
+	if rules.is_unit(data) or not village.is_own(item, data):
+		return None
+	helpers = _helpers(village, item, data)
+	training = _training(village, item)
+	inside, capacity = village.inside(item), rules.capacity(data)
+	if int(item[0]) == rules.WAREHOUSE:
+		warehouse = village.warehouse()
+		inside, capacity = ([kind for kind, count in warehouse[1].items() for _ in range(count)], warehouse[2]) if warehouse else ([], 0)
+	if not (helpers or training or inside or capacity or rules.trained_unit(data, village.race)):
+		return None
+	hours = village.hours(item, data)
 	return {
-		# only the Flash client changes the level: it also gives the reward for it, new buildings and enemies
+		"inside": inside,
+		"capacity": capacity,
+		"hours": hours and [{"choice": choice, "seconds": seconds, "amount": brings} for choice, seconds, brings in hours],
+		"amount": amount,
+		"helpers": helpers,
+		"training": training,
+	}
+
+def _helpers(village, item, data):
+	needed = rules.helpers(data) if village.is_unfinished(item) else None
+	if needed is None:
+		return None
+	names, cost = needed
+	hired = min(len(item[7]["si"]), len(names))
+	# friends can be enough, then it only has to be opened
+	return {"names": names, "hired": hired, "price": price("cash", cost if hired < len(names) else 0)}
+
+def _training(village, item):
+	queue = village.queue(item)
+	if queue is None or int(item[0]) == Constant.ID_BUILDING_SOUL_MIXER:
+		return None	# the soul mixer has its own rules, it is only busy
+	return {
+		"kind": int(queue["unit"]),
+		"count": int(queue["amount"]),
+		"started": int(queue["ts"]),
+		"ready": int(queue["ts"]) + village.training_seconds(get_item_from_id(queue["unit"])),
+		"speedUp": price("cash", village.speed_up_price(queue)),
+	}
+
+# status ---------------------------------------------------------------------------------------------------------------
+
+def status(village):
+	"""What commands can change."""
+	town, levels = village.town, get_game_config()["levels"]
+	level = int(town["level"])
+	used, limit = village.population()
+	return {
 		"level": level,
 		"xp": int(town["xp"]),
 		"levelStart": int(levels[min(level, len(levels)) - 1]["exp_required"]) if level > 0 else 0,
@@ -47,25 +143,69 @@ def status(save):
 			"wood": int(town["wood"]),
 			"stone": int(town["stone"]),
 			"food": int(town["food"]),
-			"cash": int(save["playerInfo"]["cash"]),
+			"cash": int(village.save["playerInfo"]["cash"]),
 		},
+		"population": {"used": used, "limit": limit},
+		"training": _trainable(village),
+		"storage": [{"kind": int(data["id"]), "count": count, "sell": _stored_price(data)} for data, count in village.storage()],
+		"unitStorage": _unit_storage(village),
+		"land": [rules.land_rect(number) for number in rules.owned_land(town)],
+		"landOffer": _land_offer(village),
+		"market": _market(village),
 	}
 
-def village(save, now, read_only=False):
-	town, size = save["maps"][0], rules.LAND_SIZE
-	items, kinds = [], {}
-	for item, data in rules.known_items(town):
-		items.append(item_data(item, data, town))
-		if str(item[0]) not in kinds:
-			kinds[str(item[0])] = kind(data, town["race"])
+def _trainable(village):
+	units = {}
+	kinds = {int(item[0]): data for item, data in village.items()}
+	training = {number for number, data in kinds.items() if rules.trained_unit(data, village.race)}
+	for _, data in village.own_buildings(training):
+		unit = rules.trained_unit(data, village.race)
+		if unit and str(unit["id"]) not in units:
+			units[str(unit["id"])] = {
+				"prices": [price(rules.RESOURCES[resource], amount) for resource, amount in village.training_costs(unit).items()],
+				"seconds": village.training_seconds(unit),
+				"population": rules.number(unit, "population"),
+			}
+	return units
+
+def _stored_price(data):
+	resource, amount = rules.refund(data)
+	return price(resource, amount) if resource else None
+
+def _unit_storage(village):
+	warehouse = village.warehouse()
+	return warehouse and {"units": [{"kind": kind, "count": count, "sell": None} for kind, count in warehouse[1].items()], "capacity": warehouse[2]}
+
+def _land_offer(village):
+	offer = village.land_offer()
+	return offer and {
+		"pieces": [{"id": number, **rules.land_rect(number)} for number in offer[0]],
+		"prices": [price(resource, amount) for resource, amount in offer[1].items()],
+	}
+
+def _market(village):
+	market = village.market_offers()
+	if market is None:
+		return None
+	done, _ = village.trades_done()
 	return {
-		"player": {"id": str(save["playerInfo"]["pid"]), "name": str(save["playerInfo"]["name"])},
+		"amount": market[0],
+		"offers": [{"resource": rules.RESOURCES[resource], "buy": buy, "sell": sell} for resource, (buy, sell) in market[1].items()],
+		"left": max(0, MAX_TRADES - done),
+		"until": int(village.town["timestampLastTrade"]) + MARKET_RESET if done else None,
+	}
+
+def village(state, read_only=False):
+	"""VillageData. `state`: village.Village"""
+	info, state_status = state.save["playerInfo"], status(state)
+	items = [item_data(state, item, data) for item, data in state.items()]
+	return {
+		"player": {"id": str(info["pid"]), "name": str(info["name"])},
 		"readOnly": read_only,
-		**status(save),
-		"time": now,
-		"land": [{"x": (n - 1) % 5 * size, "y": (n - 1) // 5 * size, "width": size, "height": size} for n in rules.owned_land(town)],
+		**state_status,
+		"time": state.now,
 		"items": items,
-		"kinds": kinds,
+		"kinds": kinds(named_kinds(state_status, items), state.race),
 	}
 
 def newest_first(saves):

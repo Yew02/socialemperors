@@ -7,7 +7,8 @@ An item in a save is [id, x, y, orientation, timestamp, level, units inside, att
 import math
 
 from constants import Constant
-from get_game_config import get_game_config, get_item_from_id
+from engine import autohire_ignore_buildings
+from get_game_config import get_game_config, get_item_from_id, get_si_info
 
 MAP_SIZE = 100
 LAND_SIZE = 20		# Config.EI_TILES_IN_BIGTILE, 5 x 5 pieces of land with the numbers 1 to 25
@@ -20,6 +21,17 @@ RANCH = Constant.SUBCATFUNC_BUILDING_RANCH
 TOWER = Constant.SUBCATFUNC_BUILDING_TOWER
 HOUSE = Constant.SUBCATFUNC_BUILDING_HOUSE
 TOWN_HALL = Constant.SUBCATFUNC_BUILDING_TOWNHALL
+WAREHOUSE = Constant.ID_BUILDING_UNIT_WAREHOUSE
+TREE, STONE, GOLD = Constant.SUBCATFUNC_RESOURCE_TREE, Constant.SUBCATFUNC_RESOURCE_STONE, Constant.SUBCATFUNC_RESOURCE_GOLD
+HARVEST = {TREE, STONE, GOLD}
+_WORKPLACES = {Constant.SUBCATFUNC_BUILDING_MILL, FARM, Constant.SUBCATFUNC_BUILDING_MINE}
+INNER_LAND = (7, 8, 9, 12, 13, 14, 17, 18, 19)	# Base.prepareAvailableGrid
+
+# PopupMarket.<init>: how much of a resource every trade is about
+MARKET_AMOUNTS = {
+	Constant.ID_BUILDING_MARKET_1: 100, Constant.ID_BUILDING_MARKET_2: 200, Constant.ID_BUILDING_MARKET_3: 300,
+	Constant.ID_BUILDING_TROLL_MARKET_1: 100, Constant.ID_BUILDING_TROLL_MARKET_2: 200, Constant.ID_BUILDING_TROLL_MARKET_3: 300,
+}
 
 # terrain, resources on the map, treasures and other objects of quests, islands
 _SPECIAL_SUBCATS = {6, 125, 126, 127, 128, 811, 812, 813, 814, 911, 1011, 1111}
@@ -63,8 +75,13 @@ _SHOP_CATEGORIES = {1, 2, 3, 4, 5, 12}
 # `data` is an item of the game config, its numbers are texts
 
 def number(data, key):
+	value = data.get(key) or 0
 	try:
-		return int(float(data.get(key) or 0))
+		return int(value)
+	except (ValueError, OverflowError):
+		pass	# "32.4"
+	try:
+		return int(float(value))
 	except (ValueError, OverflowError):
 		return 0
 
@@ -102,13 +119,75 @@ def has_hour_choice(data):
 
 def production(data, race):
 	"""(resource, amount with 1 worker, seconds) or None. With a choice of hours: for 1 hour."""
-	if is_unit(data) or subcat(data) not in _COLLECT_SUBCATS or int(data["id"]) in _COLLECT_SPECIAL:
+	if is_unit(data) or int(data["id"]) in _COLLECT_SPECIAL:
+		return None
+	if not is_harvest(data) and not (subcat(data) in _COLLECT_SUBCATS and is_own_kind(data, race)):
 		return None
 	resource, amount = RESOURCES.get(data["collect_type"]), number(data, "collect")
 	seconds = math.ceil(float(data["activation"] or 0))
-	if resource is None or amount <= 0 or seconds <= 0 or not is_own_kind(data, race):
+	if resource is None or amount <= 0 or seconds <= 0:
 		return None
 	return resource, amount, HOUR_CHOICES[2][0] if has_hour_choice(data) else seconds
+
+# The next functions tell what a kind of building can do for the player. The state of a single one is in village.py.
+
+def is_worker(data, race):
+	return is_unit(data) and subcat(data) == Constant.SUBCATFUNC_UNIT_PEASANT and is_own_kind(data, race)
+
+def is_harvest(data):
+	"""IsoUnit.CanHarvest: trees, stones and gold"""
+	return not is_unit(data) and subcat(data) in HARVEST
+
+def capacity(data):
+	return max(0, number(data, "unit_capacity"))
+
+def accepts(data, race):
+	"""IsoUnit.CanGetInside. Without what needs special units (ranches, fortress, nursery) or does more with them."""
+	if is_unit(data) or not capacity(data) or int(data["id"]) in _COLLECT_SPECIAL or not is_own_kind(data, race):
+		return None
+	if subcat(data) in _WORKPLACES:
+		return "workers"
+	return "units" if subcat(data) == Constant.SUBCATFUNC_BUILDING_REFUGE or int(data["id"]) == WAREHOUSE else None
+
+def trained_unit(data, race):
+	"""The unit that a building trains, if it has the window for that (RecuadroInfoNew.initializeSelfPortrait)."""
+	if is_unit(data) or not is_own_kind(data, race) or subcat(data) == Constant.SUBCATFUNC_BUILDING_FEATURE or not number(data, "trains"):
+		return None
+	unit = get_item_from_id(number(data, "trains"))
+	return unit if unit and is_unit(unit) and is_own_kind(unit, race) and unit["cost_type"] in RESOURCES else None
+
+def refund(data):
+	"""(resource, amount) that the Flash client gets back for a building that it replaces."""
+	resource = RESOURCES.get(data["cost_type"])
+	return resource, 0 if resource in (None, "cash") else max(0, number(data, "cost")) // SELL_DIVISOR
+
+def upgrade(data, race):
+	"""(next building, resource, amount) or None. IsoBuilding.upgrade sells the old one and buys the next one."""
+	if is_unit(data) or is_special(data) or not is_own_kind(data, race) or number(data, "upgrades_to") <= 0:
+		return None
+	following = get_item_from_id(number(data, "upgrades_to"))
+	if following is None or is_unit(following) or not is_own_kind(following, race) or following["cost_type"] not in RESOURCES:
+		return None
+	resource, amount = RESOURCES[following["cost_type"]], max(0, number(following, "cost"))
+	returned, returned_amount = refund(data)
+	return following, resource, max(0, amount - returned_amount) if returned == resource else amount
+
+def helpers(data):
+	"""(names, price in cash) or None. Without the buildings that do something else with friends."""
+	kind = int(data["id"])
+	info = None if is_unit(data) or kind in autohire_ignore_buildings or kind == Constant.ID_BUILDING_WONDER_SOCIAL else get_si_info(kind)
+	return info and ([name.strip() for name in info["workers"].split(",")], int(info["worker_cost"]))
+
+def window(data, race):
+	if is_unit(data) or not is_own_kind(data, race):
+		return None
+	if subcat(data) == Constant.SUBCATFUNC_BUILDING_MARKET and int(data["id"]) in MARKET_AMOUNTS:
+		return "market"
+	return "unitStorage" if int(data["id"]) == WAREHOUSE else None
+
+def farm_cost(data):
+	"""Wood to plant a field again after collecting it."""
+	return math.floor(number(data, "collect") / 3 + 0.5) if subcat(data) == FARM else 0
 
 # items on the map -----------------------------------------------------------------------------------------------------
 
@@ -132,6 +211,9 @@ def land_number(x, y):
 	"""Base.onUnownedLand"""
 	return x // LAND_SIZE + 5 * (y // LAND_SIZE) + 1
 
+def land_rect(number):
+	return {"x": (number - 1) % 5 * LAND_SIZE, "y": (number - 1) // 5 * LAND_SIZE, "width": LAND_SIZE, "height": LAND_SIZE}
+
 def is_border(x, y):
 	"""IsoEngine.getLargeTile < 0: the outer pieces, nothing there belongs to the player"""
 	return not (LAND_SIZE <= x < MAP_SIZE - LAND_SIZE and LAND_SIZE <= y < MAP_SIZE - LAND_SIZE)
@@ -139,44 +221,10 @@ def is_border(x, y):
 def owned_land(town):
 	"""Numbers of the pieces of land the player can build on."""
 	pieces = {int(n) for n in town["expansions"]}
-	return sorted(n for n in pieces if 1 <= n <= 25 and not is_border((n - 1) % 5 * LAND_SIZE, (n - 1) // 5 * LAND_SIZE))
+	return [n for n in INNER_LAND if n in pieces]
 
 def is_own(item, data, town):
 	return is_own_kind(data, town["race"]) and (is_unit(data) or not is_special(data) and not is_border(item[1], item[2]))
-
-def is_training(item):
-	return bool(item[7].get("bq"))
-
-def workers(item):
-	"""IsoBuilding.initContainedUnits: only units count."""
-	return sum(1 for unit in item[6] if (get_item_from_id(unit) or {}).get("type") == "u")
-
-def collecting(item, data, town):
-	"""(time when it is ready, amount) or None if it can not be collected with a click."""
-	made = production(data, town["race"])
-	if made is None or not is_own(item, data, town):
-		return None
-	if item[7].get("si") is not None:
-		return None		# waits for helpers, a click opens a window instead (Base.IsBeingBuilt)
-	_, amount, seconds = made
-	inside, factor = workers(item), 1
-	if number(data, "unit_capacity") > 0:
-		if inside == 0:
-			return None
-		inside = min(inside, number(data, "unit_capacity"))
-	if has_hour_choice(data):
-		try:
-			seconds, factor = HOUR_CHOICES[int(item[7].get("cp") or 0)]
-		except (KeyError, ValueError, TypeError):
-			return None		# the player has to choose the hours first
-	# the same order of roundings as in IsoElement.collect
-	if inside > 1:
-		amount = math.floor(amount + (inside - 1) * amount * 0.2)
-	return int(item[4]) + seconds, math.floor(amount * factor)
-
-def farm_cost(data):
-	"""Wood to plant a field again after collecting it."""
-	return math.floor(number(data, "collect") / 3 + 0.5) if subcat(data) == FARM else 0
 
 # building -------------------------------------------------------------------------------------------------------------
 

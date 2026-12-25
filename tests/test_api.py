@@ -6,6 +6,7 @@ import shutil
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -15,6 +16,7 @@ VERSION = "SocialEmpires1.4.07sec_fixed.swf"
 
 TOWN_HALL, FIELD, SHEEP_RANCH, GOLD_MINE, HOUSE, TREE, SOLDIER, PEASANT, SHEEP = 26, 10, 11, 13, 1, 19, 512, 500, 505
 WONDER, TEMPLE, TOWER, CASTLE, STONE_MINE, ROUND_TABLE = 52, 229, 29, 28, 16, 389
+BARRACKS, HEALERS, HEALER, WAREHOUSE, MARKET = 44, 24, 502, 1284, 23
 
 def setUpModule():
 	global server, sessions, storage, files, get_item_from_id, _tmp, _cwd, _loaded
@@ -51,7 +53,7 @@ class ApiTest(unittest.TestCase):
 		self.path = os.path.join("saves", self.player + ".save.json")
 		self.put(TOWN_HALL, 45, 45)
 		self.time = 2000000000
-		for target in ("api.commands.timestamp_now", "api.routes.timestamp_now", "engine.timestamp_now"):
+		for target in ("api.routes.timestamp_now", "engine.timestamp_now"):
 			patch = mock.patch(target, lambda: self.time)
 			patch.start()
 			self.addCleanup(patch.stop)
@@ -107,6 +109,17 @@ class ApiTest(unittest.TestCase):
 	def build(self, kind, x, y, orientation=0):
 		return {"type": "build", "kind": kind, "x": x, "y": y, "orientation": orientation}
 
+	def activity(self, **more):
+		return {"inside": [], "capacity": 0, "hours": None, "amount": None, "helpers": None, "training": None, **more}
+
+	def put_training(self, kind, x, y, unit):
+		self.save["privateState"]["barracksQueues"]["1"] = {"ts": self.time, "amount": 1, "unit": unit, "r": {"1": {"g": 7}}}
+		return self.put(kind, x, y, bq="1")
+
+	def written(self):
+		"""After a test changed the save"""
+		sessions.save_session(self.player)
+
 	# reading ----------------------------------------------------------------------------------------------------------
 	def test_open(self):
 		self.put(GOLD_MINE, 50, 50, [PEASANT], time=1000, cp=1)
@@ -117,9 +130,9 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual((village["readOnly"], village["time"], village["level"], village["xp"]), (False, self.time, 20, 5000))
 		self.assertEqual(village["land"], [{"x": 40, "y": 40, "width": 20, "height": 20}, {"x": 60, "y": 40, "width": 20, "height": 20}])
 		self.assertEqual(village["items"], [
-			{"kind": TOWN_HALL, "x": 45, "y": 45, "orientation": 0, "ready": None, "own": True},
-			{"kind": GOLD_MINE, "x": 50, "y": 50, "orientation": 0, "ready": 1300, "own": True},
-			{"kind": FIELD, "x": 55, "y": 55, "orientation": 1, "ready": None, "own": True}])
+			{"kind": TOWN_HALL, "x": 45, "y": 45, "orientation": 0, "ready": None, "own": True, "activity": self.activity()},
+			{"kind": GOLD_MINE, "x": 50, "y": 50, "orientation": 0, "ready": 1300, "own": True, "activity": self.activity(inside=[PEASANT], capacity=2, amount=50 * 2)},
+			{"kind": FIELD, "x": 55, "y": 55, "orientation": 1, "ready": None, "own": True, "activity": self.activity(capacity=1)}])
 		self.assertEqual(village["kinds"][str(GOLD_MINE)]["collect"], {"resource": "gold", "amount": 200, "seconds": 3600})
 		self.assertIsNone(village["kinds"][str(TOWN_HALL)]["sell"])
 		self.assertEqual(village["resources"], {"gold": 100000, "wood": 100000, "stone": 100000, "food": 100000, "cash": 100})
@@ -158,10 +171,11 @@ class ApiTest(unittest.TestCase):
 	# move -------------------------------------------------------------------------------------------------------------
 	def test_move(self):
 		mine, soldier = self.put(GOLD_MINE, 50, 50, [PEASANT], time=77), self.put(SOLDIER, 41, 41)
+		self.open()
 		result = self.done(self.move((GOLD_MINE, 50, 50, 51, 50, 1), (SOLDIER, 41, 41, 10, 10, 4)))	# onto its own tiles
 		self.assertEqual((mine, soldier), ([GOLD_MINE, 51, 50, 1, 77, 0, [PEASANT], {}], [SOLDIER, 10, 10, 4, 0, 0, [], {}]))
 		self.assertEqual(result["changes"][1], {"type": "changed", "from": {"kind": SOLDIER, "x": 41, "y": 41},
-			"item": {"kind": SOLDIER, "x": 10, "y": 10, "orientation": 4, "ready": None, "own": True}})
+			"item": {"kind": SOLDIER, "x": 10, "y": 10, "orientation": 4, "ready": None, "own": True, "activity": None}})
 		self.assertEqual(result["kinds"], {})
 
 	def test_move_two_of_the_same(self):
@@ -183,7 +197,7 @@ class ApiTest(unittest.TestCase):
 		self.put(TREE, 58, 58)
 		self.put(SOLDIER, 41, 50)
 		self.put(311, 50, 58)	# belongs to trolls
-		self.put(CASTLE, 57, 45, bq="1")
+		self.put_training(CASTLE, 57, 45, 508)
 		self.refused(self.move((HOUSE, 49, 50, 51, 50, 0)), "notFound")
 		self.refused(self.move((HOUSE, 50, 50, 54, 50, 0)), "occupied")
 		self.refused(self.move((HOUSE, 50, 50, 58, 58, 0)), "occupied")	# tree
@@ -265,7 +279,7 @@ class ApiTest(unittest.TestCase):
 		result = self.done(self.build(HOUSE, 50, 50, 1))
 		self.assertEqual(self.town["items"][-1], [HOUSE, 50, 50, 1, self.time, 0, [], {}])
 		self.assertEqual((self.town["wood"], self.town["xp"]), (100000 - int(data["cost"]), 5000 + int(data["xp"])))
-		self.assertEqual(result["changes"], [{"type": "added", "item": {"kind": HOUSE, "x": 50, "y": 50, "orientation": 1, "ready": None, "own": True}}])
+		self.assertEqual(result["changes"], [{"type": "added", "item": {"kind": HOUSE, "x": 50, "y": 50, "orientation": 1, "ready": None, "own": True, "activity": None}}])
 		self.assertEqual(result["kinds"][str(HOUSE)]["name"], data["name"])
 		self.assertEqual(self.town["level"], 20)
 
@@ -319,12 +333,400 @@ class ApiTest(unittest.TestCase):
 	def test_sell_refused(self):
 		self.put(SOLDIER, 41, 41)
 		self.put(TREE, 58, 58)
-		self.put(FIELD, 50, 50, [PEASANT])	# the unit would be lost
-		self.put(CASTLE, 57, 45, bq="1")
+		self.put_training(CASTLE, 57, 45, 508)
 		self.put(HOUSE, 10, 10)	# not on the land of the player
 		for item in self.town["items"]:
 			self.refused(self.on(*item[:3], "sell"), "notAllowed")
 		self.refused(self.on(HOUSE, 50, 50, "sell"), "notFound")
+
+	# work -------------------------------------------------------------------------------------------------------------
+	def enter(self, target, *units):
+		return {"type": "enter", "target": dict(zip(("kind", "x", "y"), target)), "units": [dict(zip(("kind", "x", "y"), unit)) for unit in units]}
+
+	def leave(self, kind, x, y, unit=None):
+		return {**self.on(kind, x, y, "leave"), "kind": unit}
+
+	def test_work_in_mine(self):
+		mine = self.put(GOLD_MINE, 50, 50)
+		for x in (41, 42, 43):
+			self.put(PEASANT, x, 41)
+		self.put(SOLDIER, 44, 41)
+		self.refused(self.enter((GOLD_MINE, 50, 50), (SOLDIER, 44, 41)), "notAllowed")
+		self.refused(self.enter((GOLD_MINE, 50, 50), (PEASANT, 47, 41)), "notFound")
+		self.refused(self.enter((GOLD_MINE, 50, 50), (PEASANT, 41, 41), (PEASANT, 41, 41)), "notFound")
+		self.refused(self.enter((TOWN_HALL, 45, 45), (PEASANT, 41, 41)), "notAllowed")
+		self.refused({**self.on(GOLD_MINE, 50, 50, "hours"), "choice": 1}, "notAllowed")	# nobody is there
+		self.refused(self.leave(GOLD_MINE, 50, 50), "notFound")
+		result = self.done(self.enter((GOLD_MINE, 50, 50), *((PEASANT, x, 41) for x in (41, 42, 43))))	# as many as fit
+		self.assertEqual([change["type"] for change in result["changes"]], ["removed", "removed", "changed"])
+		self.assertEqual((mine[6], mine[4]), ([PEASANT] * 2, self.time))
+		self.assertEqual([len(result["changes"][2]["item"]["activity"][name]) for name in ("inside", "hours")], [2, 4])
+		self.assertEqual(result["status"]["population"], {"used": 3 + 2, "limit": 5})
+		self.refused(self.enter((GOLD_MINE, 50, 50), (PEASANT, 43, 41)), "full")
+		self.refused({**self.on(GOLD_MINE, 50, 50, "hours"), "choice": 5}, "notAllowed")
+		self.time += 10
+		result = self.done({**self.on(GOLD_MINE, 50, 50, "hours"), "choice": 1})
+		self.assertEqual(result["changes"][0]["item"]["ready"], self.time + 300)
+		self.refused({**self.on(GOLD_MINE, 50, 50, "hours"), "choice": 2}, "notAllowed")
+		self.time += 300
+		self.done(self.leave(GOLD_MINE, 50, 50, PEASANT))	# the other one goes on
+		self.assertEqual(mine[7], {"cp": 1})
+		coins = self.town["coins"]
+		self.assertIsNotNone(self.done(self.on(GOLD_MINE, 50, 50, "collect"))["changes"][0]["item"]["activity"]["hours"])
+		self.assertEqual(self.town["coins"], coins + 100)
+		self.done({**self.on(GOLD_MINE, 50, 50, "hours"), "choice": 1})
+		result = self.done(self.leave(GOLD_MINE, 50, 50))
+		self.assertEqual((mine[6], mine[7], result["changes"][-1]["item"]["ready"]), ([], {}, None))
+		self.assertEqual(len({(item[1], item[2]) for item in self.town["items"] if item[0] == PEASANT}), 3)
+
+	def test_time_starts_with_the_first_worker(self):
+		field = self.put(FIELD, 50, 50)
+		self.put(PEASANT, 41, 41)
+		result = self.done(self.enter((FIELD, 50, 50), (PEASANT, 41, 41)))
+		self.assertEqual((field[4], result["changes"][1]["item"]["ready"]), (self.time, self.time + 33))
+
+	def test_harvest(self):
+		self.put(TREE, 58, 58)
+		for x in range(41, 47):
+			self.put(PEASANT, x, 41)
+		self.put(SOLDIER, 48, 41)
+		self.refused(self.enter((TREE, 58, 58), (SOLDIER, 48, 41)), "notAllowed")
+		self.refused(self.on(TREE, 58, 58, "collect"), "notAllowed")
+		result = self.done(self.enter((TREE, 58, 58), (PEASANT, 41, 41)))
+		self.assertEqual(result["changes"], [{"type": "removed", "item": {"kind": PEASANT, "x": 41, "y": 41}},
+			{"type": "changed", "from": {"kind": TREE, "x": 58, "y": 58}, "item": {"kind": TREE, "x": 58, "y": 58, "orientation": 0,
+				"ready": self.time + 4, "own": False, "activity": self.activity(inside=[PEASANT], capacity=4, amount=20)}}])
+		self.assertEqual([item[6] for item in self.town["items"]], [[]] * 9)	# Flash would lose them there
+		self.assertEqual(result["status"]["population"]["used"], 6 + 2)
+		self.refused(self.move((PEASANT, 41, 41, 42, 42, 0)), "notFound")
+		self.time += 1
+		result = self.done(self.enter((TREE, 58, 58), *((PEASANT, x, 41) for x in range(42, 47))))
+		self.assertEqual((len(result["changes"]), result["changes"][-1]["item"]["ready"]), (4, self.time + 3))
+		self.refused(self.enter((TREE, 58, 58), (PEASANT, 45, 41)), "full")
+		self.assertEqual(len(self.done(self.leave(TREE, 58, 58, PEASANT))["changes"]), 2)
+		self.time += 2
+		self.refused(self.on(TREE, 58, 58, "collect"), "notReady")
+		self.time += 1
+		result = self.done(self.on(TREE, 58, 58, "collect"))
+		self.assertEqual([change["type"] for change in result["changes"]], ["removed"] + ["added"] * 3)
+		self.assertEqual((self.town["wood"], self.town["xp"]), (100000 + 28, 5001))
+		self.assertEqual(sum(item[0] == PEASANT for item in self.town["items"]), 6)
+		self.refused(self.on(TREE, 58, 58, "collect"), "notFound")
+
+	def test_harvest_when_a_building_is_put_on_the_workers(self):
+		self.put(TREE, 58, 58)
+		self.put(PEASANT, 41, 41)
+		self.done(self.enter((TREE, 58, 58), (PEASANT, 41, 41)))
+		peasant = next(item for item in self.town["items"] if item[0] == PEASANT)
+		self.done(self.build(HOUSE, peasant[1], peasant[2]))
+		self.time += 4
+		result = self.done(self.on(TREE, 58, 58, "collect"))
+		house, place = self.town["items"][-1], result["changes"][1]["item"]
+		self.assertFalse(house[1] - 1 <= place["x"] <= house[1] and house[2] - 1 <= place["y"] <= house[2])
+
+	def test_gold_and_stone_come_back(self):
+		for kind, regenerating, first, resource, amount in ((73, 80, 73, "coins", 30), (69, 81, 69, "stone", 10)):
+			with self.subTest(kind=kind):
+				self.town.update(level=20)
+				self.put(kind, 58, 58)
+				self.put(PEASANT, 41, 41)
+				before = self.town[resource]
+				self.done(self.enter((kind, 58, 58), (PEASANT, 41, 41)))
+				self.time += 6
+				self.refused(self.on(kind, 58, 58, "collect"), "notReady")
+				self.time += 1
+				self.done(self.on(kind, 58, 58, "collect"))
+				self.assertEqual(self.town[resource], before + amount)
+				self.assertEqual([item[0] for item in self.town["items"] if item[1:3] == [58, 58]], [regenerating])
+				self.time += 10799
+				self.assertIn(regenerating, [item["kind"] for item in self.open()["items"]])
+				self.time += 1
+				kinds = [item["kind"] for item in self.open()["items"] if (item["x"], item["y"]) == (58, 58)]
+				self.assertTrue(len(kinds) == 1 and first <= kinds[0] < first + 4)
+				self.assertEqual(self.disk(), json.loads(json.dumps(self.save)))
+				self.town["items"][:] = self.town["items"][:1]
+
+	def test_academy_makes_harvest_faster(self):
+		self.put(223, 50, 50)
+		self.put(TREE, 58, 58)
+		self.put(PEASANT, 41, 41)
+		result = self.done(self.enter((TREE, 58, 58), (PEASANT, 41, 41)))
+		self.assertEqual(result["changes"][-1]["item"]["ready"], self.time + 1)
+
+	def test_harvest_ends_when_the_village_is_opened_again(self):
+		self.put(TREE, 58, 58)
+		self.put(PEASANT, 41, 41)
+		self.done(self.enter((TREE, 58, 58), (PEASANT, 41, 41)))
+		items = {item["kind"]: item for item in self.open()["items"]}
+		self.assertIsNone(items[TREE]["activity"])
+		self.assertIn(PEASANT, items)
+
+	def test_failing_save_while_harvesting(self):
+		self.put(TREE, 58, 58)
+		self.put(PEASANT, 41, 41)
+		self.written()
+		memory, enter = copy.deepcopy(self.save), self.enter((TREE, 58, 58), (PEASANT, 41, 41))
+		with mock.patch("storage.os.fsync", side_effect=OSError("disk full")):
+			self.assertEqual(self.post(enter).status_code, 503)
+		self.assertEqual(self.save, memory)
+		self.done(enter)
+		self.time += 4
+		with mock.patch("storage.os.fsync", side_effect=OSError("disk full")):
+			self.assertEqual(self.post(self.on(TREE, 58, 58, "collect")).status_code, 503)
+		self.done(self.on(TREE, 58, 58, "collect"))
+
+	def test_helpers(self):
+		self.put(MARKET, 55, 55, si=[])
+		self.put(STONE_MINE, 50, 50, si=[])
+		self.put(PEASANT, 41, 41)
+		self.written()
+		names = len(next(item for item in self.open()["items"] if item["kind"] == STONE_MINE)["activity"]["helpers"]["names"])
+		for command in (self.enter((STONE_MINE, 50, 50), (PEASANT, 41, 41)), self.on(STONE_MINE, 50, 50, "store")):
+			self.refused(command, "notAllowed")
+		price = next(si for si in server.game_config()["social_items"] if si["id"] == STONE_MINE)["worker_cost"]
+		for number in range(1, names + 1):
+			activity = self.done(self.on(STONE_MINE, 50, 50, "hire"))["changes"][0]["item"]["activity"]
+			self.assertEqual(activity["helpers"] and activity["helpers"]["hired"], number if number < names else None)
+		self.assertEqual(self.save["playerInfo"]["cash"], 100 - names * int(price))
+		self.refused(self.on(STONE_MINE, 50, 50, "hire"), "notAllowed")
+		self.done(self.enter((STONE_MINE, 50, 50), (PEASANT, 41, 41)))
+		self.save["playerInfo"]["cash"] = 0
+		self.written()
+		self.refused(self.on(MARKET, 55, 55, "hire"), "notEnough", "cash")
+		self.put(ROUND_TABLE, 50, 58, si=[])
+		self.refused(self.on(ROUND_TABLE, 50, 58, "hire"), "notAllowed")
+
+	# training ---------------------------------------------------------------------------------------------------------
+	def test_training(self):
+		barracks = self.put(BARRACKS, 55, 55)
+		for x in (90, 92, 94):
+			self.put(HOUSE, x // 2, 57)
+		train, unit = self.on(BARRACKS, 55, 55, "train"), get_item_from_id(SOLDIER)
+		result = self.done(train)
+		item = result["changes"][0]["item"]
+		self.assertEqual((item["own"], item["activity"]["training"]), (False,
+			{"kind": SOLDIER, "count": 1, "started": self.time, "ready": self.time + 5, "speedUp": {"resource": "cash", "amount": 1}}))
+		self.assertEqual((self.town["coins"], self.town["food"]), (100000 - 75, 100000 - 150))
+		self.assertEqual(result["status"]["training"][str(SOLDIER)], {"prices": [{"resource": "gold", "amount": 75}, {"resource": "food", "amount": 150}], "seconds": 5, "population": 2})
+		self.time += 2
+		self.done(train)
+		self.assertEqual(self.done(train)["status"]["population"]["used"], 6)
+		for command in (self.on(BARRACKS, 55, 55, "sell"), self.on(BARRACKS, 55, 55, "store"), self.on(BARRACKS, 55, 55, "upgrade"), self.move((BARRACKS, 55, 55, 56, 55, 0))):
+			self.refused(command, "notAllowed")
+		self.done(self.on(BARRACKS, 55, 55, "cancelTraining"))
+		self.assertEqual((self.town["coins"], self.town["food"]), (100000 - 150, 100000 - 300))
+		self.refused(self.on(BARRACKS, 55, 55, "finishTraining"), "notReady")
+		self.time += 3
+		result = self.done(self.on(BARRACKS, 55, 55, "finishTraining"))
+		self.assertEqual([change["type"] for change in result["changes"]], ["added", "changed"])
+		training = result["changes"][1]["item"]["activity"]["training"]
+		self.assertEqual((training["count"], training["started"], self.town["xp"]), (1, self.time, 5008))
+		self.assertIn(SOLDIER, self.save["privateState"]["boughtUnits"])
+		self.done(train)
+		result = self.done(self.on(BARRACKS, 55, 55, "speedUp"))	# all of them
+		self.assertEqual([change["type"] for change in result["changes"]], ["added", "added", "changed"])
+		self.assertEqual((self.save["playerInfo"]["cash"], barracks[7], self.save["privateState"]["barracksQueues"]), (99, {}, {}))
+		self.assertTrue(result["changes"][-1]["item"]["own"])
+		self.assertEqual(len({(item[1], item[2]) for item in self.town["items"] if item[0] == SOLDIER}), 3)
+		for name in ("cancelTraining", "speedUp", "finishTraining"):
+			self.refused(self.on(BARRACKS, 55, 55, name), "notAllowed")
+
+	def test_training_costs_the_same_as_in_flash(self):
+		self.put_training(BARRACKS, 55, 55, SOLDIER)
+		self.done(self.on(BARRACKS, 55, 55, "cancelTraining"))
+		self.assertEqual(self.town["coins"], 100007)	# what was paid
+
+	def test_training_villagers_costs_only_food(self):
+		self.done(self.on(TOWN_HALL, 45, 45, "train"))
+		self.assertEqual((self.town["coins"], self.town["food"]), (100000, 99950))
+
+	def test_training_refused(self):
+		self.put(BARRACKS, 55, 55)
+		self.put(HOUSE, 50, 50)
+		train = self.on(BARRACKS, 55, 55, "train")
+		self.refused(self.on(HOUSE, 50, 50, "train"), "notAllowed")
+		self.done(train)
+		self.done(train)
+		self.done(train)
+		self.done(train)	# 8 of 8
+		self.refused(train, "population")
+		self.put(HOUSE, 50, 55)
+		self.put(HOUSE, 50, 58)
+		self.done(train)
+		self.refused(train, "full")
+		self.put(HEALERS, 57, 45)
+		for i in range(5):
+			self.put(HEALER, 41 + i, 41)
+		for y in range(48, 60, 2):
+			self.put(HOUSE, 78, y)
+		self.refused(self.on(HEALERS, 57, 45, "train"), "limit")
+		self.town["items"].pop(0)
+		self.town["food"] = 0
+		self.put(CASTLE, 70, 45)
+		self.written()
+		self.refused(self.on(CASTLE, 70, 45, "train"), "notEnough", "food")
+
+	# upgrade ----------------------------------------------------------------------------------------------------------
+	def test_upgrade_with_workers_inside(self):
+		field = self.put(FIELD, 50, 50, [PEASANT], time=5)
+		field[3] = 1
+		kind = self.open()["kinds"][str(FIELD)]["upgrade"]
+		self.assertEqual((kind["kind"], kind["price"], kind["level"]), (8, {"resource": "wood", "amount": 120 - 3}, 9))
+		result = self.done(self.on(FIELD, 50, 50, "upgrade"))
+		self.assertEqual(len(result["changes"]), 1)
+		change = result["changes"][0]
+		self.assertEqual((change["type"], change["from"], change["item"]["kind"]), ("changed", {"kind": FIELD, "x": 50, "y": 50}, 8))
+		self.assertEqual(self.town["items"][-1], [8, 50, 50, 1, self.time, 0, [PEASANT], {}])
+		self.assertEqual((self.town["wood"], self.town["xp"]), (100000 - 117, 5000 + int(get_item_from_id(8)["xp"])))
+
+	def test_upgrade_refused(self):
+		self.put(HOUSE, 50, 50)
+		self.put(GOLD_MINE, 55, 50)
+		self.put(TEMPLE, 55, 55, si=[])
+		self.refused(self.on(GOLD_MINE, 55, 50, "upgrade"), "notAllowed")
+		self.refused(self.on(TEMPLE, 55, 55, "upgrade"), "notAllowed")
+		self.town["wood"] = 57
+		self.written()
+		self.refused(self.on(HOUSE, 50, 50, "upgrade"), "notEnough", "wood")
+		self.town.update(level=6, wood=1000)
+		self.written()
+		self.refused(self.on(HOUSE, 50, 50, "upgrade"), "level")
+
+	# land, storage and market -----------------------------------------------------------------------------------------
+	def test_buy_land(self):
+		offer = self.open()["landOffer"]
+		self.assertEqual([piece["id"] for piece in offer["pieces"]], [7, 8, 9, 12, 17, 18, 19])
+		buy = lambda number, resource: {"type": "buyLand", "id": number, "resource": resource}
+		for number, resource in ((13, "cash"), (1, "cash"), (8, "wood"), (99, "cash")):
+			self.refused(buy(number, resource), "notAllowed")
+		result = self.done(buy(8, "cash"))
+		self.assertEqual((self.town["expansions"], self.save["playerInfo"]["cash"]), ([13, 14, 8], 75))
+		self.assertIn({"x": 40, "y": 20, "width": 20, "height": 20}, result["status"]["land"])
+		with mock.patch("sessions.neighbors", lambda user: [{"name": "Best Empire"}] + [{"name": "x"}] * 4):
+			self.refused(buy(9, "gold"), "notAllowed")
+		with mock.patch("sessions.neighbors", lambda user: [{"name": "x"}] * 5):
+			self.done(buy(9, "gold"))
+		self.assertEqual(self.town["coins"], 20000)
+		self.save["playerInfo"]["cash"] = 0
+		self.written()
+		self.refused(buy(12, "cash"), "notEnough", "cash")
+
+	def test_storage(self):
+		self.put(GOLD_MINE, 50, 50, [PEASANT], cp=1)
+		self.put(SOLDIER, 41, 41)
+		self.town["store"] = {}
+		self.refused(self.on(SOLDIER, 41, 41, "store"), "notAllowed")
+		self.refused(self.on(TOWN_HALL, 45, 45, "store"), "notAllowed")
+		result = self.done(self.on(GOLD_MINE, 50, 50, "store"))
+		self.assertEqual([change["type"] for change in result["changes"]], ["removed", "added"])
+		self.assertEqual(result["status"]["storage"], [{"kind": GOLD_MINE, "count": 1, "sell": {"resource": "wood", "amount": 5}}])
+		place = {"type": "placeStored", "kind": GOLD_MINE, "x": 55, "y": 55, "orientation": 0}
+		self.refused({**place, "x": 45, "y": 45}, "occupied")
+		self.refused({**place, "x": 10}, "outside")
+		self.refused({**place, "kind": HOUSE}, "notFound")
+		self.done(place)
+		self.assertEqual((self.town["store"], self.town["wood"], self.town["xp"]), ({}, 100000, 5000))
+		self.town["store"] = {str(GOLD_MINE): 1, str(SOLDIER): 2, str(WONDER): 1}
+		self.written()
+		self.refused(place, "limit")
+		unit = {**place, "kind": SOLDIER}
+		self.refused(unit, "occupied")
+		self.done({**unit, "x": 58, "y": 58})
+		self.refused({**unit, "x": 57, "y": 58}, "population")
+		self.done({"type": "sellStored", "kind": GOLD_MINE})
+		self.assertEqual((self.town["wood"], self.town["store"]), (100005, {str(SOLDIER): 1, str(WONDER): 1}))
+		self.refused({"type": "sellStored", "kind": GOLD_MINE}, "notFound")
+		self.done({"type": "sellStored", "kind": WONDER})
+		self.assertEqual(self.save["playerInfo"]["cash"], 100)
+
+	def test_unit_storage(self):
+		self.town["store"] = {}
+		self.put(WAREHOUSE, 55, 55)
+		self.put(SOLDIER, 41, 41)
+		self.put(SOLDIER, 42, 41)
+		take = {"type": "takeUnit", "kind": SOLDIER}
+		self.refused(take, "notFound")
+		result = self.done(self.enter((WAREHOUSE, 55, 55), (SOLDIER, 41, 41), (SOLDIER, 42, 41)))
+		self.assertEqual(result["status"]["unitStorage"], {"units": [{"kind": SOLDIER, "count": 2, "sell": None}], "capacity": 50})
+		self.assertEqual(result["changes"][-1]["item"]["activity"]["inside"], [SOLDIER] * 2)
+		self.assertEqual(result["status"]["population"]["used"], 0)
+		self.done(take)
+		for x in (41, 43):
+			self.put(SOLDIER, x, 42)
+		self.refused(take, "population")
+		self.done(self.on(WAREHOUSE, 55, 55, "store"))
+		self.assertEqual((self.town["store"], self.town["warehousedUnits"]), ({str(WAREHOUSE): 1, str(SOLDIER): 1}, {}))
+
+	def test_market(self):
+		trade = lambda resource, buy: {"type": "trade", "resource": resource, "buy": buy}
+		self.refused(trade("wood", True), "notAllowed")
+		self.put(MARKET, 55, 55)
+		self.town.update(numTradesDone=20, timestampLastTrade=self.time - 72000, resourcesTraded={"w": 9})
+		market = self.open()["market"]
+		self.assertEqual(market, {"amount": 100, "left": 20, "until": None, "offers": [{"resource": "wood", "buy": 100, "sell": 75},
+			{"resource": "stone", "buy": 150, "sell": 113}, {"resource": "food", "buy": 100, "sell": 75}]})
+		result = self.done(trade("wood", True))
+		self.assertEqual((self.town["coins"], self.town["wood"]), (99900, 100100))
+		market = result["status"]["market"]
+		self.assertEqual((market["left"], market["until"], market["offers"][0]["buy"]), (19, self.time + 72000, 102))
+		self.done(trade("wood", False))
+		self.assertEqual((self.town["coins"], self.town["wood"]), (99977, 100000))
+		self.refused(trade("cash", True), "notAllowed")
+		self.town["food"] = 99
+		self.written()
+		self.refused(trade("food", False), "notEnough", "food")
+		self.time += 100
+		for _ in range(18):
+			self.done(trade("stone", False))
+		self.refused(trade("stone", False), "limit")
+		self.time += 72000 - 100
+		self.done(trade("stone", False))
+
+	# levels -----------------------------------------------------------------------------------------------------------
+	def test_level_up_once(self):
+		self.town.update(level=1, xp=28, wood=100, coins=0)
+		result = self.done(self.build(HOUSE, 50, 50))
+		self.assertEqual([(level["level"], level["name"], level["reward"]) for level in result["levels"]], [(2, "Servant", {"resource": "wood", "amount": 50})])
+		self.assertEqual((self.town["level"], self.town["wood"], result["status"]["resources"]["wood"]), (2, 120, 120))
+		self.assertTrue(all(str(kind) in result["kinds"] for kind in result["levels"][0]["unlocked"]))
+		self.assertEqual(self.done(self.move((HOUSE, 50, 50, 51, 50, 0)))["levels"], [])
+
+	def test_several_levels(self):
+		self.town.update(level=13, xp=7100, store={})	# too much already
+		result = self.done(self.move((TOWN_HALL, 45, 45, 46, 45, 0)))
+		self.assertEqual([level["level"] for level in result["levels"]], [14, 15, 16])
+		self.assertEqual((self.save["playerInfo"]["cash"], self.town["store"]), (103, {"416": 1}))
+		self.town.update(level=35, xp=int(server.game_config()["levels"][35]["exp_required"]))
+		mana = self.save["privateState"]["mana"]
+		self.done(self.move((TOWN_HALL, 46, 45, 45, 45, 0)))
+		self.assertEqual((self.town["level"], self.save["privateState"]["mana"]), (36, mana + 2))
+
+	def test_kinds_are_sent_once(self):
+		self.assertIn(str(HOUSE), self.done(self.build(HOUSE, 50, 50))["kinds"])
+		self.assertEqual(self.done(self.build(HOUSE, 55, 50))["kinds"], {})
+		self.assertIn(str(SOLDIER), self.done(self.build(BARRACKS, 55, 55))["kinds"])	# what it trains
+
+	def test_malformed_new_commands(self):
+		item = {"kind": HOUSE, "x": 1, "y": 1}
+		for command in ({"type": "enter", "units": [], "target": item}, {"type": "enter", "units": [1], "target": item}, {"type": "leave", "item": item},
+				{"type": "leave", "item": item, "kind": "1"}, {"type": "hours", "item": item, "choice": True}, {"type": "hire"}, {"type": "train", "item": 5},
+				{"type": "buyLand", "id": 8, "resource": 5}, {"type": "placeStored", "kind": 1, "x": 1.5, "y": 1, "orientation": 0},
+				{"type": "sellStored", "kind": None}, {"type": "takeUnit"}, {"type": "trade", "resource": "wood", "buy": 1}):
+			with self.subTest(command=command):
+				self.assertEqual(self.post(command).status_code, 400)
+
+	def test_large_village_is_fast(self):
+		kinds = [item for item in server.game_config()["items"] if int(item["id"]) != TOWN_HALL]
+		units = [int(item["id"]) for item in kinds if item["type"] == "u"]
+		for i in range(1000):
+			self.put(HOUSE if i % 3 else units[i % len(units)], 60 + i % 20, 40 + i // 60)
+		self.town["store"] = {item["id"]: 1 for item in kinds[:300]}
+		self.written()
+		self.open()
+		start = time.perf_counter()
+		for i in range(10):
+			self.done(self.move((TOWN_HALL, 45 + i % 2, 45, 46 - i % 2, 45, 0)))
+		self.assertLess((time.perf_counter() - start) / 10, 0.5)	# much less, but other programs may be running
 
 	# sessions ---------------------------------------------------------------------------------------------------------
 	def test_last_one_controls(self):
