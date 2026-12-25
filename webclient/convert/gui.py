@@ -62,6 +62,7 @@ PARTS = """
 	attack		EP_UnitMC/mcAttack
 	speed		EP_UnitMC/mcSpeed
 	timer		EP_UnitMC/mcDefense
+	range		EP_UnitMC/mcRange
 	time-back	EP_Farm_MC/barraTiempo only=barBack
 	time-fill	EP_Farm_MC/barraTiempo only=#603
 

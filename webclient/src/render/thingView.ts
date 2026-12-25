@@ -86,6 +86,10 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 		return (kind.unit ? direction : orientation) % count;
 	}
 
+	/** Dying has only one direction. The converter let it play on from one direction to the next, only the first one begins
+	 * with its first frame and ends on the ground. */
+	#stateIn({ layout: { number } }: PixiAnimation, count: number) { return this.unit && number === DYING ? 0 : this.stateOf(count); }
+
 	#place() {
 		const { thing, root } = this;
 		root.position.set(this.x, this.y);
@@ -125,7 +129,7 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 		this.#place();
 		if (this.miniature) this.clearMiniature();
 
-		const state = this.stateOf(clip.states.length);
+		const state = this.#stateIn(animation, clip.states.length);
 		const frame = this.#frameOf(animation.layout.number, seconds, clip.fps, clip.states[state]!.length);
 		if (animation === this.shown && state === this.#state && frame === this.#frame) return;
 		if (animation !== this.shown || state !== this.#state) {
@@ -228,6 +232,7 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 	}
 }
 
+export const DYING = 3;	// ANIMATION_DYING
 const TOP: [number, number] = [0, 0];
 const UNKNOWN_HEIGHT = 60;	// px
 const MARGIN = 20;	// px, only every few frames of a rig are measured

@@ -78,7 +78,11 @@ export interface Texts {
 	readonly selection: string;
 	readonly life: string;
 	readonly attack: string;
+	readonly attackDamage: string;
+	readonly attackDelay: string;
+	readonly attackRange: string;
 	readonly speed: string;
+	readonly unitSpeed: string;
 	readonly earns: string;
 	readonly timer: string;
 	readonly produces: (amount: string, resource: string, time: string) => string;
@@ -357,7 +361,11 @@ export const zhTW: Texts = {
 	selection: "選取的東西",
 	life: "生命",
 	attack: "攻擊",
+	attackDamage: "攻擊力",
+	attackDelay: "攻擊間隔",
+	attackRange: "攻擊距離",
 	speed: "速度",
+	unitSpeed: "移動速度",
 	earns: "產出：",
 	timer: "時間",
 	produces: (amount, resource, time) => `每 ${time}產出 ${amount} ${resource}`,
@@ -633,7 +641,11 @@ export const en: Texts = {
 	selection: "Selection",
 	life: "Life",
 	attack: "Attack",
+	attackDamage: "Attack Damage",
+	attackDelay: "Attack Delay",
+	attackRange: "Attack Range",
 	speed: "Speed",
+	unitSpeed: "Unit Speed",
 	earns: "Earns:",
 	timer: "Timer",
 	produces: (amount, resource, time) => `${amount} ${resource} every ${time}`,

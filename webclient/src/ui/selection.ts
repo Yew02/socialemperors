@@ -6,9 +6,12 @@ import { texts } from "./texts.ts";
 import { trainingPart } from "./training.ts";
 import { openUpgrade } from "./upgrade.ts";
 import { placesPart, productionPart, windowPart } from "./work.ts";
+import type { Icon } from "./icons.ts";
 import type { Part, PartContext } from "./part.ts";
 import type { Update, Windows } from "./windows.ts";
 import type { Kind, Thing, World } from "../game/types.ts";
+
+const TICKS = 30;
 
 interface Content {
 	readonly key: string;
@@ -35,10 +38,19 @@ export function createSelectionPanel(windows: Windows) {
 			kind.name, () => dispatch({ type: "sell", id }), { valid: () => world?.things.get(id)?.kind === kind });
 	}
 
-	function fact(name: "attack" | "speed", value: number) {
-		const result = element("li", "ui-fact", icon(name, texts[name]), " ", texts.number(value));
-		result.dataset.tip = texts[name];
-		return result;
+	/** AbstractEpFightingElement.updateStats: what is 0 is not shown. The delay is in ticks of the original, 30 per second. */
+	function factsOf({ unit, attack, range, interval, velocity }: Kind) {
+		const list = element("ul", "ui-facts"), all: readonly [Icon, string, number][] = [
+			["attack", texts.attackDamage, attack], ["timer", texts.attackDelay, attack ? Math.round(interval * TICKS) : 0],
+			["range", texts.attackRange, attack ? range : 0], ["speed", texts.unitSpeed, unit ? velocity : 0],
+		];
+		for (const [name, text, value] of all) {
+			if (!value) continue;
+			const fact = element("li", "ui-fact", icon(name, text), " ", texts.number(value));
+			fact.dataset.tip = text;
+			list.append(fact);
+		}
+		return list;
 	}
 
 	/** The picture with the life below it. */
@@ -49,7 +61,7 @@ export function createSelectionPanel(windows: Windows) {
 				element("span", "ui-life", lost, element("span", "ui-hidden", `${texts.life} `), value))],
 			update() {
 				const life = Math.max(0, thing().life), all = kind.life, hurt = life < all;
-				setText(value, hurt ? `${texts.number(Math.ceil(life))}/${texts.number(all)}` : texts.number(all));
+				setText(value, all ? `${Math.ceil(life)}/${all}` : "");
 				lost.style.width = hurt ? `${(1 - life / all) * 100}%` : "0";
 			},
 		};
@@ -80,11 +92,7 @@ export function createSelectionPanel(windows: Windows) {
 			thing: () => game.things.get(id) ?? first,
 		};
 		const info = element("div", "ui-info"), parts: Part[] = [], beside: Part[] = [];
-		if (kind.unit || kind.attack > 0 && !kind.harvest) {
-			const facts = element("ul", "ui-facts", fact("attack", kind.attack));
-			if (kind.unit) facts.append(fact("speed", kind.velocity));
-			info.append(facts);
-		}
+		if (kind.unit || kind.attack > 0 && !kind.harvest) info.append(factsOf(kind));
 		if (kind.trains !== null) parts.push(trainingPart(context));
 		else if (!kind.unit) parts.push(productionPart(context));
 		if (kind.window) parts.push(windowPart(context));

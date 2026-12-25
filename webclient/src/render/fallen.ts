@@ -1,7 +1,7 @@
 // Who died: falls down, lies there for a while and fades away. The game does not know them any more.
+import { DYING } from "./thingView.ts";
 import type { PixiAnimation, PixiAtlas, ThingView } from "./thingView.ts";
 
-const DYING = 3;	// ANIMATION_DYING
 const LIES = 4, FADES = 1;	// seconds: TIMER_DEAD_DISAPPEAR, and the Tweener after it
 const MOST = 150;
 
@@ -11,7 +11,7 @@ interface Preparer { near(atlas: PixiAtlas, number: number, distance: number): v
 /** Some atlases have no such animation, or an empty one. */
 export function canFall(atlas: Pick<PixiAtlas, "data" | "animations">): boolean {
 	const animation: PixiAnimation | undefined = atlas.animations[DYING], rig = atlas.data?.kind === "rig";
-	return !!animation && !animation.failed && animation.layout.states.some(frames => frames.some(frame => frame !== null && (!rig || frame[1] > 0)));
+	return !!animation && !animation.failed && !!animation.layout.states[0]?.some(frame => frame !== null && (!rig || frame[1] > 0));
 }
 
 /** How visible it is after some seconds, 0: it is over. `falls`: there is an animation for it */
@@ -22,7 +22,7 @@ export class Fallen {
 
 	get views(): readonly ThingView[] { return this.#all.map(({ view }) => view); }
 
-	/** Loads the animation of somebody who is hurt, or it would come too late. */
+	/** Loads the animation of somebody who can die soon, or it would come too late. */
 	prepare({ atlas }: ThingView, library: Preparer, distance: number) { if (atlas.animations[DYING]) library.near(atlas, DYING, distance); }
 
 	/** The view belongs to this from now on. */

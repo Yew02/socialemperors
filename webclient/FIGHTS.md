@@ -17,6 +17,11 @@ Flash runs with 30 ticks per second. Range and distance are in tiles, the interv
   100 pixels away from where it was aimed at (`endAttack`).
 - Nobody attacks neutral things. Units inside a building can not be attacked.
 
+## What the panel shows
+
+`AbstractEpFightingElement.updateStats`: sword `attack`, hourglass `attack_interval` (ticks, 35 is 1.17 s; less is faster), crosshair
+`attack_range` (tiles), shield with wings `velocity`. Fights use the same values. What is 0 is not shown.
+
 ## Who attacks whom (`IA`, condition "aggressive", also for the units of the player)
 
 - Every 61 ticks (each unit at its own time) a unit without a target looks for one, not while it walks for the player
@@ -48,6 +53,8 @@ Flash runs with 30 ticks per second. Range and distance are in tiles, the interv
 - Enemy unit: 5 gold and `collect_xp` (`map_kill_item`), `cmd_kill`.
 - Own unit: gone, some go to the graveyard (`checkPutToGraveyard`): not villagers, animals and heroes, those have their own list. `cmd_sell` with KILL.
 - Enemy building: only gone, `cmd_kill`.
+- Who dies falls once and lies there for 4 s. The animation has only one direction (`IsoUnit.updateDirection` plays the picture from its
+  beginning). In the atlases it runs on from one direction to the next, so only direction 0 is used.
 - Life is never in a save: after a reload everything has its full life.
 
 ## Projectiles

@@ -96,10 +96,10 @@ test("the life of what is selected", () => {
 	const { world, find } = open({}), unit = world.put(5, knight) as { life: number } & ReturnType<typeof world.put>;
 	world.select(5);
 	const life = () => find(".ui-life-value")!.textContent;
-	expect(life()).toBe("90");
+	expect(life()).toBe("90/90");
 	(unit as { life: number }).life = 44.5;
 	world.emit({ type: "life", thing: unit, amount: -45.5, critical: false });
-	expect(life()).toBe("90");	// not for every hit
+	expect(life()).toBe("90/90");	// not for every hit
 	vi.advanceTimersByTime(100);
 	expect(life()).toBe("45/90");
 	expect(parseFloat(find(".ui-lost")!.style.width)).toBeCloseTo(50.6, 0);

@@ -81,7 +81,7 @@ test("a building that counts down until it can be collected", () => {
 	world.put(1, kind(), now() + 62);
 	world.select(1);
 	expect(t.text(".ui-selection h2")).toBe("Mill I");
-	expect(t.text(".ui-selection")).toContain("Life 1,200");
+	expect(t.text(".ui-selection")).toContain("Life 1200/1200");
 	expect(t.text(".ui-selection")).toContain("Earns:  250");
 	expect(t.text(".ui-selection")).not.toContain("Attack");
 	expect(t.find<HTMLImageElement>(".ui-selection .ui-thumb img")!.getAttribute("src")).toBe("thumbs/mill.jpg");
@@ -122,8 +122,8 @@ test("one unit", () => {
 	attach();
 	world.put(1, knight);
 	world.select(1);
-	expect(t.text(".ui-selection")).toBe("KnightLife 90 35 0Click on the desired place of the map to move there");
-	expect([...t.parent.querySelectorAll<HTMLImageElement>(".ui-fact img")].map(img => img.alt)).toEqual(["Attack", "Speed"]);
+	expect(t.text(".ui-selection")).toBe("KnightLife 90/90 35 30 1Click on the desired place of the map to move there");
+	expect([...t.parent.querySelectorAll<HTMLImageElement>(".ui-fact img")].map(img => img.alt)).toEqual(["Attack Damage", "Attack Delay", "Attack Range"]);
 	expect(t.buttons(".ui-selection")).toEqual([]);
 });
 
@@ -132,7 +132,7 @@ test("what belongs to somebody else can only be looked at", () => {
 	world.put(1, knight, null, false);
 	world.put(2, kind(), now() - 5, false);
 	world.select(1);
-	expect(t.text(".ui-selection")).toContain("KnightLife 90 35 0");
+	expect(t.text(".ui-selection")).toContain("KnightLife 90/90 35 30 1");
 	expect(t.text(".ui-walk")).toBeNull();
 	expect(t.find(".ui-selection .ui-thumb img")).not.toBeNull();
 	world.select(2);

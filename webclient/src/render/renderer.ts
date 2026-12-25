@@ -22,7 +22,7 @@ import { Previews } from "./previews.ts";
 import { Projectiles } from "./projectiles.ts";
 import { ScenePlayer } from "./scene.ts";
 import { progressOf, signOf, Signs } from "./signs.ts";
-import { ThingView } from "./thingView.ts";
+import { DYING, ThingView } from "./thingView.ts";
 import type { WebGLRenderer } from "pixi.js";
 import type { GameEvent, Thing } from "../game/types.ts";
 import type { StillOrMoving } from "./thingView.ts";
@@ -31,6 +31,7 @@ import type { CreateRenderer, Modifiers, Pick, PointerHandler, RenderStats } fro
 const START = 50;	// tile in the middle of the screen
 const TOLERANCE = 8;	// px on the screen by which a unit can be missed
 const UNIT_HEIGHT = 25;	// px above the ground where the middle of a unit is, for the selection box
+const LOOK_AGAIN = 0.15;	// seconds
 const SMALL_BUDGET = 450e6;	// bytes for normal pictures while the small ones are used
 const RELEASED = 20e6;	// bytes per frame at most
 const SECOND = 1000;
@@ -111,15 +112,16 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	});
 	const stopControl = connectPointer(canvas, tracker);
 
-	/** At most once per frame, and only if the mouse is over something else than before. */
+	/** At most once per frame, if the mouse or the camera has moved. */
 	let hoveredThing: number | null = null;
-	const hovered = { x: NaN, y: NaN, cameraX: NaN, cameraY: NaN, zoom: NaN };
+	const hovered = { x: NaN, y: NaN, cameraX: NaN, cameraY: NaN, zoom: NaN, until: 0 };
 	const hover = () => {
 		const at = tracker.hover;
 		if (!at || !handler || tracker.box) return;
 		const { x: cameraX, y: cameraY, zoom } = camera;
-		if (hovered.x === at.x && hovered.y === at.y && hovered.cameraX === cameraX && hovered.cameraY === cameraY && hovered.zoom === zoom) return;
-		Object.assign(hovered, { x: at.x, y: at.y, cameraX, cameraY, zoom });
+		if (hovered.x === at.x && hovered.y === at.y && hovered.cameraX === cameraX && hovered.cameraY === cameraY && hovered.zoom === zoom
+			&& (!world.selection.size || seconds < hovered.until)) return;
+		Object.assign(hovered, { x: at.x, y: at.y, cameraX, cameraY, zoom, until: seconds + LOOK_AGAIN });	// somebody can walk below the mouse
 		const under = pick(at.x, at.y);
 		hoveredThing = under.thing;
 		handler.hover(under);
@@ -312,7 +314,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 				}
 				if (thing.kind.unit) {
 					view.root.alpha = 1;	// a scene can be over before it has faded away
-					if (thing.life < thing.kind.life && !small) fallen.prepare(view, library, distance);
+					if (thing.enemy || thing.life < thing.kind.life) fallen.prepare(view, library, distance);
 					continue;
 				}
 				showFire(view, effects, seconds);
@@ -335,7 +337,10 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		}
 		fallen.update(seconds, view => inside(camera.visible, view.x, view.y), (view, number) => {
 			view.move();
-			show(view, number, camera.distance(view.x, view.y));
+			const distance = camera.distance(view.x, view.y);
+			if (number !== DYING) return show(view, number, distance);
+			const falling = library.choose(view.atlas, number, view.shown, distance);	// no small pictures: those are repeated for ever
+			if (falling) view.show(falling, seconds);
 		});
 		placement.update(world.placement, library, previews, seconds);
 		library.paused = previews.pending();

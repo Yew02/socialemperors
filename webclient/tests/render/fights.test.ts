@@ -7,7 +7,8 @@ import { curveHeight, flightAt } from "../../src/render/projectiles.ts";
 import { barPart, cameraPart, thingAlpha } from "../../src/render/scene.ts";
 import { signOf } from "../../src/render/signs.ts";
 import { makeKind } from "./fixtures.ts";
-import type { PixiAtlas } from "../../src/render/thingView.ts";
+import { ThingView } from "../../src/render/thingView.ts";
+import type { PixiAnimation, PixiAtlas } from "../../src/render/thingView.ts";
 
 test("something flies in a curve and points where it goes", () => {
 	const flight = { x0: 0, y0: 0, x1: 100, y1: 0, height: 30 };
@@ -61,6 +62,21 @@ test("who died lies there for a while if there is a picture for it", () => {
 	const atlas = (frames: unknown[] | null, kind = "frames") =>
 		({ data: { kind }, animations: frames ? [,,, { failed: false, layout: { states: [frames] } }] : [] }) as unknown as PixiAtlas;
 	expect([atlas(null), atlas([]), atlas([null]), atlas([[0, 0, 0, 9, 9, 0, 0]]), atlas([[0, 0]], "rig"), atlas([[0, 3]], "rig")].map(canFall)).toEqual([false, false, false, true, false, true]);
+});
+
+test("who dies falls down once, whatever the direction", () => {
+	const drawn: string[] = [], animation = (number: number) => ({ layout: { number }, clip: {
+		states: Array.from({ length: 5 }, () => new Array(10).fill(null)), fps: 30, offset: () => [0, 0],
+		show(_node: unknown, _parent: unknown, state: number, frame: number) { drawn.push(`${state}/${frame}`); return null; },
+	} }) as unknown as PixiAnimation;
+	const thing = { kind: makeKind({ unit: true }), x: 1, y: 1, orientation: 0, direction: 3 as const, mirrored: false, animation: 0 };
+	const view = new ThingView(thing, {} as PixiAtlas);
+	view.show(animation(0), 0);
+	expect(drawn.pop()).toMatch(/^3/);
+	view.playOnce(3);
+	const dying = animation(3);
+	for (const seconds of [5, 5.15, 5.4, 8]) view.show(dying, seconds);
+	expect(drawn).toEqual(["0/0", "0/4", "0/9"]);	// lies there, does not stand up again
 });
 
 test("activators of a quest have a sign of their own", () => {
