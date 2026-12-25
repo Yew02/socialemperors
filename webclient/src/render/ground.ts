@@ -3,6 +3,7 @@ import { corners, footprint, outside } from "./map.ts";
 import type { Rect, Thing, Tile } from "../game/types.ts";
 
 const FIELD = 5;	// tiles
+const SHADE = 0x10261a;
 
 export function createGround(size: Tile): Graphics {
 	const ground = new Graphics();
@@ -20,9 +21,16 @@ export function drawFootprints(graphics: Graphics, things: Iterable<Thing>) {
 	}
 }
 
-/** Where the player can not build. */
-export function drawForeignLand(graphics: Graphics, size: Tile, land: readonly Rect[]) {
+/** Where the player can not build. What can be bought is brighter, with a border. */
+export function drawForeignLand(graphics: Graphics, size: Tile, land: readonly Rect[], offered: readonly Rect[]) {
 	graphics.clear();
-	for (const { x, y, width, height } of outside(size, land)) graphics.poly(corners(x, y, x + width, y + height));
-	graphics.fill({ color: 0x10261a, alpha: 0.45 });
+	const polygon = ({ x, y, width, height }: Rect) => corners(x, y, x + width, y + height);
+	const dark = outside(size, [...land, ...offered]);
+	for (const rect of dark) graphics.poly(polygon(rect));
+	if (dark.length) graphics.fill({ color: SHADE, alpha: 0.45 });
+	if (!offered.length) return;
+	for (const rect of offered) graphics.poly(polygon(rect));
+	graphics.fill({ color: SHADE, alpha: 0.22 });
+	for (const rect of offered) graphics.poly(polygon(rect));
+	graphics.stroke({ width: 3, color: 0xfff2a8, alpha: 0.7, alignment: 1 });
 }

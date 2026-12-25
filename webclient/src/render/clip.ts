@@ -12,19 +12,24 @@ export interface Clip {
 	readonly fps: number;
 	/** Shows a frame. `node` is the result of the last call for the same thing and atlas, null at first or after a clip was released. */
 	show(node: Container | null, parent: Container, state: number, frame: number): Container | null;
-	/** Where the picture of a building is. */
+	/** Where the picture of a building is, 0 for units. */
 	offset(state: number): readonly [number, number];
 	/** The middle of the upper edge of the picture, relative to the thing. */
 	top(state: number): readonly [number, number];
 	/** Whether something is there. The point is relative to the thing, without offset(). */
 	hits(state: number, frame: number, x: number, y: number): boolean;
+	/** What a frame covers, relative to the thing without offset(): left, top, right, bottom. null: nothing to see */
+	bounds(state: number, frame: number): Bounds | null;
 	destroy(): void;
 }
+
+export type Bounds = readonly [number, number, number, number];
 
 /** Every frame is a picture. */
 export class FrameClip implements Clip {
 	readonly states: readonly (readonly FrameData[])[];
 	readonly fps: number;
+	readonly #base: readonly (readonly FrameData[])[];
 	readonly #scale: number;
 	readonly #pages = new Map<number, Page>();
 	readonly #textures = new Map<FrameData, Texture>();	// made when first shown
@@ -33,6 +38,7 @@ export class FrameClip implements Clip {
 
 	constructor(layout: AnimationLayout, fps: number, scale: number, pages: readonly Page[]) {
 		this.states = layout.states as readonly (readonly FrameData[])[];
+		this.#base = layout.base;
 		this.fps = fps;
 		this.#scale = scale;
 		layout.pages.forEach((page, i) => this.#pages.set(page, pages[i]!));
@@ -58,13 +64,20 @@ export class FrameClip implements Clip {
 		return sprite;
 	}
 
-	offset(state: number) { return this.#offsets[state] ??= buildingOffset(this.states[state]!, this.#scale); }
+	offset(state: number) { return this.#offsets[state] ??= buildingOffset(this.#base[state], this.#scale); }
 
-	top(state: number) { return this.#tops[state] ??= pictureTop(this.states[state]!, this.#scale); }
+	top(state: number) { return this.#tops[state] ??= pictureTop(this.#base[state], this.#scale); }
 
 	hits(state: number, number: number, x: number, y: number): boolean {
 		const frame = this.states[state]?.[number];
 		return !!frame && hitsFrame(frame, this.#scale, this.#pages.get(frame[0])!.mask, x, y);
+	}
+
+	bounds(state: number, number: number): Bounds | null {
+		const frame = this.states[state]?.[number], scale = this.#scale;
+		if (!frame) return null;
+		const [, , , width, height, x, y] = frame;
+		return [x / scale, y / scale, (x + width) / scale, (y + height) / scale];
 	}
 
 	destroy() {

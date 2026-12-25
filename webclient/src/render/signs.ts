@@ -3,12 +3,16 @@ import { CanvasSource, Container, Rectangle, Sprite, Text, Texture } from "pixi.
 import cash from "./original/cash.webp";
 import food from "./original/food.webp";
 import gold from "./original/gold.webp";
+import helpers from "./original/helpers.webp";
 import stone from "./original/stone.webp";
 import wood from "./original/wood.webp";
-import type { Price, Resource } from "../game/types.ts";
+import zz from "./original/zz.webp";
+import type { Price, Resource, Thing, Time } from "../game/types.ts";
 import type { ThingView } from "./thingView.ts";
 
-const FILES: Record<Resource, string> = { gold, wood, stone, food, cash };
+/** zz: somebody is there, but the player has not chosen for how long. helpers: has to be finished by them */
+type Sign = Resource | "zz" | "helpers";
+const FILES: Record<Sign, string> = { gold, wood, stone, food, cash, zz, helpers };
 const SCALE = 0.5;	// the files have twice the size
 const SMALLEST = 0.6;	// zoom from which they do not get smaller on the screen
 const LARGEST = 2;	// times their size
@@ -19,6 +23,27 @@ const RISE = 60;	// px
 const LIFE = 1.2;	// seconds
 const COLORS: Record<Resource, number> = { gold: 0xffe04a, wood: 0xe9b06c, stone: 0xe4e4e4, food: 0xffa25c, cash: 0x9be86a };
 
+const BAR_WIDTH = 64, BAR_HEIGHT = 9;	// px
+const BORDER = 1.5;
+const BAR_SPACE = 14;	// px that a sign is higher if there is a bar below it
+
+/** The Flash client shows them in the same cases, only for helpers it has no sign. */
+export function signOf({ kind, ready, activity }: Pick<Thing, "kind" | "ready" | "activity">, time: Time): Sign | null {
+	if (ready !== null && ready <= time) return kind.collect?.resource ?? "gold";
+	if (activity?.helpers) return "helpers";
+	return activity?.hours && (activity.inside.length || !activity.capacity) ? "zz" : null;
+}
+
+/** 0 to 1 while a unit is trained or something is harvested. */
+export function progressOf({ kind, ready, activity }: Pick<Thing, "kind" | "ready" | "activity">, time: Time): number | null {
+	const training = activity?.training;
+	let begin: number, end: number;
+	if (training) [begin, end] = [training.started, training.ready];
+	else if (kind.harvest && kind.collect && ready !== null && ready > time) [begin, end] = [ready - kind.collect.seconds, ready];
+	else return null;
+	return end > begin ? Math.min(Math.max((time - begin) / (end - begin), 0), 1) : 1;
+}
+
 /** How large a sign is at a zoom: readable from far away, but not as large as the buildings. */
 export const signScale = (zoom: number) => Math.min(Math.max(1, SMALLEST / zoom), LARGEST);
 
@@ -28,7 +53,8 @@ export const bobbing = (seconds: number, id: number) => -HEIGHT * (1 + Math.sin(
 export class Signs {
 	readonly root = new Container();
 	readonly #sprites = new Map<number, Sprite>();
-	readonly #textures = new Map<Resource, Texture>();
+	readonly #bars = new Map<number, { readonly root: Container; readonly fill: Sprite }>();
+	readonly #textures = new Map<Sign | "back" | "fill", Texture>();
 	readonly #texts: { readonly text: Text; readonly y: number; age: number }[] = [];
 	readonly #still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") ?? { matches: false };
 	#source: CanvasSource | null = null;
@@ -36,7 +62,7 @@ export class Signs {
 
 	/** Puts all pictures into one texture. */
 	async load() {
-		const pictures = await Promise.all((Object.keys(FILES) as Resource[]).map(async name => {
+		const pictures = await Promise.all((Object.keys(FILES) as Sign[]).map(async name => {
 			const image = new Image();
 			image.src = FILES[name];
 			await image.decode();
@@ -44,7 +70,7 @@ export class Signs {
 		}));
 		if (this.#destroyed) return;
 		const canvas = document.createElement("canvas");
-		canvas.width = pictures.reduce((sum, { image }) => sum + image.width + 2, 0);
+		canvas.width = pictures.reduce((sum, { image }) => sum + image.width + 2, 0) + BAR_WIDTH * 2 + 12;
 		canvas.height = Math.max(...pictures.map(({ image }) => image.height)) + 2;
 		const context = canvas.getContext("2d")!;
 		const source = this.#source = new CanvasSource({ resource: canvas });
@@ -54,21 +80,45 @@ export class Signs {
 			this.#textures.set(name, new Texture({ source, frame: new Rectangle(x, 0, image.width, image.height) }));
 			x += image.width + 2;
 		}
+		const cut = (name: "back" | "fill", left: number, width: number, height: number) =>
+			this.#textures.set(name, new Texture({ source, frame: new Rectangle(left, 0, width, height) }));
+		const width = BAR_WIDTH / SCALE, height = BAR_HEIGHT / SCALE, border = BORDER / SCALE;
+		context.fillStyle = "#000";
+		context.fillRect(x, 0, width, height);
+		context.fillStyle = "#fff";
+		context.fillRect(x + border, border, width - border * 2, height - border * 2);
+		cut("back", x, width, height);
+		x += width + 2;
+		const inner = height - border * 2;
+		for (const [color, top, end] of [["#ffd800", 0, 1], ["#fff3a0", 0.12, 0.35], ["#e6c200", 0.6, 1]] as const) {
+			context.fillStyle = color;
+			context.fillRect(x, inner * top, 6, inner * (end - top));
+		}
+		cut("fill", x + 2, 2, inner);	// all columns are the same, it is stretched
 	}
 
 	/** For every building on the screen in every frame. */
-	show(id: number, view: ThingView, ready: boolean, seconds: number, zoom: number) {
-		const sprite = this.#sprites.get(id);
-		const top = ready ? view.top() : null, texture = this.#textures.get(view.thing.kind.collect?.resource ?? "gold");
-		if (!top || !texture) {
-			if (sprite) sprite.visible = false;
-			return;
+	show(id: number, view: ThingView, sign: Sign | null, progress: number | null, seconds: number, zoom: number) {
+		const sprite = this.#sprites.get(id), bar = this.#bars.get(id);
+		const top = sign || progress !== null ? view.top() : null, texture = sign && this.#textures.get(sign);
+		if (sprite) sprite.visible = false;
+		if (bar) bar.root.visible = false;
+		if (!top || !this.#source) return;
+		const scale = signScale(zoom);
+		if (progress !== null) {
+			const { root, fill } = bar ?? this.#addBar(id);
+			root.visible = true;
+			root.position.set(top[0], top[1] + OVERLAP);
+			root.scale.set(scale);
+			fill.width = (BAR_WIDTH - BORDER * 2) * progress;
 		}
+		if (!texture) return;
 		const shown = sprite ?? this.#add(id);
 		shown.visible = true;
 		shown.texture = texture;
-		shown.scale.set(SCALE * signScale(zoom));
-		shown.position.set(top[0], top[1] + OVERLAP + (this.#still.matches ? 0 : bobbing(seconds, id)));
+		shown.scale.set(SCALE * scale);
+		const move = this.#still.matches ? 0 : bobbing(seconds, id);
+		shown.position.set(top[0], top[1] + OVERLAP + move - (progress === null ? 0 : BAR_SPACE * scale));
 	}
 
 	#add(id: number): Sprite {
@@ -78,14 +128,30 @@ export class Signs {
 		return sprite;
 	}
 
+	#addBar(id: number) {
+		const root = this.root.addChild(new Container()), back = root.addChild(new Sprite(this.#textures.get("back")!));
+		const fill = root.addChild(new Sprite(this.#textures.get("fill")!));
+		back.setSize(BAR_WIDTH, BAR_HEIGHT);
+		back.position.set(-BAR_WIDTH / 2, -BAR_HEIGHT);
+		fill.height = BAR_HEIGHT - BORDER * 2;
+		fill.position.set(BORDER - BAR_WIDTH / 2, BORDER - BAR_HEIGHT);
+		const bar = { root, fill };
+		this.#bars.set(id, bar);
+		return bar;
+	}
+
 	hide(id: number) {
 		const sprite = this.#sprites.get(id);
 		if (sprite) sprite.visible = false;
+		const bar = this.#bars.get(id);
+		if (bar) bar.root.visible = false;
 	}
 
 	remove(id: number) {
 		this.#sprites.get(id)?.destroy();
 		this.#sprites.delete(id);
+		this.#bars.get(id)?.root.destroy({ children: true });
+		this.#bars.delete(id);
 	}
 
 	/** The building whose sign is at a point of the world. */
@@ -136,6 +202,8 @@ export class Signs {
 		this.#texts.length = 0;
 		for (const sprite of this.#sprites.values()) sprite.destroy();
 		this.#sprites.clear();
+		for (const { root } of this.#bars.values()) root.destroy({ children: true });
+		this.#bars.clear();
 		for (const texture of this.#textures.values()) texture.destroy();
 		this.#source?.destroy();
 	}

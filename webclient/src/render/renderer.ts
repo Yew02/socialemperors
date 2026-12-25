@@ -6,12 +6,14 @@ import { cardName, defaultBudget } from "./graphicsCard.ts";
 import { createGround, drawFootprints, drawForeignLand } from "./ground.ts";
 import { Library } from "./library.ts";
 import { tileAt } from "./map.ts";
+import { lookOf } from "./looks.ts";
 import { Marks } from "./marks.ts";
+import { LARGE_ABOVE, Miniatures, SMALL_BELOW } from "./miniatures.ts";
 import { pickFront } from "./picking.ts";
 import { PixiGpu } from "./pixiGpu.ts";
 import { LEFT_BEHIND, PlacementView } from "./placementView.ts";
 import { connectPointer, PointerTracker } from "./pointer.ts";
-import { Signs } from "./signs.ts";
+import { progressOf, signOf, Signs } from "./signs.ts";
 import { ThingView } from "./thingView.ts";
 import type { WebGLRenderer } from "pixi.js";
 import type { Thing } from "../game/types.ts";
@@ -20,6 +22,8 @@ import type { CreateRenderer, Modifiers, Pick, PointerHandler, RenderStats } fro
 const START = 50;	// tile in the middle of the screen
 const TOLERANCE = 8;	// px on the screen by which a unit can be missed
 const UNIT_HEIGHT = 25;	// px above the ground where the middle of a unit is, for the selection box
+const SMALL_BUDGET = 450e6;	// bytes for normal pictures while the small ones are used
+const RELEASED = 40e6;	// bytes per frame after zooming out
 const SECOND = 1000;
 const LONGEST_FRAME = 100;	// ms, animations do not jump after the tab was in the background
 
@@ -53,8 +57,11 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const views = new Map<number, ThingView>();
 	const gpu = new PixiGpu(renderer);
 	const library = new Library(assets, gpu, defaultBudget(card), animation => {
-		for (const view of views.values()) if (view.shown === animation) view.clear();
+		for (const view of views.values()) for (let one: ThingView | null = view; one; one = one.previous) if (one.shown === animation) one.clear();
 		if (placement.view?.shown === animation) placement.view.clear();
+	});
+	const miniatures = new Miniatures(renderer, app.renderer.resolution, miniature => {
+		for (const view of views.values()) for (let one: ThingView | null = view; one; one = one.previous) if (one.miniature === miniature) one.clearMiniature();
 	});
 	const camera = new Camera();
 	camera.look(START, START, app.screen.width, app.screen.height);
@@ -96,11 +103,35 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		if (box) boxGraphics.rect(box.left, box.top, box.right - box.left, box.bottom - box.top).fill({ color: 0x4fa37c, alpha: 0.35 }).stroke({ width: 2, color: 0xffffff });
 	};
 
-	let footprintsChanged = true, land: typeof world.land | null = null, destroyed = false, atlases = 0;
+	let budget: number | null = null, small = false;
+	/** Every frame, because releasing a gigabyte at once would take too long. */
+	const applyBudget = () => {
+		const limit = budget ?? defaultBudget(card), smaller = Math.min(limit, SMALL_BUDGET);
+		library.budget.limit = small && smaller < limit ? Math.max(smaller, Math.min(limit, library.budget.used - RELEASED)) : limit;
+	};
+	let land: typeof world.land | null = null, offer: typeof world.status.landOffer = null, drawnLand = "";
+	const drawLand = () => {
+		const { landOffer } = world.status;
+		if (land === world.land && offer === landOffer) return;
+		land = world.land;
+		offer = landOffer;
+		const pieces = offer?.pieces ?? [], key = JSON.stringify([land, pieces]);
+		if (key === drawnLand) return;	// every answer of the server has new objects
+		drawnLand = key;
+		drawForeignLand(foreign, world.size, land, pieces);
+	};
+
+	const removed = new Map<string, ThingView>();	// buildings, since the last frame
+	let footprintsChanged = true, destroyed = false, atlases = 0;
 	const add = (thing: Thing) => {
 		const view = new ThingView(thing, library.atlas(thing.kind.image));
 		if (view.atlas.users++ === 0) atlases++;
 		views.set(thing.id, view);
+		if (!thing.kind.unit) {
+			const place = `${thing.x} ${thing.y}`;
+			view.previous = removed.get(place) ?? null;	// an upgrade
+			removed.delete(place);
+		}
 		layer.addChild(view.root);
 		if (!thing.kind.unit) footprintsChanged = true;
 	};
@@ -110,7 +141,11 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		if (--view.atlas.users === 0) atlases--;
 		views.delete(thing.id);
 		signs.remove(thing.id);
-		view.destroy();
+		if (thing.kind.unit) view.destroy();
+		else {
+			removed.get(`${thing.x} ${thing.y}`)?.destroy();
+			removed.set(`${thing.x} ${thing.y}`, view);
+		}
 		if (!thing.kind.unit) footprintsChanged = true;
 	};
 	for (const thing of world.things.values()) add(thing);
@@ -128,6 +163,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		gpu.lost = true;
 		library.releaseAll();
 		marks.clear();
+		miniatures.clear();
 		gpu.renew();
 		gpu.lost = false;
 	};
@@ -137,33 +173,65 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	let last: number | null = null, second = 0, seconds = 0, visible = 0;
 	const measure = (): RenderStats => ({
 		fps: frames.fps, slowest: frames.slowest, cpu: frames.cpu, things: views.size, visible, atlases,
-		textureBytes: library.uploaded, budgetBytes: library.budget.limit, gpu: gpuName,
+		textureBytes: library.uploaded + miniatures.bytes, budgetBytes: library.budget.limit, gpu: gpuName,
 	});
 	let stats = measure();
+
+	/** Shows the animation, or something close to it while that is loading. */
+	const show = (view: ThingView, number: number, distance: number) => {
+		const { atlas, thing } = view, wanted = atlas.find(number), state = wanted ? view.stateOf(wanted.layout.states.length) : 0;
+		if (small && wanted) {
+			const miniature = miniatures.get(wanted, state);
+			if (miniature) return view.showMiniature(miniature, seconds);
+		}
+		const animation = library.choose(atlas, number, view.shown, distance);
+		if (!animation || animation !== wanted) {
+			const miniature = wanted && miniatures.get(wanted, state) || !animation && miniatures.other(atlas.name, state);
+			if (miniature) return view.showMiniature(miniature, seconds);
+		} else if (small) miniatures.want(animation, state);
+		view.show(animation, seconds);
+		if (thing.kind.unit && !small) library.prepare(atlas, distance);
+	};
 
 	const drawThings = () => {
 		camera.updateAreas(app.screen.width, app.screen.height);
 		root.position.set(camera.x, camera.y);
 		root.scale.set(camera.zoom);
+		if (small ? camera.zoom > LARGE_ABOVE : camera.zoom < SMALL_BELOW) small = !small;
+		applyBudget();
+		for (const view of removed.values()) view.destroy();
+		removed.clear();
 		visible = 0;
 		const time = world.time(), moved = world.placement?.thing?.id;
 		library.begin();
 		for (const view of views.values()) {
-			const { thing, atlas } = view, distance = camera.distance(view.x, view.y);
+			const { thing, atlas } = view, { data } = atlas, distance = camera.distance(view.x, view.y);
 			if (view.move() && !thing.kind.unit) footprintsChanged = true;
+			const number = thing.kind.unit ? thing.animation : lookOf(thing, data?.kind === "frames" ? data.variants?.length ?? 0 : 0, time);
 			if (inside(camera.visible, view.x, view.y)) {
 				visible++;
-				view.show(library.choose(atlas, thing.animation, view.shown, distance), seconds);
-				library.prepare(atlas, distance);
+				show(view, number, distance);
+				const { previous } = view;
+				if (previous) {
+					if (view.root.visible || atlas.state === "failed") {
+						view.previous = null;
+						previous.destroy();
+					} else if (previous.shown) library.choose(previous.atlas, previous.shown.layout.number, previous.shown, distance);
+				}
 				if (thing.kind.unit) continue;
 				view.root.alpha = thing.id === moved ? LEFT_BEHIND : 1;
-				signs.show(thing.id, view, thing.ready !== null && thing.ready <= time && thing.id !== moved, seconds, camera.zoom);
+				if (thing.id === moved) signs.hide(thing.id);
+				else signs.show(thing.id, view, signOf(thing, time), progressOf(thing, time), seconds, camera.zoom);
 				continue;
 			}
 			view.hide();
+			view.previous?.destroy();
+			view.previous = null;
 			if (!thing.kind.unit) signs.hide(thing.id);
-			if (inside(camera.near, view.x, view.y)) library.near(atlas, thing.animation, distance);
-			else library.far(atlas, thing.animation);
+			const next = small ? atlas.find(number) : null;
+			if (next && miniatures.has(next, view.stateOf(next.layout.states.length))) continue;
+			if (inside(camera.near, view.x, view.y)) library.near(atlas, number, distance);
+			else library.far(atlas, number);
 		}
 		placement.update(world.placement, library, seconds);
 		library.end();
@@ -181,10 +249,11 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			hover();
 			gpu.update();
 			library.upload();
+			miniatures.draw();
 			drawThings();
 			signs.update(Math.min(Math.max(elapsed, 0), LONGEST_FRAME) / 1000);
 			drawBox();
-			if (land !== world.land) drawForeignLand(foreign, world.size, land = world.land);
+			drawLand();
 			if (footprintsChanged && footprints.visible) {
 				drawFootprints(footprints, world.things.values());
 				footprintsChanged = false;
@@ -203,7 +272,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		stats: () => stats,
 		ready: () => library.ready(),
 		showFootprints(value) { footprints.visible = value; },
-		setBudget(bytes) { library.budget.limit = bytes ?? defaultBudget(card); },
+		setBudget(bytes) { budget = bytes; },
 		setPointerHandler(value) {
 			handler = value;
 			hovered.x = NaN;	// tell the new one where the mouse is
@@ -219,6 +288,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			placement.clear();
 			marks.clear();
 			signs.destroy();
+			miniatures.destroy();
 			library.destroy();
 			gpu.destroy();
 			app.destroy({ removeView: true }, { children: true });

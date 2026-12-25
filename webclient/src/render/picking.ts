@@ -35,6 +35,8 @@ interface StateShape {
 	readonly range: Uint32Array;
 	/** left, top, right, bottom of each kept frame */
 	readonly bounds: Float32Array;
+	/** The same with light and shadow. */
+	readonly areas: Float32Array;
 }
 
 /** Where the parts of a rig are, without what is only needed for drawing. */
@@ -48,10 +50,17 @@ export class RigShape {
 		while (this.#states.length < states.length) {
 			const shape = readState(states[this.#states.length]!, numbers, bytes);
 			this.#states.push(shape);
-			this.bytes += shape.parts.byteLength + shape.range.byteLength + shape.bounds.byteLength;
+			this.bytes += shape.parts.byteLength + shape.range.byteLength + shape.bounds.byteLength + shape.areas.byteLength;
 			if (!more()) break;
 		}
 		return this.#states.length === states.length;
+	}
+
+	/** left, top, right, bottom of everything that is drawn, roughly for the frames that are not kept. */
+	area(state: number, frame: number): readonly [number, number, number, number] | null {
+		const areas = this.#states[state]?.areas, at = Math.floor(frame / EVERY) * 4;
+		if (!areas || !(areas[at + 2]! > areas[at]!)) return null;
+		return [areas[at]!, areas[at + 1]!, areas[at + 2]!, areas[at + 3]!];
 	}
 
 	/** `masks`: of the pages in the order of the shader */
@@ -76,7 +85,7 @@ export class RigShape {
 }
 
 function readState(frames: RigData["states"][number], numbers: Float32Array, bytes: Uint8Array): StateShape {
-	const kept = Math.ceil(frames.length / EVERY), range = new Uint32Array(kept + 1), bounds = new Float32Array(kept * 4);
+	const kept = Math.ceil(frames.length / EVERY), range = new Uint32Array(kept + 1), bounds = new Float32Array(kept * 4), areas = new Float32Array(kept * 4);
 	let most = 0, n = 0;
 	for (let i = 0; i < kept; i++) most += frames[i * EVERY]![1];
 	const parts = new Float32Array(most * PART);
@@ -84,8 +93,16 @@ function readState(frames: RigData["states"][number], numbers: Float32Array, byt
 		const [first, count] = frames[i * EVERY]!;
 		let left = Infinity, top = Infinity, right = -Infinity, bottom = -Infinity;
 		range[i] = n / PART;
+		const area = [Infinity, Infinity, -Infinity, -Infinity] as [number, number, number, number];
 		for (let part = first; part < first + count; part++) {
 			const at = part * CORNERS, a = at / 4, b = a + CORNER, c = b + CORNER, d = c + CORNER;
+			for (const corner of [a, b, c, d]) {
+				const x = numbers[corner]!, y = numbers[corner + 1]!;
+				area[0] = Math.min(area[0], x);
+				area[1] = Math.min(area[1], y);
+				area[2] = Math.max(area[2], x);
+				area[3] = Math.max(area[3], y);
+			}
 			const alpha = bytes[at + 19]! + bytes[at + 23]!, mode = bytes[at + 25]!;
 			if (alpha < SOLID || mode !== 0) continue;	// other blend modes are light and shadow
 			const x0 = numbers[a]!, y0 = numbers[a + 1]!, x1 = numbers[b]!, y1 = numbers[b + 1]!, x3 = numbers[d]!, y3 = numbers[d + 1]!;
@@ -107,9 +124,10 @@ function readState(frames: RigData["states"][number], numbers: Float32Array, byt
 			bottom = Math.max(bottom, y0, y1, y2, y3);
 		}
 		bounds.set([left, top, right, bottom], i * 4);
+		areas.set(area, i * 4);
 	}
 	range[kept] = n / PART;
-	return { parts: n === parts.length ? parts : parts.slice(0, n), range, bounds };
+	return { parts: n === parts.length ? parts : parts.slice(0, n), range, bounds, areas };
 }
 
 export interface Candidate {

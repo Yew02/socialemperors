@@ -186,5 +186,7 @@ export class RigClip implements Clip {
 
 	hits(state: number, number: number, x: number, y: number) { return this.#shape.hits(this.#first + state, number, this.#masks, x, y); }
 
+	bounds(state: number, number: number) { return this.#shape.area(this.#first + state, number); }
+
 	destroy() { this.#shader?.destroy(); }	// not the program, others use it
 }

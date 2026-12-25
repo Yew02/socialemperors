@@ -1,4 +1,4 @@
-import type { Kind } from "../../src/game/types.ts";
+import type { Activity, Kind } from "../../src/game/types.ts";
 import type { FrameData, FramesData, RigData } from "../../src/render/types.ts";
 
 /** One frame of 98 x 98 on every page: 40000 bytes with the 2 pixels around it. */
@@ -25,5 +25,7 @@ export function rig(name: string, groups: [number, number][], animations: number
 }
 
 export const makeKind = (values: Partial<Kind> = {}): Kind => ({
-	id: 1, name: "", image: "", unit: false, width: 1, height: 1, orientations: 1, velocity: 0, life: 1, attack: 0, sell: null, collect: null, ...values,
+	id: 1, name: "", image: "", unit: false, width: 1, height: 1, orientations: 1, velocity: 0, life: 1, attack: 0, sell: null, collect: null,
+	accepts: null, trains: null, upgrade: null, worker: false, harvest: false, window: null, ...values,
 });
+export const makeActivity = (values: Partial<Activity> = {}): Activity => ({ inside: [], capacity: 0, hours: null, amount: null, helpers: null, training: null, ...values });

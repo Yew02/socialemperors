@@ -1,19 +1,24 @@
 // The real PixiJS with a fake WebGL: finds objects that are not freed or used too long, not wrong pictures.
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { FakeWebGl2, installBrowser } from "./fakeWebGl.ts";
-import { frames, makeKind, PAGE_BYTES, rig } from "./fixtures.ts";
+import { frame, frames, makeActivity, makeKind, PAGE_BYTES, rig } from "./fixtures.ts";
 import type { GameEvent, Thing, World } from "../../src/game/types.ts";
 import { tileX, tileY } from "../../src/render/map.ts";
 import type { AssetSource, AtlasData, Pick, Renderer } from "../../src/render/types.ts";
 
 type Writable<T> = { -readonly [K in keyof T]: T[K] };
 
-const SHAPE = 20 * 24;	// bytes: the dragon has 20 states, its (invisible) parts are not kept
+const SHAPE = 20 * 40;	// bytes: the dragon has 20 states, its (invisible) parts are not kept
 const ATLASES: Record<string, AtlasData> = {
 	house: frames("house", [[0]], false),
 	archer: frames("archer", [[0], [1], [2], [3]]),
+	house2: frames("house2", [[0]], false),
+	farm: { ...frames("farm", [[0]], false), variants: [[[frame(1)]], [[frame(2)]]] },
 	dragon: rig("dragon", [[0, 2], [2, 3]], 4),
 };
+/** 400 parts, all of them 50 px large. */
+const CORNERS = new Float32Array(400 * 4 * 7).map((_, i) => [[0, 0], [50, 0], [50, 50], [0, 50]][Math.floor(i / 7) % 4]![i % 7] ?? 0);
+const BUILDINGS = ["house", "house2", "farm"];
 const kind = (image: string, unit: boolean) => makeKind({ name: image, image, unit, width: 2, height: 2, orientations: unit ? 1 : 2, collect: unit ? null : { resource: "gold", amount: 5, seconds: 60 } });
 
 let browser: ReturnType<typeof installBrowser>;
@@ -28,21 +33,25 @@ async function setup() {
 	const world: Writable<World> = {
 		size: 100, things, dispatch() {}, update() {}, time: () => 1000, selection: new Set(), placement: null,
 		land: [{ x: 20, y: 20, width: 60, height: 60 }],
-		status: { player: null, readOnly: false, level: 1, xp: 0, levelStart: 0, nextLevel: null, resources: { gold: 0, wood: 0, stone: 0, food: 0, cash: 0 } },
+		status: { player: null, readOnly: false, level: 1, xp: 0, levelStart: 0, nextLevel: null, resources: { gold: 0, wood: 0, stone: 0, food: 0, cash: 0 },
+			population: { used: 0, limit: 0 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null },
+		kind: () => null,
 		listen(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 	};
 	let open = 0;
+	const slow = new Map<string, Promise<void>>();
 	const assets: AssetSource = {
-		atlas: async name => ATLASES[name] ?? null,
+		atlas: async name => { if (slow.has(name)) await slow.get(name); return ATLASES[name] ?? null; },
 		page: async () => {
 			open++;
 			const bitmap = { width: 100, height: 100, closed: false, close() { if (!bitmap.closed) open--; bitmap.closed = true; bitmap.width = bitmap.height = 0; } };
 			return bitmap as unknown as ImageBitmap;
 		},
-		vertices: async () => new ArrayBuffer(400 * 4 * 28),
+		vertices: async () => CORNERS.buffer,
 	};
+	let last = 0;
 	const add = (image: string, x = 50, y = 50) => {
-		const thing: Writable<Thing> = { id: things.size + 1, kind: kind(image, image !== "house"), x, y, orientation: 0, direction: 3, mirrored: false, animation: 0, ready: null, own: true };
+		const thing: Writable<Thing> = { id: ++last, kind: kind(image, !BUILDINGS.includes(image)), x, y, orientation: 0, direction: 3, mirrored: false, animation: 0, ready: null, own: true, activity: null };
 		things.set(thing.id, thing);
 		for (const listener of listeners) listener({ type: "added", thing });
 		return thing;
@@ -67,7 +76,7 @@ async function setup() {
 	};
 	const count = () => ({ textures: gl.alive.Texture.size, buffers: gl.alive.Buffer.size, arrays: gl.alive.VertexArray.size });
 	const send = (event: GameEvent) => { for (const listener of listeners) listener(event); };
-	return { renderer, world, send, gl, run, add, remove, count, listeners, open: () => open };
+	return { renderer, world, send, slow, gl, run, add, remove, count, listeners, open: () => open };
 }
 
 test("loads, draws, frees everything that left the screen, and loads it again", async () => {
@@ -252,7 +261,7 @@ test("marks, signs, the placement and amounts are drawn and freed", async () => 
 	house.ready = 5000;
 	await run(3);
 	world.selection = new Set();
-	world.placement = { kind: house.kind, thing: house, x: 52, y: 52, orientation: 1, allowed: true, waiting: false };
+	world.placement = { kind: house.kind, thing: house, stored: false, x: 52, y: 52, orientation: 1, allowed: true, waiting: false };
 	await run(3);
 	world.placement = { ...world.placement, x: 53, allowed: false, waiting: true };
 	const tiles = gl.indices;
@@ -265,6 +274,112 @@ test("marks, signs, the placement and amounts are drawn and freed", async () => 
 	await run(2);
 	expect(count().arrays).toBeLessThanOrEqual(before.arrays + 3);
 	renderer.destroy();
+	renderer.destroy();
+	expect(gl.errors).toEqual([]);
+});
+
+/** Rectangles in a frame, a rig has 10 parts. */
+const drawnBy = (gl: FakeWebGl2, run: (count: number) => Promise<void>) => async () => {
+	const before = gl.indices;
+	await run(1);
+	return (gl.indices - before) / 6;
+};
+
+test("a building looks different while somebody works in it", async () => {
+	const { renderer, run, add, gl } = await setup(), farm = add("farm", 52, 52);
+	await run();
+	const bytes = renderer.stats().textureBytes, drawn = drawnBy(gl, run), before = await drawn();
+	farm.activity = makeActivity({ inside: [500, 501], capacity: 2 });
+	for (let i = 0; i < 30; i++) expect(await drawn()).toBe(before);	// the old look stays until the new one is loaded
+	expect(renderer.stats().textureBytes).toBe(bytes + PAGE_BYTES);	// only the second look
+	renderer.destroy();
+});
+
+test("a building stays until its upgrade can be seen", async () => {
+	const { renderer, run, add, remove, gl, world, slow, count } = await setup();
+	await run();
+	const house = world.things.get(1)!, drawn = drawnBy(gl, run), before = await drawn();
+	let release = () => {};
+	slow.set("house2", new Promise(done => { release = done; }));
+	remove(house);
+	add("house2");
+	for (let i = 0; i < 10; i++) expect(await drawn()).toBe(before);
+	renderer.setBudget(0);	// what is still shown is not released
+	for (let i = 0; i < 10; i++) expect(await drawn()).toBe(before);
+	const { textures } = count();
+	release();
+	for (let i = 0; i < 10; i++) expect(await drawn()).toBe(before);
+	await run();
+	expect(count().textures).toBe(textures);	// the old picture is gone
+	remove([...world.things.values()][0]!);
+	expect(await drawn()).toBe(before - 1);	// sold: at once
+	renderer.destroy();
+	expect(gl.errors).toEqual([]);
+});
+
+test("small pictures while the map is seen from far away", async () => {
+	const { renderer, run, add, remove, gl, count } = await setup();
+	const units = Array.from({ length: 8 }, (_, i) => add(i % 2 ? "dragon" : "archer", 46 + i, 50)), drawn = drawnBy(gl, run);
+	renderer.look(50, 50, 0.7);
+	await run();
+	const large = await drawn(), { textures } = count(), calls = record(renderer);
+	const pickedAt = (x: number, y: number) => {
+		renderer.canvas.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerId: 1, pointerType: "mouse", button: 0, clientX: x + 100, clientY: y + 50 }));
+		renderer.canvas.dispatchEvent(Object.assign(new Event("pointerup"), { pointerId: 1, pointerType: "mouse", button: 0, clientX: x + 100, clientY: y + 50 }));
+		return (calls.at(-1)![1] as Pick).thing;
+	};
+	renderer.look(50, 50, 0.31);	// not yet
+	expect(await drawn()).toBe(large);
+	renderer.look(50, 50, 0.2);
+	await run();
+	expect(await drawn()).toBe(large - 4 * 9);	// one rectangle for every dragon
+	const lonely = add("archer", 30, 50);	// its picture is from (-10, -20) to (88, 78), for clicks as well
+	await run();
+	const x = 400 + tileX(30, 50) * 0.2 - tileX(50, 50) * 0.2, y = 300 + tileY(30, 50) * 0.2 - tileY(50, 50) * 0.2;
+	expect([pickedAt(x + 40 * 0.2, y + 30 * 0.2), pickedAt(x + 14, y + 12), pickedAt(x - 15, y - 15), pickedAt(x - 8, y + 24)]).toEqual([lonely.id, lonely.id, null, null]);
+	remove(lonely);
+	renderer.setBudget(0);
+	await run();
+	const small = renderer.stats().textureBytes;
+	expect(small).toBe((2048 * 2048 + 1024 * 1024 * 4) * 4);	// a page and the sheet, no normal pictures
+	expect(count().textures).toBeLessThan(textures);
+
+	units[0]!.animation = 1;	// has to load its pictures again, something is shown all the time
+	for (let i = 0; i < 40; i++) expect(await drawn()).toBeGreaterThanOrEqual(large - 4 * 9);
+	expect(renderer.stats().textureBytes).toBe(small);
+
+	renderer.look(50, 50, 0.31);
+	await run(5);
+	expect(renderer.stats().textureBytes).toBe(small);
+	renderer.look(50, 50, 0.7);
+	for (let i = 0; i < 40; i++) expect(await drawn()).toBeGreaterThanOrEqual(large - 4 * 9);
+	expect(await drawn()).toBe(large);
+	renderer.look(50, 50, 0.2);
+	await run();
+	gl.lost = true;
+	renderer.canvas.dispatchEvent(new Event("webglcontextlost"));
+	await run(3);
+	gl.lost = false;
+	renderer.canvas.dispatchEvent(new Event("webglcontextrestored"));
+	await run();
+	expect(await drawn()).toBe(large - 4 * 9);
+	for (const unit of units) remove(unit);
+	await run(3);
+	renderer.destroy();
+	expect(gl.errors).toEqual([]);
+});
+
+test("broken pictures, near and far", async () => {
+	const { renderer, run, add, gl, slow } = await setup();
+	slow.set("archer", Promise.reject(new Error("broken")));
+	add("archer");
+	add("dragon", 90, 50);
+	add("nothing", 90, 10);
+	for (const zoom of [0.7, 0.32, 0.29, 0.15, 0.7]) {
+		renderer.look(50, 50, zoom);
+		await run(10);
+	}
+	expect([...renderer.missing].sort()).toEqual(["archer", "nothing"]);
 	renderer.destroy();
 	expect(gl.errors).toEqual([]);
 });

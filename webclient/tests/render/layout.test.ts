@@ -1,3 +1,4 @@
+import type { FrameData } from "../../src/render/types.ts";
 import { describe, expect, test } from "vitest";
 import { ACTION, IDLE, SPECIAL } from "../../src/render/budget.ts";
 import { FrameStats } from "../../src/render/frameStats.ts";
@@ -20,12 +21,14 @@ describe("frame atlas", () => {
 		expect(animations[1]!.pages).toEqual([0, 1, 2]);
 	});
 
-	test("buildings have one animation, and pages of variants are not loaded", () => {
-		const data = { ...frames("a", [[0], [1]], false), variants: [[[frame(2)], [frame(2)]]] };
+	test("the looks of a building have their own pages", () => {
+		// the second orientation has no picture for the first look
+		const data = { ...frames("a", [[0], [1]], false), variants: [[[frame(2)], null], [[frame(3)], [frame(4)]]] };
 		const { groups, animations } = createLayout(data);
-		expect(animations).toHaveLength(1);
-		expect(animations[0]!.states).toHaveLength(2);
-		expect(groups.map(group => group.pages)).toEqual([[0, 1]]);
+		expect(animations.map(animation => animation.states.map(state => (state as FrameData[]).map(frame => frame![0])))).toEqual([[[0], [1]], [[2], [1]], [[3], [4]]]);
+		expect(animations.map(animation => animation.pages)).toEqual([[0, 1], [2, 0, 1], [3, 4]].map(pages => expect.arrayContaining(pages)));
+		expect(groups.map(group => group.pages)).toEqual([[0, 1], [2], [3, 4]]);
+		expect(animations.every(animation => animation.base === data.states)).toBe(true);
 	});
 
 	test("animations without pictures and incomplete ones", () => {

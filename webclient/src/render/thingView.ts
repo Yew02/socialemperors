@@ -1,9 +1,10 @@
-import { Container } from "pixi.js";
+import { Container, Sprite } from "pixi.js";
 import { frameAt } from "./layout.ts";
 import { sortKey, tileX, tileY } from "./map.ts";
 import type { Thing } from "../game/types.ts";
 import type { Clip } from "./clip.ts";
 import type { Animation, Atlas } from "./library.ts";
+import type { Miniature } from "./miniatures.ts";
 import type { Candidate } from "./picking.ts";
 import type { Corners, Page } from "./pixiGpu.ts";
 
@@ -20,11 +21,16 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 	x = 0;
 	y = 0;
 	shown: PixiAnimation | null = null;
+	/** Shown instead of an animation while the map is seen from far away. */
+	miniature: Miniature | null = null;
+	/** What was here before, for example a building before its upgrade. It is shown until this can be seen. */
+	previous: ThingView | null = null;
 	readonly #body = new Container();
 	readonly #offset = Math.random() * 10;	// seconds, so that not all move at the same time
 	#tileX = NaN;
 	#tileY = NaN;
 	#node: Container | null = null;
+	#small: Sprite | null = null;
 	#state = -1;
 	#frame = -1;
 
@@ -49,19 +55,31 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 
 	hide() { this.root.visible = false; }
 
-	/** The setters of PixiJS do nothing if the value is the same. */
-	show(animation: PixiAnimation | null, seconds: number) {
-		const { thing, root } = this, clip = animation?.clip;
-		root.visible = !!clip;
-		if (!clip) return;
+	/** Direction or orientation, `count`: how many the atlas has */
+	stateOf(count: number) {
+		const { kind, direction, orientation } = this.thing;
+		return (kind.unit ? direction : orientation) % count;
+	}
+
+	#place() {
+		const { thing, root } = this;
 		root.position.set(this.x, this.y);
 		root.zIndex = sortKey(thing.kind, this.#tileX, this.#tileY);
 		root.scale.x = thing.mirrored ? -1 : 1;
+	}
 
-		const state = (thing.kind.unit ? thing.direction : thing.orientation) % clip.states.length;
+	/** The setters of PixiJS do nothing if the value is the same. */
+	show(animation: PixiAnimation | null, seconds: number) {
+		const { root } = this, clip = animation?.clip;
+		root.visible = !!clip;
+		if (!clip) return;
+		this.#place();
+		if (this.miniature) this.clearMiniature();
+
+		const state = this.stateOf(clip.states.length);
 		const frame = frameAt(seconds + this.#offset, clip.fps, clip.states[state]!.length);
 		if (animation === this.shown && state === this.#state && frame === this.#frame) return;
-		if (!thing.kind.unit && (animation !== this.shown || state !== this.#state)) {
+		if (animation !== this.shown || state !== this.#state) {
 			const offset = clip.offset(state);
 			this.#body.position.set(offset[0], offset[1]);
 		}
@@ -71,10 +89,28 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 		this.#node = clip.show(this.#node, this.#body, state, frame);
 	}
 
+	showMiniature(miniature: Miniature, seconds: number) {
+		if (this.shown) this.clear();
+		this.miniature = miniature;
+		this.#place();
+		const { fps, count, pictures } = miniature;
+		// the same moment as in the normal pictures, so that nothing jumps when zooming
+		const picture = pictures[Math.floor(frameAt(seconds + this.#offset, fps, count) * pictures.length / count)];
+		this.root.visible = true;
+		const small = this.#small ??= this.root.addChild(new Sprite());
+		small.visible = !!picture;
+		if (!picture) return;
+		small.texture = picture.texture;
+		small.position.set(picture.left, picture.top);
+		small.scale.set(picture.scale);
+	}
+
 	/** Whether the picture has something at a point of the world. */
 	hit(x: number, y: number): boolean {
 		const clip = this.shown?.clip, { root } = this;
-		if (!clip || !root.visible) return false;
+		if (!root.visible) return false;
+		if (this.miniature) return this.miniature.hits((x - this.x) * root.scale.x, y - this.y);
+		if (!clip) return false;
 		const { position } = this.#body;
 		return clip.hits(this.#state, this.#frame, (x - this.x) * root.scale.x - position.x, y - this.y - position.y);
 	}
@@ -82,7 +118,13 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 	/** Above the picture of a building, null while nothing is shown. The array is used again. */
 	top(): readonly [number, number] | null {
 		const clip = this.shown?.clip;
-		if (!clip || !this.root.visible) return null;
+		if (!this.root.visible) return null;
+		if (this.miniature) {
+			TOP[0] = this.x + this.miniature.top[0];
+			TOP[1] = this.y + this.miniature.top[1];
+			return TOP;
+		}
+		if (!clip) return null;
 		const top = clip.top(this.#state), { position } = this.#body;
 		TOP[0] = this.x + position.x + top[0];
 		TOP[1] = this.y + position.y + top[1];
@@ -96,7 +138,17 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 		this.#node = null;
 	}
 
-	destroy() { this.root.destroy({ children: true }); }
+	clearMiniature() {
+		this.miniature = null;
+		this.#small?.destroy();
+		this.#small = null;
+	}
+
+	destroy() {
+		this.previous?.destroy();
+		this.previous = null;
+		this.root.destroy({ children: true });
+	}
 }
 
 const TOP: [number, number] = [0, 0];

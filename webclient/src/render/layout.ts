@@ -1,6 +1,7 @@
 // What belongs together in an atlas: which pages an animation needs, and how large they are.
 import { ACTION, IDLE, SPECIAL } from "./budget.ts";
 import { TILE } from "./map.ts";
+import { lookVariants } from "./looks.ts";
 import type { Rank } from "./budget.ts";
 import type { AtlasData, FrameData, FramesData } from "./types.ts";
 
@@ -23,10 +24,13 @@ export interface GroupLayout {
 }
 
 export interface AnimationLayout {
+	/** Units: animation, buildings: look (0: nobody works, the others see looks.ts) */
 	readonly number: number;
 	/** Direction or orientation -> frames */
 	readonly states: readonly (readonly FrameData[])[] | readonly (readonly PartRange[])[];
 	readonly groups: readonly number[];
+	/** Buildings are placed by the picture of the first look, so that they do not move when somebody works. Empty for units. */
+	readonly base: readonly (readonly FrameData[])[];
 	/** Pages of these groups. The shader of a rig has them in this order. */
 	readonly pages: readonly number[];
 }
@@ -39,8 +43,10 @@ export interface AtlasLayout {
 const levelOf = (animation: number): Rank => animation === 0 ? IDLE : animation < CORE ? ACTION : SPECIAL;
 
 export function createLayout(data: AtlasData): AtlasLayout {
-	const count = Math.ceil(data.states.length / DIRECTIONS);	// 1 for buildings, they have 1 or 2 states
-	const numbers = Array.from({ length: count }, (_, i) => i);
+	const own = data.kind === "frames" && data.variants ? buildingLooks(data)
+		: Array.from({ length: Math.ceil(data.states.length / DIRECTIONS) }, (_, i) => data.states.slice(i * DIRECTIONS, (i + 1) * DIRECTIONS));
+	const states = own as AnimationLayout["states"][];	// of each animation; buildings without looks have 1
+	const numbers = states.map((_, i) => i);
 	const groups: GroupLayout[] = [], needs: number[][] = [];
 	if (data.kind === "rig") {
 		let parts = 0;
@@ -53,20 +59,30 @@ export function createLayout(data: AtlasData): AtlasLayout {
 	} else {
 		const owners = new Map<number, number>();	// page -> group
 		for (const n of numbers) {
-			const sizes = pageSizes(data.states.slice(n * DIRECTIONS, (n + 1) * DIRECTIONS));
-			const own = [...sizes.keys()].filter(page => !owners.has(page));
-			for (const page of own) owners.set(page, n);
-			groups.push({ level: levelOf(n), pages: own, sizes: own.map(page => sizes.get(page)!), vertices: 0 });
+			const sizes = pageSizes(states[n] as FramesData["states"]);
+			const pages = [...sizes.keys()].filter(page => !owners.has(page));
+			for (const page of pages) owners.set(page, n);
+			groups.push({ level: levelOf(n), pages, sizes: pages.map(page => sizes.get(page)!), vertices: 0 });
 			needs.push([...new Set([...sizes.keys()].map(page => owners.get(page)!))]);
 		}
 	}
 	const animations = numbers.map((number): AnimationLayout => ({
 		number,
-		states: data.states.slice(number * DIRECTIONS, (number + 1) * DIRECTIONS) as AnimationLayout["states"],
+		states: states[number]!,
+		base: data.kind === "frames" && data.states.length < DIRECTIONS ? data.states : [],
 		groups: needs[number]!,
 		pages: needs[number]!.flatMap(group => groups[group]!.pages),
 	}));
 	return { groups, animations };
+}
+
+/** The pictures without anybody, then one entry for every look. */
+function buildingLooks({ states, variants }: FramesData): FramesData["states"][] {
+	const looks = lookVariants(variants!.length);
+	return [states, ...looks.map(list => states.map((frames, orientation) => {
+		const pictures = list.map(i => variants![i]![orientation]);
+		return pictures.every(picture => picture) ? pictures.flat() as FrameData[] : frames;
+	}))];
 }
 
 /** Pages end 2 pixels after the last picture. */
@@ -91,16 +107,16 @@ export const frameAt = (seconds: number, fps: number, count: number) => count > 
  * Buildings end at the front corner of their tile. They are placed by the size of their picture,
  * always that of the first frame so that they do not shake.
  */
-export function buildingOffset(frames: readonly FrameData[], scale: number): readonly [number, number] {
-	const frame = frames.find(Boolean);
+export function buildingOffset(frames: readonly FrameData[] | undefined, scale: number): readonly [number, number] {
+	const frame = frames?.find(Boolean);
 	if (!frame) return [0, 0];
 	const [, , , width, height, x, y] = frame;
 	return [-(x + width) / scale / 2, TILE / 2 - (y + height) / scale];
 }
 
 /** The middle of the upper edge, without the offset of buildings. */
-export function pictureTop(frames: readonly FrameData[], scale: number): readonly [number, number] {
-	const frame = frames.find(Boolean);
+export function pictureTop(frames: readonly FrameData[] | undefined, scale: number): readonly [number, number] {
+	const frame = frames?.find(Boolean);
 	if (!frame) return [0, 0];
 	const [, , , width, , x, y] = frame;
 	return [(x + width / 2) / scale, y / scale];
