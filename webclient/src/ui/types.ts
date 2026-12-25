@@ -1,5 +1,5 @@
 // What main.ts knows about the user interface. It is plain HTML on top of the canvas.
-import type { Action, CatalogEntry, World } from "../game/types.ts";
+import type { Action, Catalog, World } from "../game/types.ts";
 
 /** Numbers to show, the same as RenderStats. */
 export interface PanelStats {
@@ -26,8 +26,10 @@ export interface UiOptions {
 	/** Called once at the start with the stored settings, and after every change. */
 	readonly onSettings: (settings: Settings) => void;
 	/** For the shop, called every time it is opened. Can reject. */
-	readonly loadCatalog: () => Promise<readonly CatalogEntry[]>;
+	readonly loadCatalog: () => Promise<Catalog>;
 	readonly thumbnail: (image: string) => string;
+	/** Pictures of goals, packs and people. */
+	readonly picture: (name: string) => string;
 	/** Open the village again, after takenOver or offline. */
 	readonly onReload: () => void;
 	readonly storage?: Pick<Storage, "getItem" | "setItem">;	// default: localStorage

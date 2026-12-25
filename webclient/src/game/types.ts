@@ -18,6 +18,10 @@ export type Time = number;
 
 export type Resource = "gold" | "wood" | "stone" | "food" | "cash";
 export interface Price { readonly resource: Resource; readonly amount: number }
+/** Something the player gets. A kind goes to the storage. */
+export type Reward =
+	| { readonly resource: Resource | "xp" | "mana" | "potions"; readonly amount: number }
+	| { readonly kind: number; readonly count: number };
 export interface Rect { readonly x: Tile; readonly y: Tile; readonly width: Tile; readonly height: Tile }
 
 /** A type of building or unit. */
@@ -38,18 +42,20 @@ export interface Kind {
 	readonly sell: Price | null;
 	/** What it produces, null: nothing */
 	readonly collect: (Price & { readonly seconds: number }) | null;
-	/** Units of these kinds can go inside: villagers who work, or any unit in a building that stores units. */
-	readonly accepts: "workers" | "units" | null;
+	/** Units that can go inside: villagers who work, any unit in a building that stores units, or only these kinds (sheep in their ranch). */
+	readonly accepts: "workers" | "units" | readonly number[] | null;
 	/** Kind of the unit that is trained here. Its costs are in Status.training. */
 	readonly trains: number | null;
 	/** The next step of a building. price: the difference that has to be paid. */
 	readonly upgrade: { readonly kind: number; readonly name: string; readonly price: Price; readonly level: number } | null;
 	/** Can work in buildings and harvest trees, stones and gold. */
 	readonly worker: boolean;
+	/** A wild one (not own) belongs to the player as soon as one of his units reaches it. */
+	readonly animal: boolean;
 	/** Trees and so on: a worker who is sent there brings `collect`, then it disappears. */
 	readonly harvest: boolean;
 	/** Opens a window of the user interface. */
-	readonly window: "market" | "unitStorage" | null;
+	readonly window: "market" | "unitStorage" | "dragons" | "monsters" | "mixer" | null;
 }
 
 /** What goes on in a building of the player (or in a tree). Changes with the answers of the server. */
@@ -59,12 +65,15 @@ export interface Activity {
 	readonly capacity: number;
 	/** The player has to choose how long it works. Every choice with what it brings with the present workers. */
 	readonly hours: readonly { readonly choice: number; readonly seconds: number; readonly amount: number }[] | null;
-	/** Set while it works: what will be collected at `ready`. */
+	/** Set while it works: what will be collected at `ready`, and when it began. */
 	readonly amount: number | null;
+	readonly started: Time | null;
+	/** Two units are inside a soul mixer: price to mix them. The result is in `training` then. */
+	readonly mix: Price | null;
 	/** Is not finished before enough helpers were hired. */
 	readonly helpers: { readonly names: readonly string[]; readonly hired: number; readonly price: Price } | null;
-	/** The first one is being trained. speedUp: price to finish it now. */
-	readonly training: { readonly kind: number; readonly count: number; readonly started: Time; readonly ready: Time; readonly speedUp: Price } | null;
+	/** The first one is being trained. speedUp: price to finish it now. limit: longest queue. kind null: a surprise (soul mixer) */
+	readonly training: { readonly kind: number | null; readonly count: number; readonly limit: number; readonly started: Time; readonly ready: Time; readonly speedUp: Price } | null;
 }
 
 /** A building or unit on the map. Only the game changes it, everybody else reads. */
@@ -107,12 +116,52 @@ export interface Status {
 	/** Buildings and units in the storage of the player, they can be placed. */
 	readonly storage: readonly Stored[];
 	/** Units in the building for units, null: there is no such building. */
-	readonly unitStorage: { readonly units: readonly Stored[]; readonly capacity: number } | null;
+	readonly unitStorage: { readonly units: readonly Stored[]; readonly capacity: number; readonly enlarge: Price | null } | null;
 	readonly land: readonly Rect[];
 	/** Land that can be bought now, all pieces for the same price (gold or cash). null: nothing left */
 	readonly landOffer: { readonly pieces: readonly (Rect & { readonly id: number })[]; readonly prices: readonly Price[] } | null;
 	/** null: there is no market. buy: gold for `amount` of it, sell: gold for `amount` of it. until: prices start again */
 	readonly market: { readonly amount: number; readonly offers: readonly { readonly resource: Resource; readonly buy: number; readonly sell: number }[]; readonly left: number | null; readonly until: Time | null } | null;
+	/** Goals the player works on, the most important ones first. */
+	readonly goals: readonly Goal[];
+	/** Reward for playing every day. today: index in days of the next one. ready: it can be claimed now. null: all were claimed */
+	readonly daily: { readonly days: readonly (readonly Reward[])[]; readonly today: number; readonly ready: boolean } | null;
+	/** null: there is no such building */
+	readonly dragons: Nest | null;
+	readonly monsters: Nest | null;
+}
+
+export interface Goal {
+	readonly id: number;
+	readonly title: string;
+	readonly text: string;
+	/** For the route of pictures, like person (who gives the goal). */
+	readonly image: string | null;
+	readonly person: string | null;
+	readonly reward: Price | null;
+	readonly done: number;
+	readonly needed: number;
+	/** Price to finish it without doing it, null: not possible */
+	readonly skip: Price | null;
+	/** Only the client can see that it was done, see the command "did". null: the server sees it */
+	readonly watch: Watch | null;
+	/** false: needs something this client can not do yet, like fights. */
+	readonly possible: boolean;
+}
+export type Watch = "zoom" | "doubleClick" | "box";
+
+/** Eggs are looked after step by step until a dragon (or monster) hatches. */
+export interface Nest {
+	/** The one that will hatch, null: nothing left */
+	readonly kind: number | null;
+	/** null: has to be bought first, for one of these prices */
+	readonly activate: readonly Price[] | null;
+	readonly step: number;	// done of `steps`
+	readonly steps: number;
+	/** When the next step can be done, or the one that hatched can be taken (step = steps). null: now */
+	readonly ready: Time | null;
+	/** Price to do the next step now */
+	readonly skip: Price | null;
 }
 
 export interface Stored { readonly kind: number; readonly count: number; readonly sell: Price | null }
@@ -134,6 +183,41 @@ export interface CatalogEntry {
 	readonly category: "houses" | "resources" | "village" | "army" | "defense" | "decorations" | "other";
 	/** How many more can be built, null: no limit */
 	readonly left: number | null;
+}
+
+/** Units in a surprise package. They go to the storage. */
+export interface Pack {
+	readonly id: number;
+	readonly name: string;
+	readonly text: string;
+	readonly image: string | null;
+	readonly price: Price;
+	readonly level: number;
+	/** How many more can be bought, null: no limit */
+	readonly left: number | null;
+	/** From this count on so many percent less, smallest count first. */
+	readonly discounts: readonly { readonly count: number; readonly percent: number }[];
+	/** Special units that can be inside, with the chance in percent. The rest: any other unit. */
+	readonly units: readonly { readonly kind: number; readonly chance: number }[];
+}
+
+/** Several things for one price. */
+export interface Offer {
+	readonly id: number;
+	readonly price: Price;
+	readonly rewards: readonly Reward[];
+	/** The player picks one kind of every list. */
+	readonly choices: readonly (readonly number[])[];
+	/** One of these by chance (percent), [] if there is none. */
+	readonly surprise: readonly { readonly kind: number; readonly chance: number }[];
+}
+
+export interface Catalog {
+	readonly entries: readonly CatalogEntry[];
+	readonly packs: readonly Pack[];
+	readonly offers: readonly Offer[];
+	/** Of the numbers in packs and offers. */
+	readonly kinds: VillageData["kinds"];
 }
 
 export type Command =
@@ -161,7 +245,20 @@ export type Command =
 	| { readonly type: "sellStored"; readonly kind: number }
 	/** Out of the building for units. */
 	| { readonly type: "takeUnit"; readonly kind: number }
-	| { readonly type: "trade"; readonly resource: Resource; readonly buy: boolean };
+	| { readonly type: "trade"; readonly resource: Resource; readonly buy: boolean }
+	| { readonly type: "enlargeStorage" }
+	/** A unit of the player stands next to a wild animal. */
+	| { readonly type: "capture"; readonly unit: ItemRef; readonly target: ItemRef }
+	| { readonly type: "claimDaily" }
+	| { readonly type: "skipGoal"; readonly id: number }
+	/** For goals with `watch`. */
+	| { readonly type: "did"; readonly watch: Watch; readonly count: number }
+	| { readonly type: "buyPack"; readonly id: number; readonly count: number }
+	/** picks: one of every list in Offer.choices */
+	| { readonly type: "buyOffer"; readonly id: number; readonly picks: readonly number[] }
+	| { readonly type: "mix"; readonly item: ItemRef }
+	/** activate: resource says how to pay. step: skip pays to do it before it is ready. take: what hatched goes to the storage. */
+	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource };
 
 export type Refusal =
 	| "notFound" | "population" | "full" | "occupied" | "outside" | "notEnough" | "notReady" | "level" | "limit" | "notAllowed"
@@ -174,7 +271,7 @@ export type Change =
 	| { readonly type: "changed"; readonly from: ItemRef; readonly item: ItemData };
 
 export type CommandResult =
-	| { readonly ok: true; readonly time: Time; readonly status: Omit<Status, "player" | "readOnly">; readonly changes: readonly Change[]; readonly levels: readonly LevelUp[]; readonly kinds: VillageData["kinds"] }	// kinds that are new
+	| { readonly ok: true; readonly time: Time; readonly status: Omit<Status, "player" | "readOnly">; readonly changes: readonly Change[]; readonly levels: readonly LevelUp[]; readonly goals: readonly Goal[]; readonly got: readonly Reward[]; readonly kinds: VillageData["kinds"] }	// goals: finished now, got: rewards, packs... (not of goals and levels), kinds: only new ones
 	| { readonly ok: false; readonly time: Time | null; readonly reason: Refusal; readonly resource?: Resource };	// notEnough: of what
 
 // ---- game ----
@@ -213,6 +310,16 @@ export type Action =
 	| { readonly type: "buyLand"; readonly land: number; readonly resource: Resource }
 	| { readonly type: "sellStored" | "takeUnit"; readonly kind: number }
 	| { readonly type: "trade"; readonly resource: Resource; readonly buy: boolean }
+	| { readonly type: "enlargeStorage" | "claimDaily" }
+	/** The nearest selected unit walks to a wild animal and catches it. */
+	| { readonly type: "capture"; readonly id: number }
+	| { readonly type: "mix"; readonly id: number }
+	| { readonly type: "skipGoal"; readonly goal: number }
+	/** Only sent to the server if there is a goal for it. */
+	| { readonly type: "did"; readonly watch: Watch }
+	| { readonly type: "buyPack"; readonly pack: number; readonly count: number }
+	| { readonly type: "buyOffer"; readonly offer: number; readonly picks: readonly number[] }
+	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
 	| { readonly type: "startMoving"; readonly id: number }	// a building
 	| { readonly type: "place"; readonly x: Tile; readonly y: Tile }	// moves the placement there
 	| { readonly type: "rotate" }	// the placement
@@ -229,6 +336,10 @@ export type GameEvent =
 	/** activity, ready, own, orientation or position of a building */
 	| { readonly type: "changed"; readonly thing: Thing }
 	| { readonly type: "levelUp"; readonly levels: readonly LevelUp[] }
+	/** Finished, their rewards are in the resources already. */
+	| { readonly type: "goals"; readonly goals: readonly Goal[] }
+	/** From packs, offers, nests and the daily reward. by: the action */
+	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "claimDaily"; readonly rewards: readonly Reward[] }
 	| { readonly type: "selection" }
 	| { readonly type: "placement" }
 	| { readonly type: "collected"; readonly thing: Thing; readonly gained: Price }

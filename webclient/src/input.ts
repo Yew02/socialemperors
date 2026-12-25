@@ -1,19 +1,23 @@
 // Turns the mouse and the keyboard into actions of the game.
-import type { Action, Thing, World } from "./game/types.ts";
+import type { Action, Kind, Thing, World } from "./game/types.ts";
 import type { PointerHandler, Renderer } from "./render/types.ts";
 
 type Game = Pick<World, "things" | "selection" | "placement" | "time" | "dispatch">;
 
-export function createPointerHandler(world: Game): PointerHandler {
+const DOUBLE_CLICK = 400;	// ms
+
+export function createPointerHandler(world: Game, now = () => performance.now()): PointerHandler {
+	let last = { id: -1, at: -Infinity };
 	const unitsSelected = () => [...world.selection].some(id => world.things.get(id)?.kind.unit);
+	const selected = (fits: (kind: Kind) => boolean) => [...world.selection].some(id => {
+		const unit = world.things.get(id);
+		return !!unit?.own && unit.kind.unit && fits(unit.kind);
+	});
 	/** The selected units have something to do there. */
-	const canEnter = ({ kind, own }: Thing) => {
-		if (!kind.harvest && !(own && kind.accepts)) return false;
-		const anyUnit = !kind.harvest && kind.accepts === "units";
-		return [...world.selection].some(id => {
-			const unit = world.things.get(id);
-			return unit?.own && unit.kind.unit && (anyUnit || unit.kind.worker);
-		});
+	const canEnter = ({ kind: { harvest, accepts }, own }: Thing) => {
+		if (harvest) return selected(kind => kind.worker);
+		if (!own || !accepts) return false;
+		return selected(kind => accepts === "units" || (accepts === "workers" ? kind.worker : accepts.includes(kind.id)));
 	};
 	const walk = (x: number, y: number) => world.dispatch({ type: "walk", x, y });
 	return {
@@ -24,11 +28,18 @@ export function createPointerHandler(world: Game): PointerHandler {
 				return;
 			}
 			const thing = id === null ? undefined : world.things.get(id);
+			const twice = !!thing && last.id === thing.id && now() - last.at < DOUBLE_CLICK;
+			last = { id: thing?.id ?? -1, at: now() };
 			if (!thing) {
 				if (unitsSelected()) walk(x, y);
 				else world.dispatch({ type: "select", ids: [] });
+			} else if (twice && thing.own && thing.kind.unit && !shift && !ctrl) {
+				world.dispatch({ type: "select", ids: [...world.things.values()].filter(other => other.own && other.kind.id === thing.kind.id).map(other => other.id) });
+				world.dispatch({ type: "did", watch: "doubleClick" });
 			} else if (thing.ready !== null && thing.ready <= world.time() && !shift && !ctrl) {
 				world.dispatch({ type: "collect", id: thing.id });
+			} else if (!shift && !ctrl && thing.kind.animal && !thing.own && selected(() => true)) {
+				world.dispatch({ type: "capture", id: thing.id });
 			} else if (!shift && !ctrl && canEnter(thing)) {
 				world.dispatch({ type: "enter", id: thing.id });
 			} else {
@@ -36,7 +47,9 @@ export function createPointerHandler(world: Game): PointerHandler {
 			}
 		},
 		box(ids, { ctrl }) {
-			if (!world.placement) world.dispatch({ type: "select", ids, add: ctrl });
+			if (world.placement) return;
+			world.dispatch({ type: "select", ids, add: ctrl });
+			if (ids.length) world.dispatch({ type: "did", watch: "box" });
 		},
 		hover({ x, y }) {
 			if (world.placement && (world.placement.x !== x || world.placement.y !== y)) world.dispatch({ type: "place", x, y });

@@ -52,9 +52,29 @@ A change of the level belongs to the answer of the command that brought the xp (
 
 Items have no number in a save, they are named by kind and position. Two identical units on the same tile are interchangeable.
 
+| `enlargeStorage` | price, largest size | one more place in the building for units |
+| `capture` | `animal`, the unit is next to it | the animal is `own` |
+| `claimDaily` | `daily.ready` | rewards in `got` |
+| `skipGoal` | an active goal, price | the goal is finished |
+| `did` | an active goal with this `watch` | counts for it, otherwise nothing happens |
+| `buyPack`, `buyOffer` | price, level, how many are left | units go to the storage, `got` says what was in it |
+| `mix` | two units inside, price | they are gone, `training` runs with `kind` null until the new one is ready |
+| `nest` | see `Nest` | `take`: the unit goes to the storage, the next one can be looked after |
+
+Goals are counted by the server for every command. Finished ones are in `goals` of the answer with their reward already paid,
+`status.goals` has the next ones. Chance is always decided by the server.
+
+When a village is opened, trees, stones, gold, animals and enemies come back like in the Flash client.
+
 ## GET catalog?player=<id>
 
-`{"entries": CatalogEntry[]}`: buildings and decorations that can be bought with `build`, in the order of the shop.
+`{"entries": CatalogEntry[], "packs", "offers", "kinds"}`: buildings and decorations that can be bought with `build`, in the order of the shop.
+
+Also `packs`, `offers` and the `kinds` they name.
+
+## GET pictures/<name>
+
+Picture of a goal, a person, a pack or a daily reward. Only names that are in the data of the game.
 
 ## GET thumbs/<image>.jpg
 

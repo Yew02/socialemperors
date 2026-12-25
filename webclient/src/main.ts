@@ -29,6 +29,7 @@ async function start(ui: Ui) {
 	const game = world = createWorld(village, { send: village.readOnly ? undefined : api.send });
 	const drawing = renderer = await createRenderer(game, api, root);
 	connectInput(game, drawing);
+	root.addEventListener("wheel", ({ target }) => { if (target instanceof HTMLCanvasElement) game.dispatch({ type: "did", watch: "zoom" }); }, { passive: true });
 	ui.attach(game);
 	apply();
 
@@ -54,6 +55,7 @@ const api = createApi({ onRetry: attempt => ui.showMessage({ type: "retrying", a
 const ui = createUi(root, {
 	loadCatalog: () => api.catalog(),
 	thumbnail: image => api.thumbnail(image),
+	picture: name => api.picture(name),
 	onReload: () => location.reload(),
 	dispatch: action => world?.dispatch(action),
 	onSettings: value => { settings = value; apply(); },
