@@ -56,7 +56,7 @@ PARTS = """
 	green		EP_Farm_MC/btHurryup
 	portrait	EP_UnitMC only=#3694
 	portrait-small	PortraitMC only=#366,marco
-	life		BarraVidaMC
+	life		BarraVidaMC without=barraRoja
 	attack		EP_UnitMC/mcAttack
 	speed		EP_UnitMC/mcSpeed
 	timer		EP_UnitMC/mcDefense
@@ -111,6 +111,18 @@ PARTS = """
 # Pictures the Flash client loads: villagers at work, for the choice of the hours. They are small JPEGs already.
 PHOTOS = {f"{resource}-{n}.jpg": f"collect_{resource[0]}{n}.jpg" for resource in ("gold", "wood", "stone", "food") for n in range(4)}
 
+# Where two shapes meet, JPEXS leaves a line that Flash does not show: the columns between these are drawn again.
+SEAMS = {"population": [(114, 128)], "level-title": [(481, 483), (590, 600)]}
+
+def close_seams(picture, seams):
+	pixels = picture.load()
+	for left, right in seams:
+		for y in range(picture.height):
+			a, b = pixels[left, y], pixels[right, y]
+			for x in range(left + 1, right):
+				part = (x - left) / (right - left)
+				pixels[x, y] = tuple(round(m + (n - m) * part) for m, n in zip(a, b))
+
 def java(*args, lines=""):
 	command = [os.path.join(TOOLS, "jdk", "bin", "java"), "-Xmx1000m", "-XX:+UseSerialGC", "-Djava.awt.headless=true",
 		"-cp", os.path.join(TOOLS, "classes") + os.pathsep + os.path.join(TOOLS, "ffdec", "*"), "GuiSwf", *args]
@@ -119,10 +131,12 @@ def java(*args, lines=""):
 	if result.returncode:
 		sys.exit(result.stderr or "GuiSwf failed")
 
-def webp(path):
+def webp(path, seams=()):
 	"""The smaller one of lossless and lossy: flat drawings are usually smaller without loss."""
 	results = []
 	with Image.open(path) as png:
+		png = png.convert("RGBA")
+		close_seams(png, seams)
 		for options in ({"lossless": True, "quality": 100}, {"quality": QUALITY, "alpha_quality": 100}):
 			data = io.BytesIO()
 			png.save(data, "WEBP", method=6, **options)
@@ -137,7 +151,7 @@ def pictures(raw, lines):
 	java(raw, str(SCALE), SWF, lines="\n".join(lines))
 	for line in lines:
 		name = line.split()[0]
-		write(name + ".webp", webp(os.path.join(raw, name + ".png")))
+		write(name + ".webp", webp(os.path.join(raw, name + ".png"), SEAMS.get(name, ())))
 
 def fonts(raw):
 	from fontTools import subset

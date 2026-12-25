@@ -80,7 +80,7 @@
 
 .ui-population {
 	position: absolute; right: 2px; top: 41px; width: 106.5px; height: 33px; padding: 8px 6px 0 23px !important;
-	background: url("./original/population.webp") 0 0 / 100% 100%; text-align: center; line-height: 17px; pointer-events: auto; font-variant-numeric: tabular-nums;
+	background: url("./original/population.webp") 0 0 / 100% 100%; text-align: center; font: 14px/17px var(--title); pointer-events: auto; font-variant-numeric: tabular-nums;
 }
 .ui .ui-population[data-tip] { position: absolute; }
 .ui-population.ui-bad { color: #a00000; }

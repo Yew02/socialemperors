@@ -153,7 +153,7 @@
 .ui-level-up { width: min(653px, 100%); min-height: min(403px, 100%); margin-top: 38px; max-height: calc(100% - 38px); padding: 48px 30px 0; border-image: none; background: url("./original/level-back.webp") 0 0 / 100% 100%; }
 .ui-level-up .ui-title {
 	position: absolute; left: 50%; top: -38px; width: min(395px, 100%); height: 80px; padding-top: 24px; transform: translateX(-50%); font-size: 27px;
-	background: url("./original/level-title.webp") 0 0 / 100% 100%, linear-gradient(#c08a35, #ffcb62 50%, #cf9738) 65% 48% / 45% 62% no-repeat;	/* the picture has two thin gaps */
+	background: url("./original/level-title.webp") 0 0 / 100% 100%;
 }
 .ui .ui-level-up .ui-close { right: -4px; top: -10px; width: 34px; height: 34px; }
 .ui-news { flex: 1; min-height: 0; overflow-y: auto; text-align: center; }
