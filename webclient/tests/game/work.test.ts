@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { activity, all, arrive, at, BARRACKS, connected, HOUSE, INN, item, MILL, positions, RESOURCES, run, SOLDIER, STATUE, TIME, training, TREE, WALL, WORKER } from "./helpers.ts";
+import { activity, all, arrive, at, BARRACKS, connected, HOUSE, INN, item, MILL, PEN, positions, RESOURCES, run, SHEEP, SOLDIER, STATUE, TIME, training, TREE, WALL, WORKER } from "./helpers.ts";
 import type { Activity, Change, World } from "../../src/game/types.ts";
 import type { Item } from "./helpers.ts";
 
@@ -192,6 +192,101 @@ describe("harvest", () => {
 		expect(commands).toHaveLength(3);
 		expect(events.at(-1)).toEqual({ type: "collected", thing: oak, gained: { resource: "wood", amount: 5 } });
 		expect(all(world).map(({ kind }) => kind.id).sort()).toEqual([SOLDIER, WORKER]);
+	});
+});
+
+test("only the kinds that the building accepts", () => {
+	const { world, commands, events } = connected([[PEN, 30, 30, 0, null, true, activity({ capacity: 3 })], [SOLDIER, 25, 30], [SHEEP, 20, 30], [WORKER, 26, 30]]);
+	enter(world, [2, 4], 1);
+	expect(commands).toEqual([]);
+	enter(world, [2, 3, 4], 1);
+	expect(commands).toMatchObject([{ moves: [{ item: { kind: SHEEP } }] }]);
+	world.dispatch({ type: "callWorker", id: 1 });
+	expect(events.at(-1)).toEqual({ type: "refused", reason: "notAllowed" });
+});
+
+describe("capture", () => {
+	const wild = (x = 30, y = 30): Item => [SHEEP, x, y, 0, null, false];
+	const capture = (world: World, ids: number[], id = 1) => {
+		world.dispatch({ type: "select", ids });
+		world.dispatch({ type: "capture", id });
+	};
+
+	test("the nearest selected unit goes there, then the animal is own", async () => {
+		const { world, commands, events, acceptMove, accept } = connected([wild(), [SOLDIER, 10, 30], [SOLDIER, 20, 30], [SOLDIER, 25, 30]]);
+		capture(world, [2, 3]);
+		expect(all(world).map(({ animation }) => animation)).toEqual([0, 0, 1, 0]);
+		await acceptMove();
+		run(world, 5);
+		expect(commands[1]).toEqual({ type: "capture", unit: ref(SOLDIER, 29, 30), target: ref(SHEEP, 30, 30) });
+		events.length = 0;
+		await accept([{ type: "changed", from: ref(SHEEP, 30, 30), item: item([SHEEP, 30, 30]) }]);
+		expect(at(world, 0).own).toBe(true);
+		expect(events).toEqual([{ type: "changed", thing: at(world, 0) }]);
+		expect(commands).toHaveLength(2);
+	});
+
+	test("one is enough, and own animals or other things can not be caught", () => {
+		const { world, commands, events } = connected([wild(), [SOLDIER, 10, 30], [SOLDIER, 20, 30], [SHEEP, 40, 40], [HOUSE, 50, 50]]);
+		capture(world, [2]);
+		capture(world, [3]);
+		expect(at(world, 2).animation).toBe(0);
+		expect(events.some(({ type }) => type === "refused")).toBe(false);
+		capture(world, [3], 4);
+		capture(world, [3], 5);
+		expect(events.filter(({ type }) => type === "refused")).toEqual(Array(2).fill({ type: "refused", reason: "notAllowed" }));
+		expect(commands).toHaveLength(1);
+	});
+
+	test("it is gone when the unit arrives", async () => {
+		const { world, commands, acceptMove, accept } = connected([wild(), [SOLDIER, 20, 30], [WALL, 60, 60]]);
+		capture(world, [2]);
+		world.dispatch({ type: "sell", id: 3 });
+		await acceptMove();
+		await accept([{ type: "removed", item: ref(SHEEP, 30, 30) }]);
+		run(world, 5);
+		expect(types(commands)).toEqual(["move", "sell"]);
+		expect(at(world, 0)).toMatchObject({ x: 29, y: 30, animation: 0 });
+	});
+
+	test("it is somewhere else: the unit follows", async () => {
+		const { world, commands, acceptMove, accept } = connected([wild(), [SOLDIER, 20, 30], [WALL, 60, 60]]);
+		capture(world, [2]);
+		world.dispatch({ type: "sell", id: 3 });
+		await acceptMove();
+		await accept([{ type: "changed", from: ref(SHEEP, 30, 30), item: item(wild(30, 40)) }]);
+		run(world, 5);
+		await acceptMove();
+		run(world, 5);
+		expect(types(commands)).toEqual(["move", "sell", "move", "capture"]);
+		expect(commands[3]).toMatchObject({ target: ref(SHEEP, 30, 40) });
+		const { x, y } = at(world, 1);
+		expect(Math.max(Math.abs(x - 30), Math.abs(y - 40))).toBe(1);
+	});
+
+	test("nobody can get to it", async () => {
+		const { world, commands, events, acceptMove } = connected([wild(), [SOLDIER, 20, 30], [HOUSE, 31, 31]]);
+		capture(world, [2]);
+		await acceptMove();
+		run(world, 5);
+		expect(types(commands)).toEqual(["move"]);
+		expect(events.at(-1)).toEqual({ type: "refused", reason: "occupied" });
+	});
+
+	test("another order cancels it; read-only: only walks there", async () => {
+		const { world, commands, acceptMove } = connected([wild(), [SOLDIER, 20, 30]]);
+		capture(world, [2]);
+		world.dispatch({ type: "walk", x: 10, y: 30 });
+		await acceptMove();
+		await acceptMove();
+		run(world, 10);
+		expect(types(commands)).toEqual(["move", "move"]);
+
+		const looking = connected([wild(), [SOLDIER, 20, 30]], { readOnly: true });
+		capture(looking.world, [2]);
+		run(looking.world, 5);
+		expect(at(looking.world, 1)).toMatchObject({ x: 29, y: 30 });
+		expect(types(looking.events)).toEqual(["selection"]);
 	});
 });
 

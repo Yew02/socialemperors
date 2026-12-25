@@ -5,7 +5,7 @@ import type { Command, CommandResult, Kind, Orientation, Tile, WorldOptions } fr
 
 /** Everything that is only passed on. */
 export interface Order {
-	readonly type: Exclude<Command["type"], "move" | "build" | "placeStored" | "enter">;
+	readonly type: Exclude<Command["type"], "move" | "build" | "placeStored" | "enter" | "capture">;
 	/** null: it is not about something on the map */
 	readonly thing: Entity | null;
 	/** Fields of the command in addition to type and item. */
@@ -20,7 +20,8 @@ export type Job = Order
 	| { readonly type: "walk"; readonly targets: Map<Unit, { readonly x: Tile; readonly y: Tile }> }
 	| { readonly type: "move"; readonly thing: Building; readonly x: Tile; readonly y: Tile; readonly orientation: Orientation }
 	| { readonly type: "build"; readonly kind: Kind; readonly stored: boolean; readonly x: Tile; readonly y: Tile; readonly orientation: Orientation }
-	| { readonly type: "enter"; target: Building; units: readonly Unit[] };
+	/** Or to catch it, if it is an animal. */
+	| { readonly type: "enter"; target: Entity; units: readonly Unit[] };
 
 type Send = NonNullable<WorldOptions["send"]>;
 
@@ -53,7 +54,7 @@ export class CommandQueue {
 	replaceTarget(old: Entity, target: Entity | null) {
 		for (const job of this.#waiting) {
 			if (job.type !== "enter" || job.target !== old) continue;
-			if (target && !target.kind.unit) job.target = target as Building;
+			if (target) job.target = target;
 			else job.units = [];
 		}
 	}
@@ -150,6 +151,7 @@ function commandFor(job: Job): Command | null {
 		case "enter":
 			job.units = job.units.filter(unit => !unit.removed && unit.own).slice(0, freePlaces(job.target));
 			if (job.target.removed || !job.units.length) return null;
+			if (job.target.kind.animal) return { type: "capture", unit: ref(job.units[0]!), target: ref(job.target) };
 			return { type: "enter", units: job.units.map(ref), target: ref(job.target) };
 		default:
 			if (job.thing?.removed || !job.possible()) return null;

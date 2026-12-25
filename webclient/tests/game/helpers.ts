@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 import { createWorld } from "../../src/game/world.ts";
 import type {
-	Activity, Change, Command, CommandResult, GameEvent, ItemData, Kind, LevelUp, Refusal, Resource, Status, Thing, VillageData, World, WorldOptions,
+	Activity, Change, Command, CommandResult, GameEvent, Goal, ItemData, Kind, LevelUp, Refusal, Resource, Reward, Status, Thing, VillageData, World, WorldOptions,
 } from "../../src/game/types.ts";
 
 export type Item = [kind: number, x: number, y: number, orientation?: number, ready?: number | null, own?: boolean, activity?: Activity | null];
@@ -9,11 +9,11 @@ export type Item = [kind: number, x: number, y: number, orientation?: number, re
 export const kind = (unit: boolean, size = 1, more: Partial<Kind> = {}): Omit<Kind, "id"> => ({
 	name: "name", image: "image", unit, width: size, height: size, orientations: unit ? 1 : 2, velocity: unit ? 10 : 0,
 	life: 100, attack: 1, sell: { resource: "gold", amount: 5 }, collect: null,
-	accepts: null, trains: null, upgrade: null, worker: false, harvest: false, window: null, ...more,
+	accepts: null, trains: null, upgrade: null, worker: false, animal: false, harvest: false, window: null, ...more,
 });
 
 export const HOUSE = 1, SOLDIER = 2, WALL = 3, FARM = 4, STATUE = 5, ARCHER = 6;
-export const WORKER = 7, MILL = 8, TREE = 9, BARRACKS = 10, CASTLE = 11, INN = 12;
+export const WORKER = 7, MILL = 8, TREE = 9, BARRACKS = 10, CASTLE = 11, INN = 12, PEN = 13, SHEEP = 14, MIXER = 15;
 export const KINDS: VillageData["kinds"] = {
 	[HOUSE]: kind(false, 3), [SOLDIER]: kind(true), [WALL]: kind(false),
 	[FARM]: kind(false, 2, { collect: { resource: "food", amount: 40, seconds: 60 } }),
@@ -24,6 +24,9 @@ export const KINDS: VillageData["kinds"] = {
 	[BARRACKS]: kind(false, 3, { trains: WORKER, upgrade: { kind: CASTLE, name: "Castle", price: { resource: "gold", amount: 5 }, level: 1 } }),
 	[CASTLE]: kind(false, 3, { trains: SOLDIER }),
 	[INN]: kind(false, 2, { accepts: "units", window: "unitStorage" }),
+	[PEN]: kind(false, 2, { accepts: [SHEEP] }),
+	[SHEEP]: kind(true, 1, { animal: true }),
+	[MIXER]: kind(false, 2, { accepts: "units", window: "mixer" }),
 };
 export const kindOf = (id: number): Kind => ({ ...KINDS[id]!, id });
 
@@ -33,13 +36,13 @@ export const TIME = 1000;	// of the server when the village was opened
 export const item = ([kind, x, y, orientation = 0, ready = null, own = true, activity = null]: Item): ItemData => ({ kind, x, y, orientation, ready, own, activity });
 export const village = (items: Item[], more: Partial<VillageData> = {}): VillageData => ({
 	time: TIME, player: { id: "1", name: "Player" }, readOnly: false, level: 7, xp: 50, levelStart: 20, nextLevel: 100, resources: RESOURCES,
-	population: { used: 1, limit: 10 }, training: {}, storage: [], unitStorage: null, landOffer: null, market: null,
+	population: { used: 1, limit: 10 }, training: {}, storage: [], unitStorage: null, landOffer: null, market: null, goals: [], daily: null, dragons: null, monsters: null,
 	land: [{ x: 0, y: 0, width: 100, height: 100 }], items: items.map(item), kinds: KINDS, ...more,
 });
 
-export const activity = (more: Partial<Activity> = {}): Activity => ({ inside: [], capacity: 0, hours: null, amount: null, helpers: null, training: null, ...more });
+export const activity = (more: Partial<Activity> = {}): Activity => ({ inside: [], capacity: 0, hours: null, amount: null, started: null, mix: null, helpers: null, training: null, ...more });
 export const training = (ready: number, count = 1, kind = WORKER): Activity =>
-	activity({ training: { kind, count, started: TIME - 100, ready, speedUp: { resource: "cash", amount: 1 } } });
+	activity({ training: { kind, count, limit: 5, started: TIME - 100, ready, speedUp: { resource: "cash", amount: 1 } } });
 
 export const all = (world: World) => [...world.things.values()];
 export const at = (world: World, index: number): Thing => all(world)[index]!;
@@ -96,8 +99,8 @@ export function connected(items: Item[], more: Partial<VillageData> = {}, option
 		const { player, readOnly, ...rest } = { ...world.status, ...change };
 		return rest;
 	};
-	const accept = (changes: Change[], change: Partial<Status> = {}, more: { time?: number; kinds?: VillageData["kinds"]; levels?: readonly LevelUp[] } = {}) =>
-		answer({ ok: true, time: TIME + clock, status: status(change), changes, levels: [], kinds: {}, ...more });
+	const accept = (changes: Change[], change: Partial<Status> = {}, more: { time?: number; kinds?: VillageData["kinds"]; levels?: readonly LevelUp[]; goals?: readonly Goal[]; got?: readonly Reward[] } = {}) =>
+		answer({ ok: true, time: TIME + clock, status: status(change), changes, levels: [], goals: [], got: [], kinds: {}, ...more });
 	return {
 		world, commands, accept, events: record(world),
 		waiting: () => open.length,

@@ -1,7 +1,7 @@
 // Upgrades, helpers, storage, land and market: the server does it, the world shows it.
 import { describe, expect, test } from "vitest";
-import { activity, all, at, BARRACKS, CASTLE, connected, HOUSE, item, kind, kindOf, MILL, SOLDIER, STATUE, TIME, training, WALL, WORKER } from "./helpers.ts";
-import type { Action, Activity, Change, Command, Price, Status } from "../../src/game/types.ts";
+import { activity, all, at, BARRACKS, CASTLE, connected, HOUSE, item, kind, kindOf, MILL, MIXER, run, SOLDIER, STATUE, TIME, training, WALL, WORKER } from "./helpers.ts";
+import type { Action, Activity, Change, Command, Goal, Price, Reward, Status, Watch, World } from "../../src/game/types.ts";
 import type { Item } from "./helpers.ts";
 
 const gold: Price = { resource: "gold", amount: 5 };
@@ -19,6 +19,14 @@ test.each<[Action, Command, Activity | null]>([
 	[{ type: "store", id: 1 }, { type: "store", item: here }, null],
 	[{ type: "buyLand", land: 8, resource: "cash" }, { type: "buyLand", id: 8, resource: "cash" }, null],
 	[{ type: "sellStored", kind: WALL }, { type: "sellStored", kind: WALL }, null],
+	[{ type: "enlargeStorage" }, { type: "enlargeStorage" }, null],
+	[{ type: "claimDaily" }, { type: "claimDaily" }, null],
+	[{ type: "skipGoal", goal: 4 }, { type: "skipGoal", id: 4 }, null],
+	[{ type: "buyPack", pack: 3, count: 5 }, { type: "buyPack", id: 3, count: 5 }, null],
+	[{ type: "buyOffer", offer: 3, picks: [SOLDIER] }, { type: "buyOffer", id: 3, picks: [SOLDIER] }, null],
+	[{ type: "mix", id: 1 }, { type: "mix", item: here }, activity({ inside: [SOLDIER, SOLDIER], mix: gold })],
+	[{ type: "nest", nest: "dragons", do: "activate", resource: "cash" }, { type: "nest", nest: "dragons", do: "activate", resource: "cash" }, null],
+	[{ type: "nest", nest: "monsters", do: "step" }, { type: "nest", nest: "monsters", do: "step" }, null],
 	[{ type: "takeUnit", kind: SOLDIER }, { type: "takeUnit", kind: SOLDIER }, null],
 ])("%o is sent once", async (action, command, busy) => {
 	const { world, commands, waiting, refuse } = connected([barracks(busy)]);
@@ -41,6 +49,17 @@ describe("quick clicks", () => {
 		for (let i = 0; i < 10; i++) await accept([]);
 		expect(waiting()).toBe(0);
 		expect(commands).toHaveLength(10);
+	});
+
+	test("training only up to the limit, one more tells the player", async () => {
+		const { world, commands, events, accept, refuse } = connected([barracks(training(TIME + 50, 3))]);
+		for (let i = 0; i < 6; i++) world.dispatch({ type: "train", id: 1 });
+		await accept([changed(barracks(training(TIME + 50, 4)))]);
+		await accept([changed(barracks(training(TIME + 50, 5)))]);
+		expect(commands).toHaveLength(2);
+		world.dispatch({ type: "train", id: 1 });
+		await refuse("limit");
+		expect(events.at(-1)).toEqual({ type: "refused", reason: "limit" });
 	});
 
 	test("the rest is forgotten after a refusal", async () => {
@@ -128,7 +147,7 @@ describe("answers", () => {
 		const { world, events, accept } = connected([barracks()]);
 		const levels = [{ level: 8, name: "Baron", reward: gold, unlocked: [WALL] }];
 		const status: Partial<Status> = {
-			level: 8, population: { used: 3, limit: 20 }, storage: [{ kind: WALL, count: 2, sell: gold }], unitStorage: { units: [], capacity: 5 },
+			level: 8, population: { used: 3, limit: 20 }, storage: [{ kind: WALL, count: 2, sell: gold }], unitStorage: { units: [], capacity: 5, enlarge: gold },
 			training: { [WORKER]: { prices: [gold], seconds: 10, population: 1 } },
 			market: { amount: 100, offers: [{ resource: "wood", buy: 9, sell: 3 }], left: 5, until: null },
 		};
@@ -151,6 +170,86 @@ describe("answers", () => {
 		await accept([], { land });
 		expect(world.land).toEqual(land);
 		expect(world.placement!.allowed).toBe(true);
+	});
+});
+
+describe("goals, rewards and surprises", () => {
+	const goal = (more: Partial<Goal> = {}): Goal => ({
+		id: 4, title: "", text: "", image: null, person: null, reward: gold, done: 0, needed: 3, skip: null, watch: "zoom", possible: true, ...more,
+	});
+
+	test("are told after the status and before the level", async () => {
+		const { world, events, accept } = connected([barracks()]);
+		const got: Reward[] = [{ kind: SOLDIER, count: 2 }, { resource: "mana", amount: 1 }], levels = [{ level: 8, name: "", reward: null, unlocked: [] }];
+		world.listen(({ type }) => { if (type === "got") expect(world.status.level).toBe(8); });
+		for (const [action, by] of [
+			[{ type: "buyPack", pack: 1, count: 1 }, "buyPack"], [{ type: "claimDaily" }, "claimDaily"],
+			[{ type: "nest", nest: "dragons", do: "take" }, "nest"], [{ type: "buyOffer", offer: 1, picks: [] }, "buyOffer"],
+		] as const) {
+			world.dispatch(action);
+			events.length = 0;
+			await accept([], { level: 8, xp: world.status.xp + 1 }, { goals: [goal()], got, levels });
+			expect(events).toEqual([{ type: "status" }, { type: "goals", goals: [goal()] }, { type: "got", by, rewards: got }, { type: "levelUp", levels }]);
+		}
+		world.dispatch({ type: "claimDaily" });
+		events.length = 0;
+		await accept([]);
+		expect(events).toEqual([]);
+	});
+
+	const did = (world: World, times = 1, watch: Watch = "zoom") => { for (let i = 0; i < times; i++) world.dispatch({ type: "did", watch }); };
+
+	test("`did` is collected and sent once per second", async () => {
+		const { world, commands, waiting, accept } = connected([], { goals: [goal({ needed: 50 }), goal({ watch: "box" })] });
+		did(world, 3);
+		did(world, 1, "box");
+		run(world, 0.5);
+		expect(commands).toEqual([]);
+		run(world, 0.6);
+		expect(commands).toEqual([{ type: "did", watch: "zoom", count: 3 }]);
+		did(world, 2);
+		run(world, 3);
+		await accept([]);
+		expect(commands[1]).toEqual({ type: "did", watch: "box", count: 1 });
+		run(world, 3);
+		await accept([]);
+		run(world, 0.1);
+		expect(commands[2]).toEqual({ type: "did", watch: "zoom", count: 2 });
+		await accept([], { goals: [] });
+		run(world, 3);
+		expect(waiting()).toBe(0);
+	});
+
+	test("`did` is not sent without such a goal, or if nothing can be sent", () => {
+		for (const more of [{ goals: [] }, { goals: [goal({ done: 3 }), goal({ watch: null })] }, { goals: [goal()], readOnly: true }]) {
+			const { world, commands, events } = connected([], more);
+			did(world);
+			run(world, 2);
+			expect([commands, events]).toEqual([[], []]);
+		}
+	});
+
+	test("a refused `did` is not told", async () => {
+		const { world, commands, events, refuse } = connected([], { goals: [goal()] });
+		did(world);
+		run(world, 1.1);
+		await refuse("notAllowed");
+		expect(commands).toHaveLength(1);
+		expect(events).toEqual([]);
+	});
+
+	test("the soul mixer: a surprise is trained and comes out", async () => {
+		const mixer = (activity: Activity): Item => [MIXER, 30, 30, 0, null, true, activity], from = { kind: MIXER, x: 30, y: 30 };
+		const { world, commands, events, accept } = connected([mixer(activity({ inside: [SOLDIER, SOLDIER], mix: gold }))]);
+		world.dispatch({ type: "mix", id: 1 });
+		const surprise = { ...training(TIME).training!, kind: null };
+		await accept([{ type: "changed", from, item: item(mixer(activity({ training: surprise }))) }]);
+		expect(events).toEqual([{ type: "changed", thing: at(world, 0) }]);
+		world.update(0.1);
+		expect(commands[1]).toEqual({ type: "finishTraining", item: from });
+		world.dispatch({ type: "mix", id: 1 });
+		await accept([{ type: "changed", from, item: item(mixer(activity())) }]);
+		expect(commands).toHaveLength(2);	// nothing to mix any more
 	});
 });
 

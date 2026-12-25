@@ -1,12 +1,13 @@
-// Units that walk to a building or tree to go inside.
-import type { Building, Entity, Unit } from "./units.ts";
+// Units that walk to a building or tree to go inside, or to a wild animal to catch it.
+import type { Entity, Unit } from "./units.ts";
 
 const PATIENCE = 1;	// seconds that the first ones wait for the others
 
-interface Errand { target: Building; readonly units: Set<Unit>; waited: number }
+interface Errand { target: Entity; readonly units: Set<Unit>; waited: number }
 
-/** How many more units fit into it. */
-export function freePlaces({ activity, kind }: Entity): number {
+/** How many more units it can take. */
+export function freePlaces({ activity, kind, own }: Entity): number {
+	if (kind.animal) return own ? 0 : 1;
 	if (activity) return Math.max(0, activity.capacity - activity.inside.length);
 	return kind.harvest ? 1 : 0;	// nobody was there yet
 }
@@ -14,7 +15,7 @@ export function freePlaces({ activity, kind }: Entity): number {
 export class Errands {
 	#errands: Errand[] = [];
 
-	add(target: Building, units: Iterable<Unit>) { this.#errands.push({ target, units: new Set(units), waited: 0 }); }
+	add(target: Entity, units: Iterable<Unit>) { this.#errands.push({ target, units: new Set(units), waited: 0 }); }
 
 	has(unit: Unit) { return this.#errands.some(({ units }) => units.has(unit)); }
 
@@ -31,7 +32,7 @@ export class Errands {
 	replace(old: Entity, target: Entity | null) {
 		for (const errand of this.#errands) {
 			if (errand.target !== old) continue;
-			if (target && !target.kind.unit) errand.target = target as Building;
+			if (target) errand.target = target;
 			else errand.units.clear();
 		}
 	}
@@ -39,7 +40,7 @@ export class Errands {
 	clear() { this.#errands = []; }
 
 	/** `arrive` gets those who are there, together if they arrive at about the same time. */
-	update(seconds: number, arrive: (target: Building, units: Unit[]) => void) {
+	update(seconds: number, arrive: (target: Entity, units: Unit[]) => void) {
 		if (!this.#errands.length) return;
 		for (const errand of this.#errands) {
 			const { units } = errand;
