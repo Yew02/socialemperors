@@ -3,7 +3,7 @@
 import { Container, Rectangle, RenderTexture, Sprite, Texture } from "pixi.js";
 import { Shelves } from "./shelves.ts";
 import type { WebGLRenderer } from "pixi.js";
-import type { PixiAnimation } from "./thingView.ts";
+import type { PixiAnimation, StillOrMoving } from "./thingView.ts";
 
 /** From this zoom on the normal pictures are used. Between the two: what was used before. */
 export const SMALL_BELOW = 0.3, LARGE_ABOVE = 0.33;
@@ -25,7 +25,7 @@ interface MiniaturePage { readonly texture: RenderTexture; readonly shelves: She
 /** Relative to the thing, with the offset of buildings. */
 interface Picture { readonly texture: Texture; readonly page: MiniaturePage; readonly left: number; readonly top: number; readonly scale: number }
 
-export class Miniature {
+export class Miniature implements StillOrMoving {
 	/** null: nothing to see */
 	readonly pictures: (Picture | null)[] = [];
 	solid: Uint8Array | null = null;

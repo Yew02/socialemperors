@@ -245,3 +245,13 @@ test("keys", () => {
 	expect(keyAction("x", placing.world)).toBeNull();
 	expect([...placing.actions, ...idle.actions]).toEqual([]);	// keyAction only says what to do
 });
+
+test("a click between the fences of a building is a click on it", () => {
+	const RANCH_4 = thing(30, kind(false, { id: 4, accepts: [3], width: 4, height: 4 }), { x: 8, y: 9 });
+	for (const [x, y, inside] of [[8, 9, true], [5, 6, true], [4, 6, false], [5, 5, false], [9, 9, false]] as const) {
+		const { world, actions, handler } = setup();
+		world.things.set(30, RANCH_4);
+		handler.click({ x, y, thing: null }, NONE);
+		expect(actions).toEqual([{ type: "select", ids: inside ? [30] : [], ...(inside && { add: false }) }]);
+	}
+});

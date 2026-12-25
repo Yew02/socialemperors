@@ -7,6 +7,7 @@ from get_game_config import get_game_config
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEBCLIENT = os.path.join(_REPO, "webclient")
+DIST = os.path.join(WEBCLIENT, "dist")
 THUMBS = os.path.join(_REPO, "assets", "buildingthumbs")
 _GOALS = os.path.join(_REPO, "assets", "images_new")
 _PACKS = os.path.join(_REPO, "assets", "externalized", "UnitPacks", "buttons")
@@ -15,13 +16,12 @@ _DAILY = os.path.join(_REPO, "assets", "externalized", "DailyBonus", "imgs")
 # send_from_directory answers 404 if a path leaves the folder
 
 def page():
-	dist = os.path.join(WEBCLIENT, "dist")
-	if not os.path.exists(os.path.join(dist, "index.html")):
+	if not os.path.exists(os.path.join(DIST, "index.html")):
 		return "The web client is not built yet: run `npm install` and `npm run build` in webclient/", 503
-	return send_from_directory(dist, "index.html", max_age=0)
+	return send_from_directory(DIST, "index.html", max_age=0)
 
 def built(path):
-	return send_from_directory(os.path.join(WEBCLIENT, "dist", "assets"), path)
+	return send_from_directory(os.path.join(DIST, "assets"), path)
 
 def atlas(path):
 	response = send_from_directory(os.path.join(WEBCLIENT, "atlas"), path, max_age=0)

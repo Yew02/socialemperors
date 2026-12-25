@@ -13,13 +13,16 @@ const ATLASES: Record<string, AtlasData> = {
 	house: frames("house", [[0]], false),
 	archer: frames("archer", [[0], [1], [2], [3]]),
 	house2: frames("house2", [[0]], false),
+	sheep: frames("sheep", [[0]]),
+	palace: rig("palace", [[0, 1]], 1),
+	tower: frames("tower", [[0]], false),
 	farm: { ...frames("farm", [[0]], false), variants: [[[frame(1)]], [[frame(2)]]] },
 	dragon: rig("dragon", [[0, 2], [2, 3]], 4),
 };
 /** 400 parts, all of them 50 px large. */
 const CORNERS = new Float32Array(400 * 4 * 7).map((_, i) => [[0, 0], [50, 0], [50, 50], [0, 50]][Math.floor(i / 7) % 4]![i % 7] ?? 0);
-const BUILDINGS = ["house", "house2", "farm"];
-const kind = (image: string, unit: boolean) => makeKind({ name: image, image, unit, width: 2, height: 2, orientations: unit ? 1 : 2, collect: unit ? null : { resource: "gold", amount: 5, seconds: 60 } });
+const BUILDINGS = ["palace", "tower", "house", "house2", "farm"];
+const kind = (image: string, unit: boolean) => makeKind({ name: image, image, unit, animal: image === "sheep", accepts: image === "farm" ? [500, 501] : null, width: 2, height: 2, orientations: unit ? 1 : 2, collect: unit ? null : { resource: "gold", amount: 5, seconds: 60 } });
 
 let browser: ReturnType<typeof installBrowser>;
 beforeEach(() => {
@@ -34,7 +37,7 @@ async function setup() {
 		size: 100, things, dispatch() {}, update() {}, time: () => 1000, selection: new Set(), placement: null,
 		land: [{ x: 20, y: 20, width: 60, height: 60 }],
 		status: { player: null, readOnly: false, level: 1, xp: 0, levelStart: 0, nextLevel: null, resources: { gold: 0, wood: 0, stone: 0, food: 0, cash: 0 },
-			population: { used: 0, limit: 0 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null },
+			population: { used: 0, limit: 0 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null, goals: [], daily: null, dragons: null, monsters: null },
 		kind: () => null,
 		listen(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 	};
@@ -42,7 +45,8 @@ async function setup() {
 	const slow = new Map<string, Promise<void>>();
 	const assets: AssetSource = {
 		atlas: async name => { if (slow.has(name)) await slow.get(name); return ATLASES[name] ?? null; },
-		page: async () => {
+		page: async file => {
+			if (slow.has(file)) await slow.get(file);
 			open++;
 			const bitmap = { width: 100, height: 100, closed: false, close() { if (!bitmap.closed) open--; bitmap.closed = true; bitmap.width = bitmap.height = 0; } };
 			return bitmap as unknown as ImageBitmap;
@@ -380,6 +384,99 @@ test("broken pictures, near and far", async () => {
 		await run(10);
 	}
 	expect([...renderer.missing].sort()).toEqual(["archer", "nothing"]);
+	renderer.destroy();
+	expect(gl.errors).toEqual([]);
+});
+
+/** Small pictures on two sheets: a tower, and an archer from one direction. */
+const SMALL = {
+	kind: "frames", version: 3, fps: 1, scale: 0.5, pages: ["small_0.webp", "small_1.webp"], names: ["tower", "archer"],
+	states: [[[0, 0, 0, 40, 40, -20, -40]], [[1, 20, 0, 18, 40, -9, -40]]],
+} as const;
+
+test("small pictures until the normal ones are loaded", async () => {
+	ATLASES.small = SMALL;
+	try {
+		const { renderer, run, add, gl, slow, open, count } = await setup(), calls = record(renderer), drawn = drawnBy(gl, run);
+		renderer.look(50, 50, 1);
+		await run();
+		const before = await drawn(), { textures } = count();
+		let release = () => {};
+		const waiting = new Promise<void>(done => { release = done; });
+		slow.set("archer", waiting);
+		slow.set("tower_0.webp", waiting);
+		const archer = add("archer", 56, 50), tower = add("tower", 50, 56);
+		await run(5);
+		const ready = renderer.ready();
+		await run(20);
+		await ready;	// they can be seen
+		expect(await drawn()).toBe(before + 2);
+		expect(renderer.stats().textureBytes).toBe(3 * PAGE_BYTES);
+		const at = (x: number, y: number) => { mouse(renderer, "pointerdown", x, y); mouse(renderer, "pointerup", x, y); return (calls.at(-1)![1] as Pick).thing; };
+		expect([at(tileX(56, 50), tileY(56, 50) - 40), at(tileX(50, 56) + 30, tileY(50, 56) - 70)]).toEqual([archer.id, tower.id]);
+		expect(count().textures).toBe(textures + 2);
+		archer.direction = 1;
+		expect(await drawn()).toBe(before + 2);
+
+		gl.lost = true;
+		renderer.canvas.dispatchEvent(new Event("webglcontextlost"));
+		await run(2);
+		gl.lost = false;
+		renderer.canvas.dispatchEvent(new Event("webglcontextrestored"));
+		await run(10);
+		expect(await drawn()).toBe(before + 2);
+		const again = count().textures;	// with those of the lost context
+
+		release();
+		for (let i = 0; i < 20; i++) expect(await drawn()).toBe(before + 2);
+		await run(20);
+		expect(at(tileX(56, 50) + 40, tileY(56, 50) + 40)).toBe(archer.id);	// the normal picture, see frame()
+		expect(count().textures).toBe(again + 4);	// the tower, three animations of the archer
+		renderer.destroy();
+		expect(open()).toBe(0);
+		expect(gl.errors).toEqual([]);
+	} finally {
+		delete ATLASES.small;
+	}
+});
+
+test("a building made of parts", async () => {
+	const { renderer, run, add, gl } = await setup(), drawn = drawnBy(gl, run);
+	await run();
+	const before = await drawn(), palace = add("palace", 52, 52);
+	palace.ready = 1;
+	await run();
+	expect(await drawn()).toBe(before + 10 + 1);
+	palace.orientation = 1;
+	expect(await drawn()).toBe(before + 10 + 1);
+	renderer.destroy();
+	expect(gl.errors).toEqual([]);
+});
+
+test("a wild animal gets a mark when the selected units can catch it", async () => {
+	const { renderer, world, run, add, gl } = await setup(), calls = record(renderer), drawn = drawnBy(gl, run);
+	renderer.look(50, 50, 1);
+	const archer = add("archer", 44, 50), sheep = add("sheep", 56, 50);
+	sheep.own = false;
+	await run();
+	const before = await drawn();
+	mouse(renderer, "pointermove", tileX(56, 50) + 40, tileY(56, 50) + 40);
+	expect(await drawn()).toBe(before);	// nobody is selected
+	world.selection = new Set([archer.id]);
+	await run(1);
+	expect(await drawn()).toBe(before + 2);
+	sheep.x = 52;	// it walks away
+	await run(2);
+	expect((calls.at(-1)![1] as Pick).thing).toBeNull();
+	expect(await drawn()).toBe(before + 1);
+	sheep.x = 56;
+	await run(1);
+	mouse(renderer, "pointermove", tileX(56, 50) + 41, tileY(56, 50) + 40);
+	await run(1);
+	expect(await drawn()).toBe(before + 2);
+	sheep.own = true;	// caught
+	await run(1);
+	expect(await drawn()).toBe(before + 1);
 	renderer.destroy();
 	expect(gl.errors).toEqual([]);
 });

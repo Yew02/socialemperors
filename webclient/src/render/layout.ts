@@ -29,7 +29,7 @@ export interface AnimationLayout {
 	/** Direction or orientation -> frames */
 	readonly states: readonly (readonly FrameData[])[] | readonly (readonly PartRange[])[];
 	readonly groups: readonly number[];
-	/** Buildings are placed by the picture of the first look, so that they do not move when somebody works. Empty for units. */
+	/** Buildings are placed by the picture of the first look, so that they do not move when somebody works. Empty for units and rigs. */
 	readonly base: readonly (readonly FrameData[])[];
 	/** Pages of these groups. The shader of a rig has them in this order. */
 	readonly pages: readonly number[];
@@ -42,8 +42,8 @@ export interface AtlasLayout {
 
 const levelOf = (animation: number): Rank => animation === 0 ? IDLE : animation < CORE ? ACTION : SPECIAL;
 
-export function createLayout(data: AtlasData): AtlasLayout {
-	const own = data.kind === "frames" && data.variants ? buildingLooks(data)
+export function createLayout(data: AtlasData, unit = data.states.length >= DIRECTIONS): AtlasLayout {
+	const own = !unit ? data.kind === "frames" && data.variants ? buildingLooks(data) : [data.states]
 		: Array.from({ length: Math.ceil(data.states.length / DIRECTIONS) }, (_, i) => data.states.slice(i * DIRECTIONS, (i + 1) * DIRECTIONS));
 	const states = own as AnimationLayout["states"][];	// of each animation; buildings without looks have 1
 	const numbers = states.map((_, i) => i);
@@ -55,7 +55,8 @@ export function createLayout(data: AtlasData): AtlasLayout {
 			const pages = Array.from({ length: end - first }, (_, n) => first + n);
 			groups.push({ level: i ? SPECIAL : IDLE, pages, sizes: pages.map(() => PAGE), vertices: i ? 0 : parts * 4 * STRIDE });
 		});
-		for (const n of numbers) needs.push(n >= CORE && n - CORE + 1 < groups.length ? [0, n - CORE + 1] : [0]);
+		if (!unit) needs.push(groups.map((_, i) => i));
+		else for (const n of numbers) needs.push(n >= CORE && n - CORE + 1 < groups.length ? [0, n - CORE + 1] : [0]);
 	} else {
 		const owners = new Map<number, number>();	// page -> group
 		for (const n of numbers) {
@@ -69,7 +70,7 @@ export function createLayout(data: AtlasData): AtlasLayout {
 	const animations = numbers.map((number): AnimationLayout => ({
 		number,
 		states: states[number]!,
-		base: data.kind === "frames" && data.states.length < DIRECTIONS ? data.states : [],
+		base: data.kind === "frames" && !unit ? data.states : [],
 		groups: needs[number]!,
 		pages: needs[number]!.flatMap(group => groups[group]!.pages),
 	}));

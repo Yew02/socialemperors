@@ -78,3 +78,15 @@ test("statistics of a second", () => {
 	stats.finish();
 	expect([stats.fps, stats.slowest, stats.cpu]).toEqual([50, 20, 2]);
 });
+
+test("buildings with many orientations, and buildings made of parts", () => {
+	const stands = frames("a", [[0], [0]]);	// 10 states
+	expect(createLayout(stands).animations).toHaveLength(2);
+	const { animations } = createLayout(stands, false);
+	expect(animations).toHaveLength(1);
+	expect(animations[0]!.states).toHaveLength(10);
+	expect(animations[0]!.base).toBe(stands.states);
+	const parts = createLayout(rig("a", [[0, 2], [2, 3]], 4), false);
+	expect(parts.animations).toHaveLength(1);
+	expect(parts.animations[0]).toMatchObject({ groups: [0, 1], pages: [0, 1, 2], base: [] });
+});

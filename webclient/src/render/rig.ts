@@ -181,8 +181,12 @@ export class RigClip implements Clip {
 		return mesh;
 	}
 
-	offset(): readonly [number, number] { return [0, 0]; }	// only units are rigs
-	top(): readonly [number, number] { return [0, 0]; }
+	offset(): readonly [number, number] { return [0, 0]; }	// buildings: convert.py has moved the parts already
+
+	top(state: number): readonly [number, number] {
+		const area = this.bounds(state, 0);
+		return area ? [(area[0] + area[2]) / 2, area[1]] : [0, 0];
+	}
 
 	hits(state: number, number: number, x: number, y: number) { return this.#shape.hits(this.#first + state, number, this.#masks, x, y); }
 

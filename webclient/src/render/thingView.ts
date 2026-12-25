@@ -1,10 +1,10 @@
 import { Container, Sprite } from "pixi.js";
+import type { Texture } from "pixi.js";
 import { frameAt } from "./layout.ts";
 import { sortKey, tileX, tileY } from "./map.ts";
 import type { Thing } from "../game/types.ts";
 import type { Clip } from "./clip.ts";
 import type { Animation, Atlas } from "./library.ts";
-import type { Miniature } from "./miniatures.ts";
 import type { Candidate } from "./picking.ts";
 import type { Corners, Page } from "./pixiGpu.ts";
 
@@ -14,6 +14,17 @@ export type PixiAnimation = Animation<Page, Corners, Clip>;
 /** What is drawn: a thing, or a building that is being placed. */
 export type Subject = Pick<Thing, "kind" | "x" | "y" | "orientation" | "direction" | "mirrored" | "animation">;
 
+/** A small picture that is shown instead of an animation. Everything is relative to the thing. */
+export interface StillOrMoving {
+	readonly fps: number;
+	/** Frames of the animation. There can be less pictures, every one stands for several frames. */
+	readonly count: number;
+	readonly pictures: readonly ({ readonly texture: Texture; readonly left: number; readonly top: number; readonly scale: number } | null)[];
+	/** The middle of the upper edge. */
+	readonly top: readonly [number, number];
+	hits(x: number, y: number): boolean;
+}
+
 /** The picture of a thing. Reads the thing, keeps nothing about the game. */
 export class ThingView<T extends Subject = Thing> implements Candidate {
 	readonly root = new Container();
@@ -21,8 +32,8 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 	x = 0;
 	y = 0;
 	shown: PixiAnimation | null = null;
-	/** Shown instead of an animation while the map is seen from far away. */
-	miniature: Miniature | null = null;
+	/** Shown instead of an animation while that is loading, or while the map is seen from far away. */
+	miniature: StillOrMoving | null = null;
 	/** What was here before, for example a building before its upgrade. It is shown until this can be seen. */
 	previous: ThingView | null = null;
 	readonly #body = new Container();
@@ -89,7 +100,7 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 		this.#node = clip.show(this.#node, this.#body, state, frame);
 	}
 
-	showMiniature(miniature: Miniature, seconds: number) {
+	showMiniature(miniature: StillOrMoving, seconds: number) {
 		if (this.shown) this.clear();
 		this.miniature = miniature;
 		this.#place();

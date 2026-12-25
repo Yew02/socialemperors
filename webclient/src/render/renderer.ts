@@ -13,17 +13,19 @@ import { pickFront } from "./picking.ts";
 import { PixiGpu } from "./pixiGpu.ts";
 import { LEFT_BEHIND, PlacementView } from "./placementView.ts";
 import { connectPointer, PointerTracker } from "./pointer.ts";
+import { Previews } from "./previews.ts";
 import { progressOf, signOf, Signs } from "./signs.ts";
 import { ThingView } from "./thingView.ts";
 import type { WebGLRenderer } from "pixi.js";
 import type { Thing } from "../game/types.ts";
+import type { StillOrMoving } from "./thingView.ts";
 import type { CreateRenderer, Modifiers, Pick, PointerHandler, RenderStats } from "./types.ts";
 
 const START = 50;	// tile in the middle of the screen
 const TOLERANCE = 8;	// px on the screen by which a unit can be missed
 const UNIT_HEIGHT = 25;	// px above the ground where the middle of a unit is, for the selection box
 const SMALL_BUDGET = 450e6;	// bytes for normal pictures while the small ones are used
-const RELEASED = 40e6;	// bytes per frame after zooming out
+const RELEASED = 20e6;	// bytes per frame at most
 const SECOND = 1000;
 const LONGEST_FRAME = 100;	// ms, animations do not jump after the tab was in the background
 
@@ -60,9 +62,12 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		for (const view of views.values()) for (let one: ThingView | null = view; one; one = one.previous) if (one.shown === animation) one.clear();
 		if (placement.view?.shown === animation) placement.view.clear();
 	});
-	const miniatures = new Miniatures(renderer, app.renderer.resolution, miniature => {
-		for (const view of views.values()) for (let one: ThingView | null = view; one; one = one.previous) if (one.miniature === miniature) one.clearMiniature();
-	});
+	const forget = (gone: ReadonlySet<StillOrMoving>) => {
+		for (const view of views.values()) for (let one: ThingView | null = view; one; one = one.previous) if (one.miniature && gone.has(one.miniature)) one.clearMiniature();
+		if (placement.view?.miniature && gone.has(placement.view.miniature)) placement.view.clearMiniature();
+	};
+	const miniatures = new Miniatures(renderer, app.renderer.resolution, miniature => forget(new Set([miniature])));
+	const previews = new Previews(assets, gpu, forget);
 	const camera = new Camera();
 	camera.look(START, START, app.screen.width, app.screen.height);
 
@@ -85,6 +90,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const stopControl = connectPointer(canvas, tracker);
 
 	/** At most once per frame, and only if the mouse is over something else than before. */
+	let hoveredThing: number | null = null;
 	const hovered = { x: NaN, y: NaN, cameraX: NaN, cameraY: NaN, zoom: NaN };
 	const hover = () => {
 		const at = tracker.hover;
@@ -92,7 +98,20 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		const { x: cameraX, y: cameraY, zoom } = camera;
 		if (hovered.x === at.x && hovered.y === at.y && hovered.cameraX === cameraX && hovered.cameraY === cameraY && hovered.zoom === zoom) return;
 		Object.assign(hovered, { x: at.x, y: at.y, cameraX, cameraY, zoom });
-		handler.hover(pick(at.x, at.y));
+		const under = pick(at.x, at.y);
+		hoveredThing = under.thing;
+		handler.hover(under);
+	};
+	/** A wild animal under the mouse that the selected units can catch. */
+	const wildAnimal = (): number | null => {
+		const at = tracker.hover, view = at && hoveredThing !== null ? views.get(hoveredThing) : undefined;
+		if (!at || !view?.thing.kind.animal || view.thing.own) return null;
+		if (!view.hit(camera.worldX(at.x), camera.worldY(at.y))) hovered.x = NaN;	// it walks away: look again what is there
+		for (const id of world.selection) {
+			const thing = world.things.get(id);
+			if (thing?.own && thing.kind.unit) return view.thing.id;
+		}
+		return null;
 	};
 	let shownBox = tracker.box;
 	const drawBox = () => {
@@ -104,11 +123,9 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	};
 
 	let budget: number | null = null, small = false;
-	/** Every frame, because releasing a gigabyte at once would take too long. */
-	const applyBudget = () => {
-		const limit = budget ?? defaultBudget(card), smaller = Math.min(limit, SMALL_BUDGET);
-		library.budget.limit = small && smaller < limit ? Math.max(smaller, Math.min(limit, library.budget.used - RELEASED)) : limit;
-	};
+	const budgetNow = () => Math.min(budget ?? defaultBudget(card), small ? SMALL_BUDGET : Infinity);
+	/** Every frame, because releasing a gigabyte at once blocks the graphics card for a quarter of a second. */
+	const applyBudget = () => { library.budget.limit = Math.max(budgetNow(), library.budget.used - RELEASED); };
 	let land: typeof world.land | null = null, offer: typeof world.status.landOffer = null, drawnLand = "";
 	const drawLand = () => {
 		const { landOffer } = world.status;
@@ -124,7 +141,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const removed = new Map<string, ThingView>();	// buildings, since the last frame
 	let footprintsChanged = true, destroyed = false, atlases = 0;
 	const add = (thing: Thing) => {
-		const view = new ThingView(thing, library.atlas(thing.kind.image));
+		const view = new ThingView(thing, library.atlas(thing.kind.image, thing.kind.unit));
 		if (view.atlas.users++ === 0) atlases++;
 		views.set(thing.id, view);
 		if (!thing.kind.unit) {
@@ -164,6 +181,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		library.releaseAll();
 		marks.clear();
 		miniatures.clear();
+		previews.clear();
 		gpu.renew();
 		gpu.lost = false;
 	};
@@ -173,7 +191,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	let last: number | null = null, second = 0, seconds = 0, visible = 0;
 	const measure = (): RenderStats => ({
 		fps: frames.fps, slowest: frames.slowest, cpu: frames.cpu, things: views.size, visible, atlases,
-		textureBytes: library.uploaded + miniatures.bytes, budgetBytes: library.budget.limit, gpu: gpuName,
+		textureBytes: library.uploaded + miniatures.bytes + previews.bytes, budgetBytes: budgetNow(), gpu: gpuName,
 	});
 	let stats = measure();
 
@@ -184,10 +202,14 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			const miniature = miniatures.get(wanted, state);
 			if (miniature) return view.showMiniature(miniature, seconds);
 		}
-		const animation = library.choose(atlas, number, view.shown, distance);
+		// nothing of it is loaded yet: a small picture that comes much sooner
+		const waits = !wanted ? atlas.state !== "failed" : !wanted.clip && !view.shown;
+		const stills = waits && !atlas.animations.some(animation => animation.clip) ? previews.get(atlas.name, distance) : null;
+		const animation = library.choose(atlas, number, view.shown, distance, !!stills);
 		if (!animation || animation !== wanted) {
 			const miniature = wanted && miniatures.get(wanted, state) || !animation && miniatures.other(atlas.name, state);
 			if (miniature) return view.showMiniature(miniature, seconds);
+			if (!animation && stills?.length) return view.showMiniature(stills[view.stateOf(stills.length)]!, seconds);
 		} else if (small) miniatures.want(animation, state);
 		view.show(animation, seconds);
 		if (thing.kind.unit && !small) library.prepare(atlas, distance);
@@ -230,12 +252,15 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			if (!thing.kind.unit) signs.hide(thing.id);
 			const next = small ? atlas.find(number) : null;
 			if (next && miniatures.has(next, view.stateOf(next.layout.states.length))) continue;
-			if (inside(camera.near, view.x, view.y)) library.near(atlas, number, distance);
-			else library.far(atlas, number);
+			if (inside(camera.near, view.x, view.y)) {
+				library.near(atlas, number, distance);
+				if (!atlas.data) previews.prepare(atlas.name, distance);
+			} else library.far(atlas, number);
 		}
-		placement.update(world.placement, library, seconds);
+		placement.update(world.placement, library, previews, seconds);
+		library.paused = previews.pending();
 		library.end();
-		marks.update(world.selection, views);
+		marks.update(world.selection, views, wildAnimal());
 	};
 
 	return {
@@ -249,6 +274,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			hover();
 			gpu.update();
 			library.upload();
+			previews.update();
 			miniatures.draw();
 			drawThings();
 			signs.update(Math.min(Math.max(elapsed, 0), LONGEST_FRAME) / 1000);
@@ -289,6 +315,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			marks.clear();
 			signs.destroy();
 			miniatures.destroy();
+			previews.destroy();
 			library.destroy();
 			gpu.destroy();
 			app.destroy({ removeView: true }, { children: true });

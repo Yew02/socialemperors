@@ -34,12 +34,12 @@ export function signOf({ kind, ready, activity }: Pick<Thing, "kind" | "ready" |
 	return activity?.hours && (activity.inside.length || !activity.capacity) ? "zz" : null;
 }
 
-/** 0 to 1 while a unit is trained or something is harvested. */
+/** 0 to 1 while a unit is trained, two are mixed or something is harvested. */
 export function progressOf({ kind, ready, activity }: Pick<Thing, "kind" | "ready" | "activity">, time: Time): number | null {
 	const training = activity?.training;
 	let begin: number, end: number;
 	if (training) [begin, end] = [training.started, training.ready];
-	else if (kind.harvest && kind.collect && ready !== null && ready > time) [begin, end] = [ready - kind.collect.seconds, ready];
+	else if (kind.harvest && activity && activity.started !== null && ready !== null && ready > time) [begin, end] = [activity.started, ready];
 	else return null;
 	return end > begin ? Math.min(Math.max((time - begin) / (end - begin), 0), 1) : 1;
 }

@@ -13,6 +13,7 @@ const COLORS: Record<"own" | "other", { readonly side: Color; readonly middle: C
 const WIDTH = 8;	// px, of the band
 const RING = 34;	// px, half the width of the ring of a unit on one tile
 const PIECES = 48;	// of a ring; the color changes a little from one to the next
+const HOVERED = 0.6;	// alpha
 const RESOLUTION = 2;	// zoom 2 is the largest
 
 /** Points around the middle, outer and inner edge: [x, y, x, y] */
@@ -63,15 +64,15 @@ export class Marks {
 
 	constructor(renderer: Renderer) { this.#renderer = renderer; }
 
-	/** Every frame, because things move. */
-	update(selection: ReadonlySet<number>, views: ReadonlyMap<number, ThingView>) {
-		if (!selection.size && !this.#sprites.size) return;
+	/** Every frame, because things move. `hovered`: gets a lighter mark, something can be done with it */
+	update(selection: ReadonlySet<number>, views: ReadonlyMap<number, ThingView>, hovered: number | null) {
+		if (!selection.size && !this.#sprites.size && hovered === null) return;
 		for (const [id, sprite] of this.#sprites) {
-			if (selection.has(id) && views.has(id)) continue;
+			if ((selection.has(id) || id === hovered) && views.has(id)) continue;
 			sprite.destroy();
 			this.#sprites.delete(id);
 		}
-		for (const id of selection) {
+		for (const id of hovered === null || selection.has(hovered) ? selection : [...selection, hovered]) {
 			const view = views.get(id);
 			if (!view) continue;
 			const { kind, own } = view.thing;
@@ -80,6 +81,7 @@ export class Marks {
 				this.#sprites.set(id, sprite = this.root.addChild(new Sprite()));
 				sprite.anchor.set(0.5);
 			}
+			sprite.alpha = selection.has(id) ? 1 : HOVERED;
 			sprite.texture = this.#texture(kind, own);
 			const back = kind.unit ? 0 : 1;	// a building is drawn from its front tile, the footprint has its middle further back
 			sprite.position.set(view.x - TILE * (kind.width - kind.height) / 2 * back, view.y - TILE / 4 * (kind.width + kind.height - 2) * back);

@@ -2,10 +2,11 @@ import { expect, test } from "vitest";
 import { lookOf, lookVariants } from "../../src/render/looks.ts";
 import { chooseFrames } from "../../src/render/miniatures.ts";
 import { Shelves } from "../../src/render/shelves.ts";
+import type { Kind } from "../../src/game/types.ts";
 import { makeActivity, makeKind } from "./fixtures.ts";
 
-const look = (variants: number, inside: number[], capacity: number, ready: number | null = null, harvest = false) =>
-	lookOf({ kind: makeKind({ harvest }), ready, activity: makeActivity({ inside, capacity }) }, variants, 100);
+const look = (variants: number, inside: number[], capacity: number, ready: number | null = null, kind: Partial<Kind> = { accepts: "workers" }) =>
+	lookOf({ kind: makeKind(kind), ready, activity: makeActivity({ inside, capacity }) }, variants, 100);
 
 test("fields: a man or a woman works, until it is ready", () => {
 	const looks = lookVariants(44);
@@ -15,12 +16,14 @@ test("fields: a man or a woman works, until it is ready", () => {
 });
 
 test("ranches: one more animal for everybody inside", () => {
-	expect([0, 1, 6].map(count => look(6, Array(count).fill(500), 6))).toEqual([0, 1, 6]);
-	expect(look(10, [500, 501], 6)).toBe(2);
+	const ranch = { accepts: [30, 31] };
+	expect([0, 1, 6, 7].map(count => look(6, Array(count).fill(30), 6, null, ranch))).toEqual([0, 1, 6, 6]);
+	expect(look(10, [30, 31], 6, null, ranch)).toBe(2);
+	expect([look(0, [30], 1, null, ranch), look(44, [30], 1, null, ranch), look(6, [30], 6)]).toEqual([0, 0, 0]);
 });
 
 test("others do not change, but are half built while helpers are missing", () => {
-	expect([look(1, [500], 2), look(39, [500, 500], 2), look(0, [500], 1), look(6, [500], 4, null, true)]).toEqual([0, 0, 0, 0]);
+	expect([look(1, [500], 2), look(39, [500, 500], 2), look(0, [500], 1), look(6, [500], 4, null, { harvest: true })]).toEqual([0, 0, 0, 0]);
 	expect(lookVariants(39)).toEqual([]);
 	const helpers = { names: ["a"], hired: 0, price: { resource: "cash", amount: 1 } } as const, kind = makeKind();
 	expect(lookOf({ kind, ready: null, activity: makeActivity({ helpers }) }, 1, 0)).toBe(1);

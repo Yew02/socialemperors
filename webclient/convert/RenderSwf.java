@@ -67,6 +67,17 @@ public class RenderSwf {
 		return new RECT(Math.max(r.Xmin, -limit), Math.min(r.Xmax, limit), Math.max(r.Ymin, -limit), Math.min(r.Ymax, limit));
 	}
 
+	/** What a rectangle covers after it was mirrored, turned or scaled. */
+	static RECT turned(RECT r, Matrix m) {
+		double x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+		for (int i = 0; i < 4; i++) {
+			double x = i % 2 == 0 ? r.Xmin : r.Xmax, y = i < 2 ? r.Ymin : r.Ymax;
+			double tx = m.scaleX * x + m.rotateSkew1 * y, ty = m.rotateSkew0 * x + m.scaleY * y;
+			x0 = Math.min(x0, tx); x1 = Math.max(x1, tx); y0 = Math.min(y0, ty); y1 = Math.max(y1, ty);
+		}
+		return new RECT((int) Math.floor(x0), (int) Math.ceil(x1), (int) Math.floor(y0), (int) Math.ceil(y1));
+	}
+
 	public static void main(String[] a) throws Exception {
 		Path out = Paths.get(a[0]);
 		int maxStates = Integer.parseInt(a[1]), step = Integer.parseInt(a[2]);
@@ -93,6 +104,8 @@ public class RenderSwf {
 			for (int s = 0; s < states; s++) {
 				Timeline drawn = tl;
 				Matrix matrix = new Matrix();
+				RECT area = r;
+				double moveX = 0, moveY = 0;	// px, of the building in the picture of its orientation
 				int number = s, len = length(swf, tl.getFrame(s)), variants = 1;
 				if (building) {
 					Collection<DepthState> layers = tl.getFrame(s).layers.values();
@@ -100,6 +113,12 @@ public class RenderSwf {
 					if (layers.size() == 1 && first.getCharacter() instanceof DefineSpriteTag) {
 						drawn = ((DefineSpriteTag) first.getCharacter()).getTimeline();
 						matrix = new Matrix(first.matrix);
+						moveX = matrix.translateX / 20;
+						moveY = matrix.translateY / 20;
+						area = turned(visible(drawn), matrix);
+						// JPEXS turns around the corner of the picture instead of the origin, and does not scale this
+						matrix.translateX = scale * (matrix.scaleX * area.Xmin + matrix.rotateSkew1 * area.Ymin - area.Xmin);
+						matrix.translateY = scale * (matrix.rotateSkew0 * area.Xmin + matrix.scaleY * area.Ymin - area.Ymin);
 						number = 0;
 						variants = Math.max(1, drawn.getFrameCount());
 					} else {
@@ -114,7 +133,7 @@ public class RenderSwf {
 				}
 				int id = v * 1000 + s;
 				for (int t = 0, n = 0; t < len; t += step, n++) {
-					BufferedImage img = SWF.frameToImageGet(drawn, number, t, null, 0, r, matrix, new ColorTransform(),
+					BufferedImage img = SWF.frameToImageGet(drawn, number, t, null, 0, area, matrix, new ColorTransform(),
 						null, scale, true, 1).getBufferedImage();
 					int w = img.getWidth(), h = img.getHeight(), x0 = w, y0 = h, x1 = -1, y1 = -1;
 					int[] px = img.getRGB(0, 0, w, h, null, 0, w);
@@ -123,7 +142,7 @@ public class RenderSwf {
 					}
 					if (x1 < 0) { meta.println(id + " " + n + " 0 0 0 0"); continue; }
 					ImageIO.write(img.getSubimage(x0, y0, x1 - x0 + 1, y1 - y0 + 1), "png", dir.resolve(id + "_" + n + ".png").toFile());
-					meta.println(id + " " + n + " " + (x0 + (int) Math.floor(r.Xmin * scale / 20)) + " " + (y0 + (int) Math.floor(r.Ymin * scale / 20)) + " " + (x1 - x0 + 1) + " " + (y1 - y0 + 1));
+					meta.println(id + " " + n + " " + (x0 + (int) Math.floor((area.Xmin / 20.0 + moveX) * scale)) + " " + (y0 + (int) Math.floor((area.Ymin / 20.0 + moveY) * scale)) + " " + (x1 - x0 + 1) + " " + (y1 - y0 + 1));
 					total++;
 				}
 				}

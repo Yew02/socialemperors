@@ -10,6 +10,8 @@ What is already converted is skipped, so it can be stopped and started again. Th
 Drawing is done by JPEXS, this removes duplicated pictures and packs the rest. There are two kinds of atlas:
 	frames	(RenderSwf.java) a picture of every frame, good for buildings and small units
 	rig		(RigSwf.java) pictures of the parts of a unit and their position in every frame, good for large units
+			and for buildings with long animations
+small.py makes a small still picture of each, for the time until these are loaded.
 
 SE_CONVERT_TOOLS is the folder with jdk/, ffdec/ (ffdec_lib release) and classes/ (compiled *.java).
 """
@@ -31,6 +33,8 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from PIL import Image
 
+import small
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 SPRITES = os.path.join(REPO, "assets", "buildingsprites")
@@ -42,13 +46,16 @@ VERSION = 3		# of the format, older files are converted again
 PAGE = 1024		# small pages, so that sending one to the GPU does not take longer than a frame
 MAX_PAGES = 16	# textures the shader of the client can use at once in WebGL 2
 DIRECTIONS = 5	# units: up, up right, right, down right, down. The other 3 are mirrored
+TILE = 54		# px, as in src/render/map.ts
 CORE = 3		# animations every unit needs: idle, walk, attack. The others (die, special attacks...) are loaded later
 HUGE_SCALE = 0.6	# "size 2" units (dragons, colossi) are 600 px tall, the game shows them at 70% zoom
 HUGE_STEP = 2	# their pictures would need too much memory with every frame
 RIG_FROM = 4_000_000	# bytes of texture from which a rig is worth its extra draw call
 MAX_CORE = 48_000_000	# bytes for the pictures of the main animations together
 MAX_EXTRA = 24_000_000	# bytes for the pictures of a special animation, above that its effects are made smaller
+MAX_MEMORY = 800_000_000	# bytes of all pictures of a building, with duplicates
 MIN_DETAIL = 0.5
+MAX_STEP = 6	# buildings made of parts show every frame up to this many times if they are too large
 SMALLER = ((2, 1), (3, 0.7), (4, 0.5))	# step and scale for buildings with a variant above that (hundreds of frames)
 HEAP = ("1200m", "3g", "8g")	# memory for Java, the next is used if it was not enough
 TIMEOUT = 3600
@@ -209,9 +216,24 @@ def pack_frames(folder, unit, scale, step):
 		atlas["variants"] = [[result.get(v * 1000 + s) for s in range(count)] for v in variants]
 	return atlas, sheets, core, largest
 
-def pack_rig(folder):
+def building_offset(frames, scale):
+	"""From the place in the SWF to the place on the map, the same as buildingOffset() in src/render/layout.ts."""
+	frame = next((frame for frame in frames if frame), None)
+	if frame is None:
+		return 0, 0
+	_, _, _, w, h, x, y = frame
+	return -(x + w) / scale / 2, TILE / 2 - (y + h) / scale
+
+def numbers_in_state(frames):
+	"""0, 1, 2... for the frames of every state"""
+	counts = {}
+	for state, _ in frames:
+		counts[state] = counts.get(state, -1) + 1
+		yield counts[state]
+
+def pack_rig(folder, offsets=None, limit=None):
 	"""Returns the atlas, its pages, the vertices of all parts how many bytes the main animations
-	need, the worst difference and how much detail effects have."""
+	need, the worst difference and how much detail effects have. `offsets`: x and y that are added in every state. `limit`: bytes, above that frames are left out"""
 	with open(os.path.join(folder, "rig.txt")) as f:
 		lines = [line.split() for line in f]
 	places, baked, frames, checks = {}, set(), [], []
@@ -228,6 +250,14 @@ def pack_rig(folder):
 			frames[-1][1].append(values)
 		elif word == "check":
 			checks.append((float(values[1]), int(values[0])))
+
+	if limit:	# parts that are drawn anew for every frame, like water
+		for step in range(1, MAX_STEP + 1):
+			held = [frames[i - number % step] for i, number in enumerate(numbers_in_state(frames))]
+			sizes = [picture_size(folder, name) for name in {part[0] for _, parts in held for part in parts}]
+			if sum(w * h * 4 for w, h in sizes) * MIN_DETAIL ** 2 <= limit:
+				break
+		frames = held
 
 	# The main animations share their pages. Every other one has its own, that are only loaded to play it.
 	# Pictures of both are taken from the first.
@@ -246,9 +276,9 @@ def pack_rig(folder):
 			else:
 				others += (w + 2) * (h + 2) * 4
 		# too large: glow and explosions with a picture for every frame can do with less detail, the rest only if that is not enough
-		limit = MAX_EXTRA if groups else MAX_CORE
-		factor = max(MIN_DETAIL, min(1, (limit / (effects + others)) ** 0.5)) if wanted else 1
-		factors = {True: factor, False: factor if effects * factor ** 2 + others > limit * 2 else 1}
+		most = limit or (MAX_EXTRA if groups else MAX_CORE)
+		factor = max(MIN_DETAIL, min(1, (most / (effects + others)) ** 0.5)) if wanted else 1
+		factors = {True: factor, False: factor if effects * factor ** 2 + others > most * (1 if limit else 2) else 1}
 		shrunk = min(shrunk, factor)
 		pictures = Pictures()
 		number.append({name: (pictures.add(os.path.join(folder, name + ".png"), factors[name in baked]), size) for name, size in wanted.items()})
@@ -271,9 +301,11 @@ def pack_rig(folder):
 	for state, parts in frames:
 		ranges[state].append([count, len(parts)])
 		count += len(parts)
+		move_x, move_y = offsets[state] if offsets else (0, 0)
 		for picture, a, b, c, d, x, y, mode, *colors in parts:
 			left, top, zoom = places[picture]
 			a, b, c, d, x, y = map(float, (a, b, c, d, x, y))
+			x, y = x + move_x, y + move_y
 			group = 0 if picture in number[0] else state // DIRECTIONS - CORE + 1
 			index, (full_width, full_height) = number[group][picture]	# before it was made smaller
 			page, u, v = packed[group][0][index]
@@ -326,9 +358,23 @@ def convert(job, raw):
 		report["notes"] += java("RenderSwf", job.name, raw, 999, step, scale, "unit" if job.unit else "building")
 		return pack_frames(folder, job.unit, scale, step)
 
-	def as_rig():
+	def as_rig(offsets=None):
 		report["notes"] += java("RigSwf", job.name, raw, 999, scale)
-		return pack_rig(folder)
+		return pack_rig(folder, offsets, None if job.unit else MAX_EXTRA)
+
+	def as_building():
+		"""Pictures, or None if they would not even fit in the memory of this computer. And how to place its parts."""
+		report["notes"] += java("RenderSwf", job.name, raw, 999, step, scale, "building")
+		with open(os.path.join(folder, "frames.txt")) as f:
+			lines = [list(map(int, line.split())) for line in f.read().splitlines()[1:]]
+		first, size = {}, 0
+		for state, _, x, y, w, h in lines:
+			size += w * h * 4
+			if w and state < 1000:
+				first.setdefault(state, [0, 0, 0, w, h, x, y])
+		offsets = [building_offset([first.get(state)], scale) for state in range(max((line[0] for line in lines if line[0] < 1000), default=0) + 1)]
+		has_variants = any(line[0] >= 1000 for line in lines)
+		return pack_frames(folder, False, scale, step) if has_variants or size <= MAX_MEMORY else None, not has_variants and offsets
 
 	rig = frames = None
 	try:
@@ -337,11 +383,19 @@ def convert(job, raw):
 			if rig is None:
 				frames = as_frames()
 		else:
-			frames = as_frames()
-			for smaller_step, smaller_scale in () if job.unit else SMALLER:
-				if frames[3] <= MAX_EXTRA:
+			if job.unit:
+				frames = as_frames()
+			else:
+				frames, offsets = as_building()
+				if offsets and (frames is None or frames[3] > MAX_EXTRA):
+					# the client does not know the size of the whole picture, so the parts are already where they are on the map
+					rig = as_rig(offsets)
+					if rig and texture_bytes(rig[1]) > MAX_EXTRA * 1.5:
+						rig = None
+			for smaller_step, smaller_scale in () if job.unit or rig else SMALLER:
+				if frames and frames[3] <= MAX_EXTRA:
 					break
-				if frames[3] * smaller_scale ** 2 / smaller_step <= MAX_EXTRA * 1.1 or smaller_step == SMALLER[-1][0]:
+				if frames and frames[3] * smaller_scale ** 2 / smaller_step <= MAX_EXTRA * 1.1 or smaller_step == SMALLER[-1][0]:
 					frames = as_frames(smaller_step, smaller_scale)
 					report["notes"].append(f"every {smaller_step}. frame at {smaller_scale:.0%} size")
 					break
@@ -443,6 +497,7 @@ def main():
 	finally:
 		shutil.rmtree(raw, ignore_errors=True)
 	print(f"{len(jobs) - failed} converted, {failed} failed")
+	failed += small.update(args.jobs)
 	return 1 if failed else 0
 
 if __name__ == "__main__":

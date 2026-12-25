@@ -19,6 +19,13 @@ export function createPointerHandler(world: Game, now = () => performance.now())
 		if (!own || !accepts) return false;
 		return selected(kind => accepts === "units" || (accepts === "workers" ? kind.worker : accepts.includes(kind.id)));
 	};
+	/** Between the fences of a ranch there is nothing to see, but it is meant. */
+	const buildingOn = (x: number, y: number) => {
+		for (const thing of world.things.values()) {
+			const { unit, width, height } = thing.kind;
+			if (!unit && x <= thing.x && x > thing.x - width && y <= thing.y && y > thing.y - height) return thing;
+		}
+	};
 	const walk = (x: number, y: number) => world.dispatch({ type: "walk", x, y });
 	return {
 		click({ x, y, thing: id }, { shift, ctrl }) {
@@ -27,7 +34,7 @@ export function createPointerHandler(world: Game, now = () => performance.now())
 				world.dispatch({ type: "confirm" });
 				return;
 			}
-			const thing = id === null ? undefined : world.things.get(id);
+			const thing = id === null ? buildingOn(x, y) : world.things.get(id);
 			const twice = !!thing && last.id === thing.id && now() - last.at < DOUBLE_CLICK;
 			last = { id: shift || ctrl ? -1 : thing?.id ?? -1, at: now() };
 			if (!thing) {

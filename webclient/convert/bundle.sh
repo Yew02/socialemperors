@@ -14,7 +14,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 
 mkdir -p "$work/repo/webclient/convert" "$work/repo/assets"
-cp "$repo/webclient/convert/convert.py" "$work/repo/webclient/convert/"
+cp "$repo/webclient/convert/convert.py" "$repo/webclient/convert/small.py" "$work/repo/webclient/convert/"
 "${PYTHON:-python3}" -W ignore "$repo/webclient/convert/convert.py" --write-list "$work/repo/webclient/convert/items.json" > /dev/null
 ln -s "$repo/assets/buildingsprites" "$work/repo/assets/buildingsprites"
 mkdir "$work/convert-tools"

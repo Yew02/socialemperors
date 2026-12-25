@@ -19,9 +19,9 @@ export function lookVariants(count: number): readonly (readonly number[])[] {
 export function lookOf({ kind, activity, ready }: Pick<Thing, "kind" | "activity" | "ready">, variants: number, time: Time): number {
 	if (!activity || !variants || kind.harvest) return 0;	// the variants of trees are seasons
 	if (activity.helpers) return 1;	// half built
-	const { inside, capacity } = activity;
+	const { inside } = activity;
 	if (!inside.length) return 0;
-	if (variants === FIELD) return (ready !== null && ready <= time ? 3 : 1) + (MEN.includes(inside[0]!) ? 0 : 1);
-	// ranches: one more animal for everybody who works. The other buildings only have the half built look
-	return variants >= capacity && variants <= MOST ? Math.min(inside.length, variants) : 0;
+	if (kind.accepts === "workers" && variants === FIELD) return (ready !== null && ready <= time ? 3 : 1) + (MEN.includes(inside[0]!) ? 0 : 1);
+	// ranches: one more animal for every one inside. The other buildings only have the half built look
+	return Array.isArray(kind.accepts) && variants <= MOST ? Math.min(inside.length, variants) : 0;
 }

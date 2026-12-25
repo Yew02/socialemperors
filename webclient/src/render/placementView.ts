@@ -3,7 +3,7 @@ import { Container, Graphics } from "pixi.js";
 import { footprint, tileX, tileY } from "./map.ts";
 import { ThingView } from "./thingView.ts";
 import type { Kind, Placement } from "../game/types.ts";
-import type { PixiAnimation, PixiAtlas, Subject } from "./thingView.ts";
+import type { PixiAnimation, PixiAtlas, StillOrMoving, Subject } from "./thingView.ts";
 
 const GRID = 4;	// tiles around the footprint
 const ALLOWED = 0x3ddc3d, FORBIDDEN = 0xff3b30;
@@ -11,9 +11,10 @@ const PICTURE = 0.6, WAITING = 0.3;	// alpha
 export const LEFT_BEHIND = 0.35;	// alpha of the building at its old place
 
 type Library = {
-	atlas(name: string): PixiAtlas;
-	choose(atlas: PixiAtlas, animation: number, shown: PixiAnimation | null): PixiAnimation | null;
+	atlas(name: string, unit: boolean): PixiAtlas;
+	choose(atlas: PixiAtlas, animation: number, shown: PixiAnimation | null, distance: number, covered: boolean): PixiAnimation | null;
 };
+type Previews = { get(name: string, distance: number): readonly StillOrMoving[] | null };
 
 export class PlacementView {
 	/** On the ground, and above all things. */
@@ -26,7 +27,7 @@ export class PlacementView {
 	get view() { return this.#view; }
 
 	/** Between begin() and end() of the library. */
-	update(placement: Placement | null, library: Library, seconds: number) {
+	update(placement: Placement | null, library: Library, previews: Previews, seconds: number) {
 		if (!placement) {
 			this.clear();
 			return;
@@ -34,14 +35,16 @@ export class PlacementView {
 		const { kind, x, y, orientation, allowed, waiting } = placement;
 		if (kind.image !== this.#kind?.image || !this.#view) {
 			this.clear();
-			this.#view = new ThingView({ kind, x, y, orientation, direction: 3, mirrored: false, animation: 0 } as { -readonly [K in keyof Subject]: Subject[K] }, library.atlas(kind.image));
+			this.#view = new ThingView({ kind, x, y, orientation, direction: 3, mirrored: false, animation: 0 } as { -readonly [K in keyof Subject]: Subject[K] }, library.atlas(kind.image, kind.unit));
 			this.root.addChild(this.#view.root);
 		}
 		this.#kind = kind;
 		const view = this.#view, { thing } = view;
 		Object.assign(thing, { kind, x, y, orientation });
 		view.move();
-		view.show(library.choose(view.atlas, 0, view.shown), seconds);
+		const stills = view.shown ? null : previews.get(kind.image, 0), animation = library.choose(view.atlas, 0, view.shown, 0, !!stills);
+		if (!animation && stills?.length) view.showMiniature(stills[view.stateOf(stills.length)]!, seconds);
+		else view.show(animation, seconds);
 		this.root.alpha = waiting ? WAITING : PICTURE;
 
 		this.ground.visible = true;

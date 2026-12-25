@@ -26,6 +26,6 @@ export function rig(name: string, groups: [number, number][], animations: number
 
 export const makeKind = (values: Partial<Kind> = {}): Kind => ({
 	id: 1, name: "", image: "", unit: false, width: 1, height: 1, orientations: 1, velocity: 0, life: 1, attack: 0, sell: null, collect: null,
-	accepts: null, trains: null, upgrade: null, worker: false, harvest: false, window: null, ...values,
+	accepts: null, trains: null, upgrade: null, worker: false, animal: false, harvest: false, window: null, ...values,
 });
-export const makeActivity = (values: Partial<Activity> = {}): Activity => ({ inside: [], capacity: 0, hours: null, amount: null, helpers: null, training: null, ...values });
+export const makeActivity = (values: Partial<Activity> = {}): Activity => ({ inside: [], capacity: 0, hours: null, amount: null, started: null, mix: null, helpers: null, training: null, ...values });

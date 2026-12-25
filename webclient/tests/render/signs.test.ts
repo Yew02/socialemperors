@@ -17,11 +17,12 @@ test("signs", () => {
 });
 
 test("progress of training and harvest", () => {
-	const training = { kind: 1, count: 2, started: 900, ready: 1100, speedUp: { resource: "cash", amount: 1 } } as const;
-	const progress = (kind = makeKind(), ready: number | null = null, activity = makeActivity()) => progressOf({ kind, ready, activity }, 1000);
+	const training = { kind: 1, count: 2, limit: 5, started: 900, ready: 1100, speedUp: { resource: "cash", amount: 1 } } as const;
+	const progress = (kind = makeKind(), ready: number | null = null, activity = makeActivity({ started: 975 })) => progressOf({ kind, ready, activity }, 1000);
 	expect(progress(makeKind(), null, makeActivity({ training }))).toBe(0.5);
 	expect(progress(makeKind(), null, makeActivity({ training: { ...training, ready: 950 } }))).toBe(1);
 	const tree = makeKind({ harvest: true, collect });
-	expect([progress(tree, 1075), progress(tree, 1000), progress(tree), progress(tree, 1500)]).toEqual([0.25, null, null, 0]);
+	expect([progress(tree, 1075), progress(tree, 1000), progress(tree), progress(tree, 1500)]).toEqual([0.25, null, null, 25 / 525]);
+	expect(progress(makeKind({ window: "mixer" }), null, makeActivity({ inside: [1, 2], training: { ...training, kind: null } }))).toBe(0.5);
 	expect(progress(makeKind({ collect }), 1050)).toBeNull();	// a mill
 });

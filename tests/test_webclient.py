@@ -2,6 +2,7 @@ import importlib.util
 import json
 import os
 import struct
+import sys
 import tempfile
 import unittest
 
@@ -72,6 +73,7 @@ class TestServe(unittest.TestCase):
 class TestPacking(unittest.TestCase):
 	def setUp(self):
 		try:
+			sys.path.append(os.path.join(REPO, "webclient", "convert"))	# it imports small.py
 			self.convert = load("webclient_convert", "convert", "convert.py")
 		except ImportError as e:
 			self.skipTest(f"converter needs {e.name}")

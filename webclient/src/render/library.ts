@@ -81,7 +81,7 @@ export class Atlas<P, V, C> {
 	users = 0;
 	prepared = -1;
 
-	constructor(readonly name: string) {}
+	constructor(readonly name: string, readonly unit?: boolean) {}
 
 	get pending() { return this.state === "empty" || this.state === "loading"; }
 
@@ -124,8 +124,11 @@ export class Library<P extends Resource, V extends Resource, C extends Resource>
 	#loadingAtlases = 0;
 	#time = 0;
 	#invisible = 0;	// things on the screen that can not be seen yet
+	#missing = 0;	// the same, and those that are only covered
+	/** No pages are loaded, because something more important is loading. */
+	paused = false;
 	#ready: (() => void)[] = [];
-	#started = false;	// everything on the screen could be seen once
+	#started = false;	// all pictures of what is on the screen were loaded once
 	#destroyed = false;
 
 	/** `onRelease` is called before a clip is destroyed: nothing may show it any more. */
@@ -137,9 +140,10 @@ export class Library<P extends Resource, V extends Resource, C extends Resource>
 		this.budget = new Budget(limit);
 	}
 
-	atlas(name: string): Atlas<P, V, C> {
+	/** `unit`: false for buildings, by default the number of states decides. */
+	atlas(name: string, unit?: boolean): Atlas<P, V, C> {
 		let atlas = this.#atlases.get(name);
-		if (!atlas) this.#atlases.set(name, atlas = new Atlas(name));
+		if (!atlas) this.#atlases.set(name, atlas = new Atlas(name, unit));
 		return atlas;
 	}
 
@@ -150,7 +154,7 @@ export class Library<P extends Resource, V extends Resource, C extends Resource>
 
 	begin() {
 		this.#time++;
-		this.#invisible = 0;
+		this.#invisible = this.#missing = 0;
 		for (const group of this.#wantedGroups) {
 			group.rank = group.layout.level;
 			group.wanted = false;
@@ -162,9 +166,9 @@ export class Library<P extends Resource, V extends Resource, C extends Resource>
 
 	/**
 	 * What a thing on the screen shows: the animation it wants, or another one while that is loading.
-	 * What has the smallest distance is loaded first.
+	 * What has the smallest distance is loaded first. `covered`: something else can be seen there until then.
 	 */
-	choose(atlas: Atlas<P, V, C>, number: number, shown: Animation<P, V, C> | null, distance = 0): Animation<P, V, C> | null {
+	choose(atlas: Atlas<P, V, C>, number: number, shown: Animation<P, V, C> | null, distance = 0, covered = false): Animation<P, V, C> | null {
 		const wanted = this.#want(atlas, number, NEEDED, distance);
 		if (wanted && (wanted.clip || this.#createClip(wanted))) return wanted;
 		let other = shown?.clip ? shown : null;
@@ -174,7 +178,10 @@ export class Library<P extends Resource, V extends Resource, C extends Resource>
 			break;
 		}
 		if (other) this.#mark(other, NEEDED, distance);
-		else if (atlas.pending || wanted && !wanted.failed) this.#invisible++;
+		else if (atlas.pending || wanted && !wanted.failed) {
+			this.#missing++;
+			if (!covered) this.#invisible++;
+		}
 		return other;
 	}
 
@@ -239,11 +246,11 @@ export class Library<P extends Resource, V extends Resource, C extends Resource>
 		for (const group of this.budget.excess()) this.#release(group);
 		this.#loadAtlases(NEEDED);
 		this.#loadAtlases(NEAR);
-		if (this.#loadGroups(NEEDED, this.#started ? MAX_PAGES : MAX_PAGES_AT_START) && this.#loadGroups(NEAR, MAX_BACKGROUND_PAGES)) this.#loadGroups(READY, MAX_BACKGROUND_PAGES);
+		if (!this.paused && this.#loadGroups(NEEDED, this.#started ? MAX_PAGES : MAX_PAGES_AT_START) && this.#loadGroups(NEAR, MAX_BACKGROUND_PAGES)) this.#loadGroups(READY, MAX_BACKGROUND_PAGES);
 		// the JSON files are small: with nothing else to do, load them before they are needed
 		if (this.#farAtlas && !this.#loadingAtlases && !this.#loadingPages && this.#started) void this.#loadAtlas(this.#farAtlas);
+		if (!this.#missing) this.#started = true;
 		if (this.#invisible > 0) return;
-		this.#started = true;
 		if (this.#ready.length) {
 			for (const done of this.#ready) done();
 			this.#ready = [];
@@ -265,7 +272,7 @@ export class Library<P extends Resource, V extends Resource, C extends Resource>
 			const data = await this.#assets.atlas(atlas.name);
 			if (this.#destroyed) return;
 			if (data) {
-				const layout = createLayout(data);
+				const layout = createLayout(data, atlas.unit);
 				atlas.groups = layout.groups.map(group => new Group(atlas.name, group));
 				atlas.animations = layout.animations.map(animation => new Animation(atlas, animation, animation.groups.map(i => atlas.groups[i]!)));
 				atlas.data = data;
