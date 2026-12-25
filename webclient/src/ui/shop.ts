@@ -1,15 +1,14 @@
 // The window with everything that can be built, arranged like the store of the original.
-import type { Dialogs } from "./dialog.ts";
 import { arrowKeys, button, element, setText } from "./dom.ts";
 import { icon } from "./icons.ts";
 import type { Icon } from "./icons.ts";
 import { RESOURCES } from "./resources.ts";
 import { texts } from "./texts.ts";
-import type { Thumbnail } from "./thumbnail.ts";
-import type { CatalogEntry, Status } from "../game/types.ts";
+import type { Windows } from "./windows.ts";
+import type { CatalogEntry, Kind, Status, Stored } from "../game/types.ts";
 
 type Category = CatalogEntry["category"];
-interface Shelf { readonly picture: Icon; readonly name: string; readonly categories: readonly Category[] }
+interface Shelf { readonly picture: Icon; readonly name: string; readonly categories: readonly Category[]; readonly storage?: boolean }
 
 const SHELVES: readonly Shelf[] = [
 	{ picture: "buildings", name: texts.buildings, categories: ["houses", "resources", "village"] },
@@ -17,6 +16,7 @@ const SHELVES: readonly Shelf[] = [
 	{ picture: "defense", name: texts.categories.defense, categories: ["defense"] },
 	{ picture: "army", name: texts.categories.army, categories: ["army"] },
 	{ picture: "wonders", name: texts.categories.other, categories: ["other"] },
+	{ picture: "storage", name: texts.storage, categories: [], storage: true },
 ];
 
 const COLUMN = 142;	// a card and the gap, see shop.css
@@ -37,7 +37,7 @@ function createBubble() {
 	return {
 		bubble,
 		hide() { bubble.hidden = true; },
-		show({ kind, left }: CatalogEntry, card: HTMLElement, cards: HTMLElement) {
+		show(kind: Kind, left: number | null, card: HTMLElement, cards: HTMLElement) {
 			const rows: [string, ...(Node | string)[]][] = [];
 			const { collect } = kind;
 			if (collect) {
@@ -62,9 +62,10 @@ function createBubble() {
 }
 
 export function createShop(
-	thumbnail: Thumbnail, dialogs: Dialogs, load: () => Promise<readonly CatalogEntry[]>,
-	status: () => Status | undefined, onChoose: (entry: CatalogEntry) => void,
+	windows: Windows, load: () => Promise<readonly CatalogEntry[]>, onChoose: (entry: CatalogEntry) => void,
 ) {
+	const { thumbnail, dispatch } = windows;
+	const status = () => windows.world()?.status;
 	// opened again with the same ones
 	let shelf = SHELVES[0]!;
 	let category: Category | null = null;	// null: all of the shelf
@@ -92,6 +93,29 @@ export function createShop(
 		return result;
 	}
 
+	/** Something in the storage: it can be placed again or sold. */
+	function stock({ kind: id, count, sell }: Stored, kind: Kind, signal: AbortSignal) {
+		const place = button("ui-blue", signal, () => {
+			close?.();
+			dispatch({ type: "startBuilding", kind, stored: true });
+		}, texts.place);
+		place.setAttribute("aria-label", `${texts.place}: ${kind.name}`);
+		const nodes: Node[] = [element("span", "ui-name", kind.name), thumbnail(kind), element("span", "ui-count", `×${texts.number(count)}`), place];
+		if (sell) {
+			const away = button("ui-plaque", signal, () => {
+				const { amount, resource } = sell;
+				windows.ask(amount > 0 ? texts.sellQuestion(texts.number(amount), texts.resources[resource]) : texts.sellNothing, kind.name,
+					() => dispatch({ type: "sellStored", kind: id }),
+					{ onClose: () => queueMicrotask(open) });	// back to the storage, when the question is gone
+			}, texts.sell);
+			away.setAttribute("aria-label", `${texts.sell}: ${kind.name}`);
+			nodes.push(away);
+		}
+		const result = element("div", "ui-card ui-stock", ...nodes);
+		if (kind.name.length > 13) result.classList.add("ui-long");
+		return result;
+	}
+
 	function wallet() {
 		const numbers = RESOURCES.map(resource => ({ resource, value: element("span", "ui-number") }));
 		const list = element("ul", "ui-wallet", ...numbers.map(({ resource, value }) => element("li", "", icon(resource, texts.resources[resource]), " ", value)));
@@ -103,7 +127,8 @@ export function createShop(
 	}
 
 	function shelves(entries: readonly CatalogEntry[], signal: AbortSignal): Node[] {
-		const present = SHELVES.filter(({ categories }) => entries.some(entry => categories.includes(entry.category)));
+		const stored = () => status()?.storage ?? [];
+		const present = SHELVES.filter(({ categories, storage }) => storage ? entries.length || stored().length : entries.some(entry => categories.includes(entry.category)));
 		if (!present.length) return [element("p", "ui-empty", texts.catalogEmpty)];
 
 		const cards = element("div", "ui-cards"), { bubble, show: showBubble, hide: hideBubble } = createBubble();
@@ -134,11 +159,11 @@ export function createShop(
 			if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) cards.scrollBy({ left: event.deltaY, behavior: "instant" });
 		}, { signal, passive: true });
 
-		let shown: readonly CatalogEntry[] = [];
+		const details = new Map<Element, Pick<CatalogEntry, "kind" | "left">>();
 		const point = (event: Event) => {
 			const target = event.target instanceof Element ? event.target.closest<HTMLElement>(".ui-card") : null;
-			const entry = target ? shown[[...cards.children].indexOf(target)] : undefined;
-			if (target && entry) showBubble(entry, target, cards);
+			const entry = target && details.get(target);
+			if (entry) showBubble(entry.kind, entry.left, target, cards);
 			else hideBubble();
 		};
 		for (const type of ["pointerover", "focusin"]) cards.addEventListener(type, point, { signal });
@@ -167,11 +192,37 @@ export function createShop(
 			}) : []);
 			if (again) pills.querySelector<HTMLElement>("[aria-pressed=true]")?.focus();
 
-			shown = entries.filter(entry => category ? entry.category === category : one.categories.includes(entry.category));
 			updates = [];
-			cards.replaceChildren(...shown.map(entry => card(entry, listeners.signal)));
+			details.clear();
 			cards.scrollLeft = 0;
 			hideBubble();
+			if (one.storage) {
+				let shown = "";
+				updates.push(() => {
+					const key = JSON.stringify(stored());
+					if (key === shown) return;
+					shown = key;
+					const focused = cards.contains(document.activeElement);
+					details.clear();
+					cards.replaceChildren(...stored().flatMap(one => {
+						const kind = windows.world()?.kind(one.kind);
+						if (!kind || one.count <= 0) return [];
+						const made = stock(one, kind, listeners.signal);
+						details.set(made, { kind, left: null });
+						return made;
+					}));
+					if (!cards.children.length) cards.append(element("p", "ui-empty-line", texts.storageEmpty));
+					if (focused) (cards.querySelector("button") ?? tabs[present.indexOf(one)])?.focus();
+					updateArrows();
+				});
+			} else {
+				cards.replaceChildren(...entries.flatMap(entry => {
+					if (category ? entry.category !== category : !one.categories.includes(entry.category)) return [];
+					const made = card(entry, listeners.signal);
+					details.set(made, entry);
+					return made;
+				}));
+			}
 			update();
 			requestAnimationFrame(() => { if (!signal.aborted) updateArrows(); });	// after the layout
 		}
@@ -185,42 +236,39 @@ export function createShop(
 		for (const one of updates) one();
 	}
 
-	return {
-		open() {
-			close = dialogs.open({
-				title: texts.build,
-				className: "ui-shop",
-				content(signal) {
-					const purse = wallet();
-					updateWallet = purse.update;
-					updateWallet();
-					const box = element("div", "ui-shelves");
-					box.setAttribute("aria-live", "polite");
-					const fill = async () => {
-						const hadFocus = box.contains(document.activeElement);
-						box.replaceChildren(element("p", "ui-empty", texts.catalogLoading));
-						if (hadFocus) box.closest<HTMLElement>(".ui-dialog")?.focus();	// the button is gone
-						try {
-							const entries = await load();
-							if (signal.aborted) return;
-							box.removeAttribute("aria-live");	// nobody wants to hear all cards
-							const dialog = box.closest(".ui-dialog"), waiting = document.activeElement === dialog;
-							box.replaceChildren(...shelves(entries, signal));
-							if (waiting) box.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
-						} catch (error) {
-							if (signal.aborted) return;
-							console.error(error);
-							box.replaceChildren(element("div", "ui-empty", element("p", "", texts.catalogError), button("ui-brown", signal, fill, texts.retry)));
-						}
-					};
-					void fill();
-					return { nodes: [purse.list, box] };
-				},
-				onClose: () => { close = null; updates = []; updateWallet = () => {}; },
-			});
-		},
-		/** After the resources or the level changed. */
-		update,
-		close: () => close?.(),
-	};
+	function open() {
+		if (!windows.world() || windows.busy()) return;
+		close = windows.open({
+			title: texts.build,
+			className: "ui-shop",
+			content(signal) {
+				const purse = wallet();
+				updateWallet = purse.update;
+				updateWallet();
+				const box = element("div", "ui-shelves");
+				box.setAttribute("aria-live", "polite");
+				const fill = async () => {
+					const hadFocus = box.contains(document.activeElement);
+					box.replaceChildren(element("p", "ui-empty", texts.catalogLoading));
+					if (hadFocus) box.closest<HTMLElement>(".ui-dialog")?.focus();	// the button is gone
+					try {
+						const entries = await load();
+						if (signal.aborted) return;
+						box.removeAttribute("aria-live");	// nobody wants to hear all cards
+						const dialog = box.closest(".ui-dialog"), waiting = document.activeElement === dialog;
+						box.replaceChildren(...shelves(entries, signal));
+						if (waiting) box.querySelector<HTMLElement>("[aria-selected=true]")?.focus();
+					} catch (error) {
+						if (signal.aborted) return;
+						console.error(error);
+						box.replaceChildren(element("div", "ui-empty", element("p", "", texts.catalogError), button("ui-brown", signal, fill, texts.retry)));
+					}
+				};
+				void fill();
+				return { nodes: [purse.list, box], update };
+			},
+			onClose: () => { close = null; updates = []; updateWallet = () => {}; },
+		});
+	}
+	return { open };
 }

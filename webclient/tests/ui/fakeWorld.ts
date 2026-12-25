@@ -1,30 +1,39 @@
 // A small World that only does what a test tells it to.
 import { vi } from "vitest";
 import { createUi } from "../../src/ui/ui.ts";
-import type { Action, CatalogEntry, GameEvent, Kind, Placement, Status, Thing, World } from "../../src/game/types.ts";
+import type { Action, Activity, CatalogEntry, GameEvent, Kind, Placement, Status, Thing, World } from "../../src/game/types.ts";
 import type { UiOptions } from "../../src/ui/types.ts";
 
 export const EVIL = '<img src=x onerror="alert(1)">';
 
 export const kind = (part: Partial<Kind> = {}): Kind => ({
 	id: 1, name: "Mill I", image: "mill", unit: false, width: 2, height: 3, orientations: 2, velocity: 0, life: 1200, attack: 0,
-	sell: { resource: "wood", amount: 5 }, collect: { resource: "food", amount: 250, seconds: 21600 }, ...part,
+	sell: { resource: "wood", amount: 5 }, collect: { resource: "food", amount: 250, seconds: 21600 },
+	accepts: null, trains: null, upgrade: null, worker: false, harvest: false, window: null, ...part,
 });
 export const knight = kind({ id: 2, name: "Knight", image: "knight", unit: true, attack: 35, life: 90, collect: null, sell: null });
+export const villager = kind({ id: 3, name: "Villager", image: "villager", unit: true, worker: true, collect: null });
+export const activity = (part: Partial<Activity> = {}): Activity => ({
+	inside: [], capacity: 0, hours: null, amount: null, helpers: null, training: null, ...part,
+});
 export const entry = (part: Partial<CatalogEntry> = {}): CatalogEntry => ({
 	kind: kind(), price: { resource: "gold", amount: 100 }, level: 1, category: "houses", left: null, ...part,
 });
 export const STATUS: Status = {
 	player: { id: "7", name: "Arthur" }, readOnly: false, level: 12, xp: 1500, levelStart: 0, nextLevel: 6000,
 	resources: { gold: 1234567, wood: 200, stone: 30, food: 4000, cash: 5 },
+	population: { used: 8, limit: 20 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null,
 };
 
 /** The parts of a World that are only read can be written here. */
 export type FakeWorld = { -readonly [K in keyof Omit<World, "things">]: World[K] } & {
+	readonly kinds: Map<number, Kind>;
 	readonly things: Map<number, Thing>;
 	emit(event: GameEvent): void;
 	readonly listeners: Set<(event: GameEvent) => void>;
 	put(id: number, kind: Kind, ready?: number | null, own?: boolean): Thing;
+	/** The answer of the server: the thing is another object then. */
+	alter(id: number, part: Partial<Thing>): void;
 	select(...ids: number[]): void;
 	place(placement: Partial<Placement> | null): void;
 	change(status: Partial<Status>): void;
@@ -32,7 +41,9 @@ export type FakeWorld = { -readonly [K in keyof Omit<World, "things">]: World[K]
 
 export function fakeWorld(status: Partial<Status> = {}): FakeWorld {
 	const things = new Map<number, Thing>(), listeners = new Set<(event: GameEvent) => void>();
+	const kinds = new Map([kind(), knight, villager].map(one => [one.id, one]));
 	return {
+		kinds, kind: id => kinds.get(id) ?? null,
 		size: 100, land: [], status: { ...STATUS, ...status }, things, selection: new Set(), placement: null, listeners,
 		time: () => Date.now() / 1000,
 		dispatch: () => { throw new Error("the ui must use options.dispatch"); },
@@ -40,13 +51,18 @@ export function fakeWorld(status: Partial<Status> = {}): FakeWorld {
 		listen(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
 		emit(event) { for (const listener of [...listeners]) listener(event); },
 		put(id, kind, ready = null, own = true) {
-			const thing: Thing = { id, kind, ready, own, x: 5, y: 5, orientation: 0, direction: 0, mirrored: false, animation: 0 };
+			const thing: Thing = { id, kind, ready, own, activity: null, x: 5, y: 5, orientation: 0, direction: 0, mirrored: false, animation: 0 };
 			things.set(id, thing);
 			return thing;
 		},
+		alter(id, part) {
+			const thing = { ...things.get(id)!, ...part };
+			things.set(id, thing);
+			this.emit({ type: "changed", thing });
+		},
 		select(...ids) { this.selection = new Set(ids); this.emit({ type: "selection" }); },
 		place(part) {
-			this.placement = part && { kind: kind(), thing: null, x: 1, y: 1, orientation: 0, allowed: true, waiting: false, ...part };
+			this.placement = part && { kind: kind(), thing: null, stored: false, x: 1, y: 1, orientation: 0, allowed: true, waiting: false, ...part };
 			this.emit({ type: "placement" });
 		},
 		change(part) { this.status = { ...this.status, ...part }; this.emit({ type: "status" }); },

@@ -29,7 +29,7 @@ export function createPlacementBar(thumbnail: Thumbnail, priceOf: (kind: Kind) =
 				shown = null;
 				return;
 			}
-			const { kind, thing, allowed, waiting } = placement;
+			const { kind, thing, stored, allowed, waiting } = placement;
 			if (kind !== shown) {
 				shown = kind;
 				picture.replaceChildren(thumbnail(kind));
@@ -38,8 +38,8 @@ export function createPlacementBar(thumbnail: Thumbnail, priceOf: (kind: Kind) =
 				price.replaceChildren(...cost ? [texts.cost, " ", icon(cost.resource, texts.resources[cost.resource]), " ", texts.number(cost.amount)] : []);
 				rotate.hidden = kind.orientations <= 1;
 			}
-			price.hidden = thing !== null || !price.hasChildNodes();
-			setText(what, thing ? texts.placingMove : texts.placingNew);
+			price.hidden = thing !== null || stored || !price.hasChildNodes();
+			setText(what, thing ? texts.placingMove : stored ? texts.fromStorage : texts.placingNew);
 			setText(state, waiting ? texts.waiting : allowed ? texts.allowed : texts.notAllowed);
 			state.classList.toggle("ui-bad", !allowed && !waiting);
 			rotate.disabled = waiting;

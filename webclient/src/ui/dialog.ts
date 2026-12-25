@@ -23,8 +23,9 @@ export interface Dialogs {
 /**
  * @param behind everything else, can not be used while a dialog is open
  * @param fallback gets the focus if the element that had it before is gone
+ * @param onIdle called after a dialog was closed and no other one took its place
  */
-export function createDialogs(behind: readonly HTMLElement[], fallback: () => HTMLElement, signal: AbortSignal): Dialogs {
+export function createDialogs(behind: readonly HTMLElement[], fallback: () => HTMLElement, signal: AbortSignal, onIdle?: () => void): Dialogs {
 	const layer = element("div", "ui-layer");
 	layer.hidden = true;
 	let current: { readonly options: DialogOptions; readonly listeners: AbortController } | null = null;
@@ -46,6 +47,7 @@ export function createDialogs(behind: readonly HTMLElement[], fallback: () => HT
 		// It was removed or hidden meanwhile.
 		if (target && document.activeElement !== target) fallback().focus();
 		before = null;
+		onIdle?.();
 	}
 
 	layer.addEventListener("click", event => {

@@ -21,8 +21,16 @@ export function createNotices(dialogs: Dialogs, onReload: () => void) {
 	const hideRefused = () => refused.remove();
 	const hideCollected = () => { sums.clear(); collected.remove(); };
 
+	function say(text: string) {
+		setText(refused, text);
+		box.append(refused);
+		clearTimeout(refusedTimer);
+		refusedTimer = setTimeout(hideRefused, REFUSED_MS);
+	}
+
 	return {
 		box,
+		say,
 		refuse(reason: Refusal, resource?: Resource) {
 			if (reason === "takenOver" || reason === "offline") {
 				// Several commands can fail together. That the village is open elsewhere explains more.
@@ -40,10 +48,7 @@ export function createNotices(dialogs: Dialogs, onReload: () => void) {
 				lost = { reason, close };
 				return;
 			}
-			setText(refused, reason === "notEnough" && resource ? texts.missingResource(texts.resources[resource]) : texts.refusals[reason]);
-			box.append(refused);
-			clearTimeout(refusedTimer);
-			refusedTimer = setTimeout(hideRefused, REFUSED_MS);
+			say(reason === "notEnough" && resource ? texts.missingResource(texts.resources[resource]) : texts.refusals[reason]);
 		},
 		collect({ resource, amount }: Price) {
 			sums.set(resource, (sums.get(resource) ?? 0) + amount);

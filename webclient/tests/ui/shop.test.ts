@@ -64,7 +64,7 @@ test("choosing one closes the shop and starts to build", async () => {
 test("categories", async () => {
 	await open(entry({ category: "decorations", kind: kind({ name: "Tree" }) }), entry(), entry({ category: "other", kind: kind({ name: "Nest" }) }));
 	expect(tabs().map(tab => [tab.textContent, tab.getAttribute("aria-selected"), tab.tabIndex]))
-		.toEqual([["Buildings", "true", 0], ["Decorations", "false", -1], ["Wonders", "false", -1]]);
+		.toEqual([["Buildings", "true", 0], ["Decorations", "false", -1], ["Wonders", "false", -1], ["Storage", "false", -1]]);
 	expect(document.activeElement).toBe(tabs()[0]);
 	tabs()[1]!.click();
 	expect(cards().map(card => card.querySelector(".ui-name")!.textContent)).toEqual(["Tree"]);
@@ -73,8 +73,12 @@ test("categories", async () => {
 	expect(document.activeElement).toBe(tabs()[2]);
 	expect(t.find("[role=tabpanel]")!.textContent).toContain("Nest");
 	press(tabs()[2]!, "ArrowRight");
+	expect(document.activeElement).toBe(tabs()[3]);
+	expect(t.find("[role=tabpanel]")!.textContent).toBe("Your storage is empty.");
+	press(tabs()[3]!, "ArrowRight");
 	expect(document.activeElement).toBe(tabs()[0]);
 	press(tabs()[0]!, "End");
+	press(tabs()[3]!, "ArrowLeft");
 
 	t.find(".ui-shop .ui-close")!.click();
 	t.find(".ui-build")!.click();
@@ -191,4 +195,34 @@ test("the arrows turn the pages", async () => {
 	expect(scroll()).toEqual([700, false, true]);
 	previous!.click();
 	expect(scroll()).toEqual([274, false, false]);
+});
+
+test("the storage: placing, selling and what changes meanwhile", async () => {
+	start(async () => [entry()]);
+	const tower = kind({ id: 9, name: "Tower", image: "tower" });
+	world.kinds.set(9, tower);
+	world.change({ storage: [{ kind: 9, count: 2, sell: { resource: "stone", amount: 7 } }, { kind: 2, count: 1, sell: null }, { kind: 77, count: 1, sell: null }] });
+	t.find(".ui-build")!.focus();
+	t.find(".ui-build")!.click();
+	await settle();
+	t.button("[role=tablist]", "Storage")!.click();
+	expect(cards().map(one => one.getAttribute("aria-label"))).toEqual(["Place: Tower", "Sell: Tower", "Place: Knight"]);	// 77 is unknown
+	const tile = t.find(".ui-stock")!;
+	world.change({ level: 13 });
+	expect(t.find(".ui-stock")).toBe(tile);	// not built again
+
+	cards()[1]!.click();
+	expect(t.dialog()!.textContent).toContain("Do you really want to sell this for 7 stone?");
+	t.button("[role=alertdialog]", "YES")!.click();
+	expect(t.actions()).toEqual([{ type: "sellStored", kind: 9 }]);
+	await settle();
+	expect(t.find("[aria-selected=true]")!.textContent).toBe("Storage");	// back in the shop
+	world.change({ storage: [{ kind: 9, count: 1, sell: { resource: "stone", amount: 7 } }] });
+	expect(t.text(".ui-stock .ui-count")).toBe("×1");
+
+	cards()[0]!.click();
+	expect(t.dialog()).toBeNull();
+	expect(t.actions().at(-1)).toEqual({ type: "startBuilding", kind: tower, stored: true });
+	world.place({ kind: tower, stored: true });
+	expect([t.text(".ui-what"), t.text(".ui-placement .ui-price")]).toEqual(["From storage", null]);
 });

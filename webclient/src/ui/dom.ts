@@ -17,10 +17,47 @@ export function button(className: string, signal: AbortSignal, onClick: () => vo
 	return result;
 }
 
+const BUSY_MS = 700;
+
+/**
+ * A button for an order to the server: it looks pressed for a moment and does not take a second click by mistake.
+ * Not for orders that are often given several times in a row, see `quick`.
+ */
+export function order(className: string, signal: AbortSignal, onClick: () => void, ...children: (Node | string)[]) {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	const result = button(className, signal, () => {
+		if (result.getAttribute("aria-disabled") === "true" || result.getAttribute("aria-busy") === "true") return;
+		result.setAttribute("aria-busy", "true");
+		timer = setTimeout(() => result.removeAttribute("aria-busy"), BUSY_MS);
+		onClick();
+	}, ...children);
+	signal.addEventListener("abort", () => clearTimeout(timer), { once: true });
+	return result;
+}
+
+/** A button for an order that can be given again at once. It only flashes. */
+export function quick(className: string, signal: AbortSignal, onClick: () => void, ...children: (Node | string)[]) {
+	const result = button(className, signal, () => {
+		if (result.getAttribute("aria-disabled") === "true") return;
+		result.classList.remove("ui-pressed");
+		void result.offsetWidth;	// or the animation would not start again
+		result.classList.add("ui-pressed");
+		onClick();
+	}, ...children);
+	return result;
+}
+
+/** The button does nothing and says why, but can still get the focus. null: it works */
+export function block(target: HTMLElement, reason: string | null) {
+	target.setAttribute("aria-disabled", String(reason !== null));
+	if (reason) target.dataset.tip = reason;
+	else delete target.dataset.tip;
+}
+
 /** A button that is a picture with a word below it, like the tools of the original. */
-export function tool(name: Icon, signal: AbortSignal, onClick: () => void, label: string, key?: string) {
+export function tool(name: Icon, signal: AbortSignal, onClick: () => void, label: string, key?: string, create = button) {
 	const word = element("span", "ui-word", label);
-	const result = button("ui-tool", signal, onClick, icon(name), word);
+	const result = create("ui-tool", signal, onClick, icon(name), word);
 	if (key) word.append(" ", element("kbd", "", key));
 	return result;
 }

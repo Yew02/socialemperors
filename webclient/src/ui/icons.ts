@@ -3,35 +3,61 @@ import attack from "./original/attack.webp";
 import cash from "./original/cash.webp";
 import food from "./original/food.webp";
 import gold from "./original/gold.webp";
+import largeCash from "./original/large-cash.webp";
+import largeFood from "./original/large-food.webp";
+import largeGold from "./original/large-gold.webp";
+import largeStone from "./original/large-stone.webp";
+import largeWood from "./original/large-wood.webp";
 import move from "./original/move.webp";
+import people from "./original/people.webp";
+import place from "./original/place.webp";
 import remove from "./original/remove.webp";
 import rotate from "./original/rotate.webp";
 import speed from "./original/speed.webp";
 import stone from "./original/stone.webp";
+import store from "./original/store.webp";
 import army from "./original/tab-army.webp";
 import buildings from "./original/tab-buildings.webp";
 import decorations from "./original/tab-decorations.webp";
 import defense from "./original/tab-defense.webp";
+import storage from "./original/tab-storage.webp";
 import wonders from "./original/tab-wonders.webp";
 import tick from "./original/tick.webp";
 import timer from "./original/timer.webp";
 import unit from "./original/unit.webp";
+import upgrade from "./original/upgrade.webp";
 import wood from "./original/wood.webp";
+import worker from "./original/worker.webp";
 import { element } from "./dom.ts";
 import type { Resource } from "../game/types.ts";
 
 const PICTURES = {
 	gold, wood, stone, food, cash, attack, speed, timer, move, rotate, remove, tick, unit,
-	buildings, decorations, defense, army, wonders,
+	people, place, worker, store, upgrade, buildings, decorations, defense, army, storage, wonders,
 } satisfies Record<Resource, string> & Record<string, string>;
 
 export type Icon = keyof typeof PICTURES;
 
-/** Without a label it is hidden from screen readers: the text next to it says the same. */
-export function icon(name: Icon, label = "") {
-	const picture = element("img", `ui-icon ui-icon-${name}`);
-	picture.src = PICTURES[name];
+const LARGE: Readonly<Record<Resource, string>> = { gold: largeGold, wood: largeWood, stone: largeStone, food: largeFood, cash: largeCash };
+/** Villagers at work, four for each resource: gold-0.jpg to stone-3.jpg */
+const PHOTOS = import.meta.glob<string>("./original/*-?.jpg", { eager: true, import: "default", query: "?url" });
+
+function image(address: string, className: string, label: string) {
+	const picture = element("img", className);
+	picture.src = address;
 	picture.alt = label;
 	picture.draggable = false;
 	return picture;
+}
+
+/** Without a label it is hidden from screen readers: the text next to it says the same. */
+export function icon(name: Icon, label = "") {
+	return image(PICTURES[name], `ui-icon ui-icon-${name}`, label);
+}
+
+export const largeIcon = (resource: Resource, label = "") => image(LARGE[resource], "ui-large", label);
+
+/** The more, the higher the number. */
+export function workPhoto(resource: Resource, amount: number) {
+	return image(PHOTOS[`./original/${resource}-${Math.min(3, amount)}.jpg`] ?? LARGE[resource], "ui-photo", "");
 }

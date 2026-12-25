@@ -1,9 +1,12 @@
 // The user interface on top of the canvas, plain HTML. This file puts the parts together.
 import "./ui.css";
 import "./shop.css";
+import "./windows.css";
 import { createDeveloperPanel, decimals } from "./developer.ts";
 import { createDialogs } from "./dialog.ts";
 import { button, element } from "./dom.ts";
+import { openLand } from "./land.ts";
+import { createLevelUps } from "./levelUp.ts";
 import { createNotices } from "./notices.ts";
 import { createPlacementBar } from "./placement.ts";
 import { choosePlayer } from "./players.ts";
@@ -12,7 +15,8 @@ import { createSelectionPanel } from "./selection.ts";
 import { createShop } from "./shop.ts";
 import { texts } from "./texts.ts";
 import { createThumbnails } from "./thumbnail.ts";
-import type { GameEvent, Price, World } from "../game/types.ts";
+import { createWindows } from "./windows.ts";
+import type { Action, GameEvent, Price, World } from "../game/types.ts";
 import type { CreateUi, Message } from "./types.ts";
 
 const NAMES = 5;	// missing pictures in a message
@@ -36,7 +40,15 @@ function describe(message: Message): string {
 }
 
 export const createUi: CreateUi = (parent, options) => {
-	const { dispatch } = options;
+	let calling = false;	// a villager, the game answers at once if there is none
+	function dispatch(action: Action) {
+		calling = action.type === "callWorker";
+		try {
+			options.dispatch(action);
+		} finally {
+			calling = false;
+		}
+	}
 	const listeners = new AbortController(), { signal } = listeners;
 	let world: World | null = null, stopListening: (() => void) | null = null;
 
@@ -65,18 +77,22 @@ export const createUi: CreateUi = (parent, options) => {
 	const build = button("ui-build", signal, () => shop.open());	// the word is in the picture
 	build.setAttribute("aria-label", texts.build);
 	build.hidden = true;
+	const land = button("ui-expand", signal, () => openLand(windows), element("span", "ui-word", texts.expand));
+	land.hidden = true;
 
-	const dialogs = createDialogs([main], () => build, signal);
+	const dialogs = createDialogs([main], () => build, signal, () => levelUps.next());
+	const windows = createWindows(dialogs, thumbnail, dispatch, () => world);
+	const levelUps = createLevelUps(windows, dialogs);
 	const prices = new Map<number, Price>();	// of what was chosen in the shop, a placement does not know it
-	const shop = createShop(thumbnail, dialogs, async () => options.loadCatalog(), () => world?.status, ({ kind, price }) => {
+	const shop = createShop(windows, async () => options.loadCatalog(), ({ kind, price }) => {
 		prices.set(kind.id, price);
 		dispatch({ type: "startBuilding", kind });
 	});
-	const selection = createSelectionPanel(thumbnail, dialogs, dispatch);
+	const selection = createSelectionPanel(windows);
 	const placement = createPlacementBar(thumbnail, kind => prices.get(kind.id), dispatch, signal);
 	const notices = createNotices(dialogs, options.onReload);
-	// The scroll at the bottom, with room at the right for more buttons of the original: gifts, quests, tools...
-	const dock = element("div", "ui-dock", selection.panel, placement.panel, build);
+	// The scroll at the bottom, with room at the right for more buttons of the original: gifts, tools...
+	const dock = element("div", "ui-dock", selection.panel, placement.panel, build, land);
 	dock.hidden = true;
 	bottom.append(status, notices.box, dock);
 
@@ -96,7 +112,6 @@ export const createUi: CreateUi = (parent, options) => {
 		resources.show(status);
 		dock.hidden = false;
 		badge.hidden = !status.readOnly;
-		shop.update();
 	}
 	/** The lower part of the screen. */
 	function showBottom(game: World) {
@@ -104,6 +119,7 @@ export const createUi: CreateUi = (parent, options) => {
 		placement.show(game.placement);
 		selection.show();
 		build.hidden = game.status.readOnly || game.placement !== null;
+		land.hidden = build.hidden || !game.status.landOffer;
 		if (!inside) return;
 		// What had the focus can be gone, and the keys for the placement are heard in its bar.
 		if (game.placement && !before) placement.panel.focus();
@@ -113,14 +129,22 @@ export const createUi: CreateUi = (parent, options) => {
 		if (event.type === "added") return;	// can not be selected yet, and there can be many
 		if (event.type === "status") showStatus(game);
 		if (event.type === "collected") notices.collect(event.gained);
-		if (event.type === "refused") notices.refuse(event.reason, event.resource);
+		if (event.type === "refused") {
+			if (calling && event.reason === "notFound") notices.say(texts.noWorker);
+			else notices.refuse(event.reason, event.resource);
+		}
 		showBottom(game);
+		windows.update();
+		if (event.type === "selection") selection.offerHours();
+		if (event.type === "levelUp") levelUps.add(event.levels);
+		else levelUps.next();	// perhaps the placement is over
 	}
 	function detach() {
 		stopListening?.();
 		stopListening = null;
 		world = null;
-		shop.close();
+		levelUps.stop();
+		windows.close();
 		selection.stop();
 		notices.stop();
 		resources.stop();

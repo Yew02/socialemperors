@@ -85,7 +85,7 @@ test("a building that counts down until it can be collected", () => {
 	expect(t.text(".ui-selection")).toContain("Earns:  250");
 	expect(t.text(".ui-selection")).not.toContain("Attack");
 	expect(t.find<HTMLImageElement>(".ui-selection .ui-thumb img")!.getAttribute("src")).toBe("thumbs/mill.jpg");
-	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Collect", "Move", "Sell"]);
+	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Collect", "Move", "Put in storage", "Sell"]);
 	const collect = t.button(".ui-selection", "Collect")!;
 	expect([t.text(".ui-ready"), collect.disabled]).toEqual(["Next Collection: 1 min 2 s", true]);
 	vi.advanceTimersByTime(1000);
@@ -113,7 +113,7 @@ test("a building that produces nothing and can not be sold", () => {
 	world.put(1, kind({ collect: null, sell: null }));
 	world.select(1);
 	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Move"]);
-	expect(t.find(".ui-ready")).toBeNull();
+	expect(t.text(".ui-ready")).toBeNull();
 	t.button(".ui-selection", "Move")!.click();
 	expect(t.actions()).toEqual([{ type: "startMoving", id: 1 }]);
 });
@@ -132,7 +132,8 @@ test("what belongs to somebody else can only be looked at", () => {
 	world.put(1, knight, null, false);
 	world.put(2, kind(), now() - 5, false);
 	world.select(1);
-	expect(t.text(".ui-selection")).toBe("KnightLife 90 35 0");
+	expect(t.text(".ui-selection")).toContain("KnightLife 90 35 0");
+	expect(t.text(".ui-walk")).toBeNull();
 	expect(t.find(".ui-selection .ui-thumb img")).not.toBeNull();
 	world.select(2);
 	expect(t.text(".ui-selection")).toContain("Mill I");
@@ -142,7 +143,7 @@ test("what belongs to somebody else can only be looked at", () => {
 	world.select(2);
 	world.put(2, kind(), now() - 5);	// a building that was busy is free again
 	world.emit({ type: "status" });
-	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Collect", "Move", "Sell"]);
+	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Collect", "Move", "Put in storage", "Sell"]);
 });
 
 test("several things are counted by kind", () => {
@@ -266,7 +267,7 @@ test("keys on a button of the interface work like on the map, but only once", ()
 
 const REFUSALS: Record<Exclude<Refusal, "takenOver" | "offline">, RegExp> = {
 	notFound: /not in your Empire/, occupied: /in the way/, outside: /not your land/, notEnough: /enough resources/, notReady: /Not ready/,
-	level: /level is too low/, limit: /more buildings of this kind/, notAllowed: /not possible/, readOnly: /Read only/,
+	level: /level is too low/, population: /Build more houses/, full: /no room inside/, limit: /more of this kind/, notAllowed: /not possible/, readOnly: /Read only/,
 };
 test.each(Object.entries(REFUSALS))("refusal %s", (reason, text) => {
 	attach();
@@ -341,7 +342,7 @@ test("the focus is not lost when the panel with the button goes away", () => {
 	world.select(1);
 	t.button(".ui-selection", "Move")!.focus();
 	world.selection = new Set();
-	world.placement = { kind: kind(), thing: world.things.get(1)!, x: 1, y: 1, orientation: 0, allowed: true, waiting: false };
+	world.placement = { kind: kind(), thing: world.things.get(1)!, stored: false, x: 1, y: 1, orientation: 0, allowed: true, waiting: false };
 	world.emit({ type: "selection" });	// the game reports this first
 	world.emit({ type: "placement" });
 	expect(document.activeElement).toBe(t.find(".ui-placement"));

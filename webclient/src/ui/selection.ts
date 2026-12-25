@@ -1,19 +1,24 @@
 // The panel at the bottom: what is selected, and what can be done with it.
-import type { Dialogs } from "./dialog.ts";
-import { button, element, setText, tool } from "./dom.ts";
+import { element, order, tool } from "./dom.ts";
+import { openHours } from "./hours.ts";
 import { icon } from "./icons.ts";
 import { texts } from "./texts.ts";
-import type { Thumbnail } from "./thumbnail.ts";
-import type { Action, Kind, Price, Thing, World } from "../game/types.ts";
+import { trainingPart } from "./training.ts";
+import { openUpgrade } from "./upgrade.ts";
+import { placesPart, productionPart, windowPart } from "./work.ts";
+import type { Part, PartContext } from "./part.ts";
+import type { Update, Windows } from "./windows.ts";
+import type { Kind, Thing, World } from "../game/types.ts";
 
 interface Content {
 	readonly key: string;
 	readonly nodes: readonly Node[];
 	/** Only what changes while the same things are selected. */
-	readonly update?: () => void;
+	readonly update?: Update;
 }
 
-export function createSelectionPanel(thumbnail: Thumbnail, dialogs: Dialogs, dispatch: (action: Action) => void) {
+export function createSelectionPanel(windows: Windows) {
+	const { thumbnail, dispatch } = windows;
 	const panel = element("section", "ui-selection ui-info-box");
 	panel.setAttribute("aria-label", texts.selection);
 	panel.hidden = true;
@@ -21,24 +26,13 @@ export function createSelectionPanel(thumbnail: Thumbnail, dialogs: Dialogs, dis
 	let content: Content | null = null;
 	let listeners = new AbortController();
 	let timer: ReturnType<typeof setTimeout> | undefined;
-	let asked: { readonly id: number; readonly close: () => void } | null = null;	// the question before selling
+	let offered: number | null = null;	// the building for which the choice of the hours opened by itself
 
-	function askToSell(thing: Thing, sell: Price) {
-		const close = dialogs.open({
-			title: sell.amount > 0 ? texts.sellQuestion(texts.number(sell.amount), texts.resources[sell.resource]) : texts.sellNothing,
-			className: "ui-question",
-			alert: true,
-			content(signal, close) {
-				const no = button("ui-brown", signal, close, texts.no);
-				const yes = button("ui-brown", signal, () => {
-					close();
-					dispatch({ type: "sell", id: thing.id });
-				}, texts.yes);
-				return { nodes: [element("p", "", thing.kind.name), element("div", "ui-buttons", yes, no)], focus: no };
-			},
-			onClose: () => { asked = null; },
-		});
-		asked = { id: thing.id, close };
+	function askToSell({ id, kind }: Thing) {
+		const { sell } = kind;
+		if (!sell) return;
+		windows.ask(sell.amount > 0 ? texts.sellQuestion(texts.number(sell.amount), texts.resources[sell.resource]) : texts.sellNothing,
+			kind.name, () => dispatch({ type: "sell", id }), { valid: () => world?.things.get(id)?.kind === kind });
 	}
 
 	function fact(name: "attack" | "speed", value: number) {
@@ -53,53 +47,65 @@ export function createSelectionPanel(thumbnail: Thumbnail, dialogs: Dialogs, dis
 			element("span", "ui-life", element("span", "ui-hidden", `${texts.life} `), texts.number(kind.life)));
 	}
 
-	/** What it earns, and the time until then. */
-	function production(game: World, thing: Thing, orders: boolean) {
-		const { collect } = thing.kind, info: Node[] = [];
-		if (collect) {
-			const earns = element("p", "ui-earns", texts.earns, " ", icon(collect.resource, texts.resources[collect.resource]), " ", texts.number(collect.amount));
-			earns.title = texts.produces(texts.number(collect.amount), texts.resources[collect.resource], texts.duration(collect.seconds));
-			info.push(earns);
+	function toolsPart({ id, thing, signal, orders }: PartContext): Part {
+		const { kind } = thing(), tools: HTMLElement[] = [];
+		if (!kind.unit) tools.push(tool("move", signal, () => dispatch({ type: "startMoving", id }), texts.move));
+		if (kind.upgrade) tools.push(tool("upgrade", signal, () => openUpgrade(windows, id), texts.upgrade));
+		if (kind.sell && !kind.unit) {
+			const store = tool("store", signal, () => dispatch({ type: "store", id }), texts.store, undefined, order);
+			store.classList.add("ui-lettered");
+			store.dataset.tip = texts.store;
+			tools.push(store);
 		}
-		const bar = element("span", "ui-fill"), clock = element("div", "ui-time", bar), state = element("p", "ui-ready");
-		const gather = button("ui-green", listeners.signal, () => dispatch({ type: "collect", id: thing.id }), texts.collect);
-		info.push(clock, state);
-		if (orders) info.push(gather);
-		const update = () => {
-			// The game may replace the object, only the number stays.
-			const ready = game.things.get(thing.id)?.ready ?? null, rest = ready === null ? null : Math.max(0, ready - game.time());
-			clock.hidden = state.hidden = gather.hidden = rest === null;
-			gather.disabled = rest !== 0;
-			if (rest === null) return;
-			setText(state, rest > 0 ? texts.readyIn(texts.duration(rest)) : texts.ready);
-			bar.style.clipPath = `inset(0 ${(rest / Math.max(collect?.seconds ?? 0, rest, 1) * 100).toFixed(1)}% 0 0)`;
-			if (rest > 0) timer = setTimeout(show, Math.max(50, (rest % 1 || 1) * 1000));	// when the text changes
+		if (kind.sell) tools.push(tool("remove", signal, () => askToSell(thing()), texts.sell));
+		const box = element("div", "ui-tools", ...tools);
+		return {
+			nodes: orders && tools.length ? [box] : [],
+			update() { box.hidden = !thing().own; },
 		};
-		return { info, update };
 	}
 
-	/** @param orders the player can do something with it */
-	function single(game: World, thing: Thing, key: string, orders: boolean): Content {
-		const { kind } = thing, { signal } = listeners;
-		const info = element("div", "ui-info"), tools = element("div", "ui-tools");
-		if (kind.unit || kind.attack > 0) {
+	function single(game: World, first: Thing, key: string): Content {
+		const { id, kind } = first, orders = !game.status.readOnly;
+		const context: PartContext = {
+			game, id, windows, dispatch, orders, signal: listeners.signal,
+			thing: () => game.things.get(id) ?? first,
+		};
+		const info = element("div", "ui-info"), parts: Part[] = [], beside: Part[] = [];
+		if (kind.unit || kind.attack > 0 && !kind.harvest) {
 			const facts = element("ul", "ui-facts", fact("attack", kind.attack));
 			if (kind.unit) facts.append(fact("speed", kind.velocity));
 			info.append(facts);
 		}
-		let update: (() => void) | undefined;
-		if (kind.collect || thing.ready !== null) {
-			const part = production(game, thing, orders);
-			info.append(...part.info);
-			update = part.update;
+		if (kind.trains !== null) parts.push(trainingPart(context));
+		else if (!kind.unit) parts.push(productionPart(context));
+		if (kind.window) parts.push(windowPart(context));
+		if (kind.unit) {
+			const hint = element("p", "ui-walk", texts.walkHint);
+			parts.push({ nodes: [hint], update() { hint.hidden = !context.thing().own; } });
 		}
-		if (kind.unit && thing.own) info.append(element("p", "ui-walk", texts.walkHint));
-		if (orders) {
-			if (!kind.unit) tools.append(tool("move", signal, () => dispatch({ type: "startMoving", id: thing.id }), texts.move));
-			const { sell } = kind;
-			if (sell) tools.append(tool("remove", signal, () => askToSell(thing, sell), texts.sell));
-		}
-		return { key, nodes: [element("h2", "ui-title", kind.name), portrait(kind), info, ...tools.childElementCount ? [tools] : []], update };
+		if (kind.accepts && kind.window !== "unitStorage") beside.push(placesPart(context));
+		if (kind.harvest && orders) beside.push(harvestPart(context));
+		const tools = toolsPart(context);
+		info.append(...parts.flatMap(({ nodes }) => nodes));
+		const all = [...parts, ...beside, tools];
+		return {
+			key,
+			nodes: [element("h2", "ui-title", kind.name), portrait(kind),
+				element("div", "ui-middle-part", info, ...beside.flatMap(({ nodes }) => nodes)), ...tools.nodes],
+			update() {
+				const delays = all.map(({ update }) => update()).filter(delay => typeof delay === "number");
+				if (delays.length) return Math.min(...delays);
+			},
+		};
+	}
+
+	function harvestPart({ id, thing, signal }: PartContext): Part {
+		const call = tool("worker", signal, () => dispatch({ type: "callWorker", id }), texts.callWorker, undefined, order);
+		return {
+			nodes: [call],
+			update() { call.hidden = thing().ready !== null; },
+		};
 	}
 
 	function several(things: readonly Thing[], key: string, counts: ReadonlyMap<Kind, number>): Content {
@@ -115,11 +121,14 @@ export function createSelectionPanel(thumbnail: Thumbnail, dialogs: Dialogs, dis
 	}
 
 	function create(game: World, things: readonly Thing[]): Content | null {
-		const { readOnly } = game.status, first = things[0];
-		if (!first) return null;
+		const first = things[0];
+		if (!first) {
+			if (content) renew();
+			return null;
+		}
 		if (things.length === 1) {
-			const orders = first.own && !readOnly, key = `${first.id} ${first.own} ${readOnly}`;
-			return content?.key === key ? content : (renew(), single(game, first, key, orders));
+			const key = `${first.id} ${first.kind.id} ${game.status.readOnly}`;
+			return content?.key === key ? content : (renew(), single(game, first, key));
 		}
 		const counts = new Map<Kind, number>();
 		for (const { kind } of things) counts.set(kind, (counts.get(kind) ?? 0) + 1);
@@ -134,7 +143,6 @@ export function createSelectionPanel(thumbnail: Thumbnail, dialogs: Dialogs, dis
 	function show() {
 		clearTimeout(timer);
 		if (!world) return;
-		if (asked && !world.things.has(asked.id)) asked.close();
 		const things: Thing[] = [];
 		if (!world.placement) for (const id of world.selection) {
 			const thing = world.things.get(id);
@@ -147,16 +155,25 @@ export function createSelectionPanel(thumbnail: Thumbnail, dialogs: Dialogs, dis
 			panel.classList.toggle("ui-many", things.length > 1);
 		}
 		panel.hidden = !next;
-		next?.update?.();
+		const delay = next?.update?.();
+		if (typeof delay === "number") timer = setTimeout(show, delay * 1000);
 	}
 
 	return {
 		panel,
-		attach(game: World) { content = null; world = game; show(); },
+		attach(game: World) { content = null; offered = null; world = game; show(); },
 		show,
+		/** The player selected something: villagers who wait for work in it need the hours first, as in the original. */
+		offerHours() {
+			const [id, ...others] = world?.selection ?? [];
+			if (id === undefined || others.length) offered = null;
+			if (!world || world.status.readOnly || world.placement || id === undefined || others.length || id === offered) return;
+			offered = id;
+			const thing = world.things.get(id);
+			if (thing?.own && thing.ready === null && thing.activity?.hours && thing.activity.inside.length) openHours(windows, id);
+		},
 		stop() {
 			clearTimeout(timer);
-			asked?.close();
 			listeners.abort();
 			content = null;
 			world = null;

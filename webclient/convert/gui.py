@@ -12,6 +12,7 @@ Uses the same tools as convert.py (compile GuiSwf.java to classes/ as well), and
 """
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,6 +22,7 @@ from PIL import Image
 HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 SWF = os.path.join(REPO, "assets", "flash", "SocialEmpires1.4.07sec_fixed.swf")
+IMAGES = os.path.join(REPO, "assets", "images_new")
 FONTS = os.path.join(REPO, "assets", "fonts")
 OUT = os.path.join(REPO, "webclient", "src", "ui", "original")
 TOOLS = os.environ.get("SE_CONVERT_TOOLS", os.path.join(os.path.dirname(REPO), "convert-tools"))
@@ -41,6 +43,8 @@ PARTS = """
 	fullscreen	GuiMC/options_panel/bf
 	window		GuiMC/options_panel/bfo
 
+	population	GuiMC/topRight only=#290,#295
+
 	scroll		GuiMC/bgBar only=#91
 	info		RecuadroInfoMC
 	info-small	ButtonResourceMC only=#2493
@@ -59,6 +63,13 @@ PARTS = """
 	time-back	EP_Farm_MC/barraTiempo only=barBack
 	time-fill	EP_Farm_MC/barraTiempo only=#603
 
+	people		EP_House_MC/mcPop only=#3780
+	upgrade		BotonSell_MC only=#3687
+	store		EP_House_MC/menuTools/btPutInStorage
+	train		EP_NewBarracksMC/trainUnit only=#3794
+	place		EP_NewBarracksMC/queuePortrait1
+	worker		EP_Resource_MC/img
+
 	shop		StoreMC only=#980,#981 text
 	close		CloseButt
 	arrow		MenuTabMC/shiftLeft without=hitZone
@@ -67,6 +78,7 @@ PARTS = """
 	tab-decorations	TabMC/icon frame=2
 	tab-defense	TabMC/icon frame=3
 	tab-army	TabMC/icon frame=4
+	tab-storage	TabMC/icon frame=6
 	tab-wonders	TabMC/icon frame=7
 	pill		PastillaSubcategoriaMC
 	card		BuildButtonLargeMC only=#3238
@@ -76,12 +88,28 @@ PARTS = """
 	popup		PopupConfirmMC only=#2009
 	brown		PopupConfirmMC/yesBtn without=hitZone
 	tip			ToolTipMC
+	plate		PopupMarketMC only=#1679
+	plaque		CollectTimeMC/btSelect only=#1686
+	blue		PopupUnitWarehouseMC/butBuyMoreSlots/buttonAnim
+	sign		btnBuyExpandTileMC only=#1431
+	helper-open	HireFriendMC/mcMarco frame=1
+	helper-hired	HireFriendMC/mcMarco frame=2
+	level-back	PopupLevelUpMC only=#17,#18,#21
+	level-title	PopupLevelUpMC only=#67
+
 	gold		icoGoldMC
 	wood		icoWoodMC
 	stone		icoStoneMC
 	food		icoFoodMC
 	cash		icoCashMC
+	large-cash	IconResourcesMC frame=1
+	large-gold	IconResourcesMC frame=2
+	large-food	IconResourcesMC frame=3
+	large-wood	IconResourcesMC frame=4
+	large-stone	IconResourcesMC frame=5
 """
+# Pictures the Flash client loads: villagers at work, for the choice of the hours. They are small JPEGs already.
+PHOTOS = {f"{resource}-{n}.jpg": f"collect_{resource[0]}{n}.jpg" for resource in ("gold", "wood", "stone", "food") for n in range(4)}
 
 def java(*args, lines=""):
 	command = [os.path.join(TOOLS, "jdk", "bin", "java"), "-Xmx1000m", "-XX:+UseSerialGC", "-Djava.awt.headless=true",
@@ -130,6 +158,8 @@ def main():
 		pictures(raw, [line for line in parts if not names or line.split()[0] in names])
 		if not names:
 			fonts(raw)
+			for name, source in PHOTOS.items():
+				shutil.copyfile(os.path.join(IMAGES, source), os.path.join(OUT, name))
 	print(f"{sum(entry.stat().st_size for entry in os.scandir(OUT)) / 1000:.0f} KB in {OUT}")
 
 if __name__ == "__main__":

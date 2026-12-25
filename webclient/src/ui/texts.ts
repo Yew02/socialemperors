@@ -94,6 +94,71 @@ export interface Texts {
 	readonly yes: string;
 	readonly no: string;
 
+	readonly population: string;
+	readonly populationHint: string;
+	readonly capacity: (inside: string, capacity: string) => string;
+	readonly callWorker: string;
+	readonly noWorker: string;
+	readonly sendOut: (name: string) => string;
+	readonly needsWorkers: string;
+	readonly needsUnits: string;
+	readonly harvestHint: string;
+	readonly open: string;
+
+	readonly selectTime: string;
+	/** Names of the choices, from the shortest one. */
+	readonly timeNames: (resource: string) => readonly string[];
+	readonly time: string;
+	readonly collects: string;
+	readonly select: string;
+
+	readonly helpersHint: (building: string) => string;
+	readonly hire: string;
+	readonly hired: string;
+	readonly helpersHired: (hired: string, all: string) => string;
+
+	readonly train: string;
+	readonly inTraining: (count: string) => string;
+	readonly speedUp: string;
+	readonly cancelTraining: string;
+	readonly fullPopulation: string;
+
+	readonly upgrade: string;
+	readonly upgradeQuestion: (name: string) => string;
+	readonly upgradeLevel: (level: string) => string;
+
+	readonly store: string;
+	readonly storage: string;
+	readonly storageEmpty: string;
+	readonly fromStorage: string;
+	readonly unitStorage: string;
+	readonly unitStorageHint: string;
+	readonly unitStorageEmpty: string;
+	readonly slotsUsed: string;
+	readonly slotsEmpty: string;
+	readonly useUnit: string;
+
+	readonly expand: string;
+	readonly expandHint: string;
+	readonly expandWith: (piece: string) => string;
+	readonly noLand: string;
+	/** The map has 5 x 5 pieces, these are the names of the first 4 in the first 4 rows. */
+	readonly landNames: readonly (readonly string[])[];
+	readonly landNumber: (number: string) => string;
+
+	readonly market: string;
+	readonly buy: string;
+	readonly tradesLeft: string;
+	readonly marketEmpty: string;
+	readonly marketReset: (time: string) => string;
+	readonly trade: (verb: string, amount: string, resource: string) => string;
+
+	readonly levelTitle: (level: string) => string;
+	readonly rank: (name: string) => string;
+	readonly levelReward: string;
+	readonly unlocked: string;
+	readonly ok: string;
+
 	readonly placement: string;
 	readonly placingNew: string;
 	readonly placingMove: string;
@@ -113,6 +178,12 @@ export interface Texts {
 }
 
 const SIZES = [86400, 3600, 60, 1];
+/** For what is counted down all the time: 1:02:05 */
+export function clock(seconds: number) {
+	const total = Math.max(0, Math.ceil(seconds)), two = (value: number) => String(Math.floor(value)).padStart(2, "0");
+	return `${total >= 3600 ? `${Math.floor(total / 3600)}:` : ""}${two(total % 3600 / 60)}:${two(total % 60)}`;
+}
+
 /** Rounded up to whole seconds, only the two largest units. */
 const duration = (units: readonly string[]) => (seconds: number) => {
 	const total = Math.max(0, Math.ceil(seconds));
@@ -220,6 +291,69 @@ export const zhTW: Texts = {
 	yes: "是",
 	no: "否",
 
+	population: "人口",
+	populationHint: "人口：蓋更多房屋，就能擁有更多單位",
+	capacity: (inside, capacity) => `容量 ${inside}/${capacity}`,
+	callWorker: "叫村民來",
+	noWorker: "沒有閒著的村民。",
+	sendOut: name => `${name}：請出來`,
+	needsWorkers: "派村民進去才會生產資源",
+	needsUnits: "先選單位，再點這座建築，就能讓他們進去",
+	harvestHint: "選一位村民再點這個資源，就能採收",
+	open: "開啟",
+
+	selectTime: "選擇時間",
+	timeNames: resource => [`一些${resource}`, resource, `更多${resource}`, `大量${resource}`],
+	time: "時間：",
+	collects: "收集：",
+	select: "選擇",
+
+	helpersHint: building => `「${building}」需要人手，請雇用工人。`,
+	hire: "雇用",
+	hired: "已雇用",
+	helpersHired: (hired, all) => `人手 ${hired}/${all}`,
+
+	train: "訓練",
+	inTraining: count => `訓練中：${count}`,
+	speedUp: "加速",
+	cancelTraining: "取消最後一個",
+	fullPopulation: "住不下更多人了，請多蓋一些房屋。",
+
+	upgrade: "升級",
+	upgradeQuestion: name => `要升級成${name}嗎？`,
+	upgradeLevel: level => `等級 ${level} 才能升級這座建築。`,
+
+	store: "收進倉庫",
+	storage: "倉庫",
+	storageEmpty: "倉庫是空的。",
+	fromStorage: "從倉庫取出",
+	unitStorage: "單位倉庫",
+	unitStorageHint: "把單位收在這裡，隨時都能再用",
+	unitStorageEmpty: "選單位再點倉庫，就能把他們收進來。",
+	slotsUsed: "已使用：",
+	slotsEmpty: "空位：",
+	useUnit: "使用單位",
+
+	expand: "擴張",
+	expandHint: "選一塊想買的土地",
+	expandWith: piece => `購買「${piece}」土地：`,
+	noLand: "已經沒有土地可以買了。",
+	landNames: [["最北", "遠東北一", "遠東北二", "最東"], ["遠西北一", "北", "東北", "東"], ["遠西北二", "西北", "中央", "東南"], ["最西", "西", "西南", "南"]],
+	landNumber: number => `第 ${number} 塊`,
+
+	market: "市場",
+	buy: "購買",
+	tradesLeft: "今天還能交易：",
+	marketEmpty: "市場的資源已經用完了。",
+	marketReset: time => `${time}後價格重新開始`,
+	trade: (verb, amount, resource) => `${verb} ${amount} ${resource}`,
+
+	levelTitle: level => `等級 ${level}！`,
+	rank: name => `你已成為${name}`,
+	levelReward: "升級獎勵",
+	unlocked: "已解鎖！",
+	ok: "好",
+
 	placement: "放置",
 	placingNew: "新建築",
 	placingMove: "搬移中",
@@ -238,7 +372,9 @@ export const zhTW: Texts = {
 		notEnough: "資源不夠。",
 		notReady: "還不能收集，請再等一下。",
 		level: "你的等級還不夠。",
-		limit: "這種建築已達數量上限。",
+		limit: "這種已達數量上限。",
+		population: "人口已滿，請多蓋一些房屋。",
+		full: "裡面已經滿了。",
 		notAllowed: "不能這樣做。",
 		takenOver: "另一個視窗或 Flash 版遊戲開啟了這座村莊，所以這裡不能再操作。重新載入就能在這裡繼續玩。",
 		readOnly: "現在是唯讀模式，不能變更村莊。",
@@ -346,6 +482,72 @@ export const en: Texts = {
 	yes: "YES",
 	no: "NO",
 
+	population: "Population",
+	populationHint: "Population: Build houses for having more units",
+	capacity: (inside, capacity) => `CAPACITY ${inside}/${capacity}`,
+	callWorker: "Call a villager",
+	noWorker: "There is no villager without work.",
+	sendOut: name => `${name}: send out`,
+	needsWorkers: "Put villagers inside to produce resources",
+	needsUnits: "Select units and click on this building to put them inside",
+	harvestHint: "Select a villager and click this resource to harvest it",
+	open: "Open",
+
+	selectTime: "Select Time",
+	timeNames: resource => [`Some ${resource}`, resource.charAt(0).toUpperCase() + resource.slice(1), `More ${resource}`, `Lots of ${resource}`],
+	time: "Time:",
+	collects: "Collect:",
+	select: "Select",
+
+	helpersHint: building => `This building needs to be staffed with workers. Hire them to work in your ${building}.`,
+	hire: "Hire",
+	hired: "Hired",
+	helpersHired: (hired, all) => `Workers ${hired}/${all}`,
+
+	train: "TRAIN",
+	inTraining: count => `${count} in training`,
+	speedUp: "SPEED UP",
+	cancelTraining: "Cancel the last one",
+	fullPopulation: "You can't accommodate more population. Build more houses.",
+
+	upgrade: "Upgrade",
+	upgradeQuestion: name => `Upgrade to ${name}?`,
+	upgradeLevel: level => `You need to be level ${level} to upgrade this building.`,
+
+	store: "Put in storage",
+	storage: "Storage",
+	storageEmpty: "Your storage is empty.",
+	fromStorage: "From storage",
+	unitStorage: "Unit Warehouse",
+	unitStorageHint: "Store your units here and use them whenever you want",
+	unitStorageEmpty: "Click on a unit on your map and click on the warehouse to store it.",
+	slotsUsed: "SLOTS USED:",
+	slotsEmpty: "EMPTY SLOTS:",
+	useUnit: "USE UNIT",
+
+	expand: "Expand",
+	expandHint: "Click on a sign to expand your Town",
+	expandWith: piece => `Buy your ${piece} expansion with:`,
+	noLand: "There is no more land to buy.",
+	landNames: [
+		["Far North", "Far Northeast 1", "Far Northeast 2", "Far East"], ["Far Northwest 1", "North", "Northeast", "East"],
+		["Far Northwest 2", "Northwest", "Center", "Southeast"], ["Far West", "West", "Southwest", "South"],
+	],
+	landNumber: number => `number ${number}`,
+
+	market: "Market",
+	buy: "Buy",
+	tradesLeft: "Trades left today:",
+	marketEmpty: "Market resources have been exhausted.",
+	marketReset: time => `Prices start again in ${time}`,
+	trade: (verb, amount, resource) => `${verb} ${amount} ${resource}`,
+
+	levelTitle: level => `LEVEL ${level}!`,
+	rank: name => `You've reached ${name} rank`,
+	levelReward: "LEVEL REWARD",
+	unlocked: "UNLOCKED!",
+	ok: "OK",
+
 	placement: "Placing",
 	placingNew: "New building",
 	placingMove: "Moving",
@@ -364,7 +566,9 @@ export const en: Texts = {
 		notEnough: "You don't have enough resources!",
 		notReady: "Not ready yet!",
 		level: "Your level is too low.",
-		limit: "You can't have more buildings of this kind.",
+		limit: "You can't have more of this kind.",
+		population: "You can't accommodate more population. Build more houses.",
+		full: "There is no room inside.",
 		notAllowed: "This is not possible.",
 		takenOver: "This village was opened in another window or in the Flash game, so nothing can be done here any more. Reload to keep playing here!",
 		readOnly: "Read only: this village can not be changed.",

@@ -25,10 +25,12 @@ export function createResourceBar(badge: HTMLElement) {
 
 	const counters = RESOURCES.map(createCounter);
 	const cash = counters.at(-1)!;
+	const people = element("p", "ui-population");
+	people.dataset.tip = texts.populationHint;
 	const bar = element("section", "ui-bar",
 		element("ul", "ui-resources", ...counters.filter(counter => counter !== cash).map(({ item }) => item)),
 		element("div", "ui-middle", element("div", "ui-experience", progress, star), element("ul", "ui-wealth", cash.item)),
-		element("div", "ui-empire", name, badge));
+		element("div", "ui-empire", name, people, badge));
 	bar.setAttribute("aria-label", texts.status);
 	bar.hidden = true;
 
@@ -57,6 +59,11 @@ export function createResourceBar(badge: HTMLElement) {
 			fill.style.clipPath = `inset(0 ${100 - percent}% 0 0)`;
 			progress.setAttribute("aria-valuenow", String(percent));
 			progress.setAttribute("aria-valuetext", nextLevel === null ? texts.highestLevel : texts.experience(...numbers));
+
+			const { used, limit } = status.population;
+			setText(people, `${texts.number(used)}/${texts.number(limit)}`);
+			people.setAttribute("aria-label", `${texts.population}: ${people.textContent}`);
+			people.classList.toggle("ui-bad", used >= limit);
 
 			for (const counter of counters) {
 				const amount = status.resources[counter.resource], { shown, value } = counter;
