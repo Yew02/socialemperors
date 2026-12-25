@@ -570,7 +570,9 @@ class ApiTest(unittest.TestCase):
 	def test_upgrade_with_workers_inside(self):
 		field = self.put(FIELD, 50, 50, [PEASANT], time=5)
 		field[3] = 1
-		kind = self.open()["kinds"][str(FIELD)]["upgrade"]
+		kinds = self.open()["kinds"]
+		kind = kinds[str(FIELD)]["upgrade"]
+		self.assertIn(str(kind["kind"]), kinds)	# for its picture
 		self.assertEqual((kind["kind"], kind["price"], kind["level"]), (8, {"resource": "wood", "amount": 120 - 3}, 9))
 		result = self.done(self.on(FIELD, 50, 50, "upgrade"))
 		self.assertEqual(len(result["changes"]), 1)

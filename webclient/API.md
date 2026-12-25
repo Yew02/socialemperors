@@ -60,6 +60,14 @@ Items have no number in a save, they are named by kind and position. Two identic
 
 Small picture of a kind for the user interface. 404 if there is none.
 
+## Rules worth knowing
+
+- Land for gold needs 1, 3, 5... neighbours like in the Flash client (cash does not). Without them the price in gold is left out.
+- A training queue holds 5 units.
+- A harvest lives only in the memory of the session. In the save the workers stand next to the tree, Flash would lose them inside.
+- `activity` is null for enemies and neutral buildings. A building that trains is not `own`, but has an `activity` and takes the commands of training.
+- `kinds` also has what a kind trains and what it can be upgraded to.
+
 ## Differences to the Flash client
 
 - `Kind.collect` is for one worker and one hour. What was really gained is the difference of the resources.

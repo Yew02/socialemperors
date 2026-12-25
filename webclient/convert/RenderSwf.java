@@ -60,6 +60,13 @@ public class RenderSwf {
 		return named.get(0);
 	}
 
+	/** What a timeline covers. One part of one unit is enlarged a million times in some frame, nobody could see all of that. */
+	static RECT visible(Timeline tl) {
+		RECT r = tl.getDisplayRectWithFilters();
+		int limit = 1500 * 20;
+		return new RECT(Math.max(r.Xmin, -limit), Math.min(r.Xmax, limit), Math.max(r.Ymin, -limit), Math.min(r.Ymax, limit));
+	}
+
 	public static void main(String[] a) throws Exception {
 		Path out = Paths.get(a[0]);
 		int maxStates = Integer.parseInt(a[1]), step = Integer.parseInt(a[2]);
@@ -77,7 +84,7 @@ public class RenderSwf {
 		SWF swf;
 		try (InputStream in = new BufferedInputStream(new FileInputStream(file))) { swf = new SWF(in, false); }
 		Timeline tl = find(swf, name).getTimeline();
-		RECT r = tl.getDisplayRectWithFilters();
+		RECT r = visible(tl);
 		Files.createDirectories(dir);
 		int total = 0;
 		try (PrintWriter meta = new PrintWriter(dir.resolve("frames.txt").toFile())) {

@@ -175,7 +175,7 @@ public class RigSwf {
 
 	/** A whole frame as one picture, for animations that would not look right or need more memory in parts. */
 	Picture whole(Timeline tl, int state, int time) {
-		RECT r = tl.getDisplayRectWithFilters();
+		RECT r = RenderSwf.visible(tl);
 		Picture p = new Picture();
 		p.zoom = scale;
 		p.image = crop(p, SWF.frameToImageGet(tl, state, time, null, 0, r, new Matrix(), new ColorTransform(), null, scale, true, 1).getBufferedImage(), r);

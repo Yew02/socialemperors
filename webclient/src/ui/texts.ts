@@ -122,6 +122,7 @@ export interface Texts {
 	readonly speedUp: string;
 	readonly cancelTraining: string;
 	readonly fullPopulation: string;
+	readonly fullQueue: string;
 
 	readonly upgrade: string;
 	readonly upgradeQuestion: (name: string) => string;
@@ -142,6 +143,7 @@ export interface Texts {
 	readonly expandHint: string;
 	readonly expandWith: (piece: string) => string;
 	readonly noLand: string;
+	readonly landForCash: string;
 	/** The map has 5 x 5 pieces, these are the names of the first 4 in the first 4 rows. */
 	readonly landNames: readonly (readonly string[])[];
 	readonly landNumber: (number: string) => string;
@@ -317,6 +319,7 @@ export const zhTW: Texts = {
 	inTraining: count => `訓練中：${count}`,
 	speedUp: "加速",
 	cancelTraining: "取消最後一個",
+	fullQueue: "訓練佇列已滿。",
 	fullPopulation: "住不下更多人了，請多蓋一些房屋。",
 
 	upgrade: "升級",
@@ -337,6 +340,7 @@ export const zhTW: Texts = {
 	expand: "擴張",
 	expandHint: "選一塊想買的土地",
 	expandWith: piece => `購買「${piece}」土地：`,
+	landForCash: "需要更多鄰居才能用黃金購買。",
 	noLand: "已經沒有土地可以買了。",
 	landNames: [["最北", "遠東北一", "遠東北二", "最東"], ["遠西北一", "北", "東北", "東"], ["遠西北二", "西北", "中央", "東南"], ["最西", "西", "西南", "南"]],
 	landNumber: number => `第 ${number} 塊`,
@@ -374,7 +378,7 @@ export const zhTW: Texts = {
 		level: "你的等級還不夠。",
 		limit: "這種已達數量上限。",
 		population: "人口已滿，請多蓋一些房屋。",
-		full: "裡面已經滿了。",
+		full: "已經滿了，沒有位置了。",
 		notAllowed: "不能這樣做。",
 		takenOver: "另一個視窗或 Flash 版遊戲開啟了這座村莊，所以這裡不能再操作。重新載入就能在這裡繼續玩。",
 		readOnly: "現在是唯讀模式，不能變更村莊。",
@@ -508,6 +512,7 @@ export const en: Texts = {
 	inTraining: count => `${count} in training`,
 	speedUp: "SPEED UP",
 	cancelTraining: "Cancel the last one",
+	fullQueue: "The training queue is full.",
 	fullPopulation: "You can't accommodate more population. Build more houses.",
 
 	upgrade: "Upgrade",
@@ -528,6 +533,7 @@ export const en: Texts = {
 	expand: "Expand",
 	expandHint: "Click on a sign to expand your Town",
 	expandWith: piece => `Buy your ${piece} expansion with:`,
+	landForCash: "You need more neighbors to buy this with gold.",
 	noLand: "There is no more land to buy.",
 	landNames: [
 		["Far North", "Far Northeast 1", "Far Northeast 2", "Far East"], ["Far Northwest 1", "North", "Northeast", "East"],
@@ -568,7 +574,7 @@ export const en: Texts = {
 		level: "Your level is too low.",
 		limit: "You can't have more of this kind.",
 		population: "You can't accommodate more population. Build more houses.",
-		full: "There is no room inside.",
+		full: "There is no more room.",
 		notAllowed: "This is not possible.",
 		takenOver: "This village was opened in another window or in the Flash game, so nothing can be done here any more. Reload to keep playing here!",
 		readOnly: "Read only: this village can not be changed.",

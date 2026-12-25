@@ -99,11 +99,19 @@ export function placesPart({ game, id, thing, windows, dispatch, signal, orders 
 }
 
 /** The building has a window of its own. */
-export function windowPart({ thing, windows, signal }: PartContext): Part {
-	const { window } = thing().kind;
-	const open = button("ui-green", signal, () => window === "market" ? openMarket(windows) : openUnitStorage(windows), texts.open);
+export function windowPart({ game, thing, windows, signal }: PartContext): Part {
+	const { window, name } = thing().kind;
+	const open = button("ui-green", signal, () => {
+		if (open.getAttribute("aria-disabled") === "true") return;
+		if (window === "market") openMarket(windows);
+		else openUnitStorage(windows);
+	}, texts.open);
 	return {
 		nodes: [open],
-		update() { open.hidden = !thing().own; },
+		update() {
+			open.hidden = !isMine(thing());
+			// It is closed until all helpers are hired.
+			block(open, (window === "market" ? game.status.market : game.status.unitStorage) ? null : texts.helpersHint(name));
+		},
 	};
 }

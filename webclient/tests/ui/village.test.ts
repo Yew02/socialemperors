@@ -267,7 +267,7 @@ test("keys on a button of the interface work like on the map, but only once", ()
 
 const REFUSALS: Record<Exclude<Refusal, "takenOver" | "offline">, RegExp> = {
 	notFound: /not in your Empire/, occupied: /in the way/, outside: /not your land/, notEnough: /enough resources/, notReady: /Not ready/,
-	level: /level is too low/, population: /Build more houses/, full: /no room inside/, limit: /more of this kind/, notAllowed: /not possible/, readOnly: /Read only/,
+	level: /level is too low/, population: /Build more houses/, full: /no more room/, limit: /more of this kind/, notAllowed: /not possible/, readOnly: /Read only/,
 };
 test.each(Object.entries(REFUSALS))("refusal %s", (reason, text) => {
 	attach();

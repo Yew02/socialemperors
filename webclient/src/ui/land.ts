@@ -24,6 +24,7 @@ export function openLand(windows: Windows) {
 			// The same view as in the village: a square, turned and pressed flat.
 			const map = element("div", "ui-map"), hint = element("p", "ui-hint-line"), pay = element("div", "ui-foot");
 			hint.setAttribute("aria-live", "polite");
+			const noGold = element("p", "ui-no-gold", texts.landForCash);
 			let shown = "", costs = "";
 
 			function area<T extends HTMLElement>(node: T, { x, y, width, height }: Rect, size: number) {
@@ -60,6 +61,7 @@ export function openLand(windows: Windows) {
 
 				const piece = pieces.find(({ id }) => id === chosen);
 				setText(hint, piece ? texts.expandWith(nameOf(piece, size)) : pieces.length ? texts.expandHint : texts.noLand);
+				noGold.hidden = !pieces.length || prices.some(({ resource }) => resource === "gold");
 				const cost = JSON.stringify(prices);
 				if (cost !== costs) {
 					costs = cost;
@@ -69,7 +71,7 @@ export function openLand(windows: Windows) {
 				}
 				[...pay.children].forEach((one, i) => block(one as HTMLElement, piece ? tooExpensive(world, [prices[i]!]) : texts.expandHint));
 			}
-			return { nodes: [hint, element("div", "ui-map-box", map), pay], update: draw };
+			return { nodes: [hint, element("div", "ui-map-box", map), pay, noGold], update: draw };
 		},
 	});
 }

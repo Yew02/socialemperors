@@ -1,6 +1,7 @@
 // The question before a building is replaced by the next better one.
 import { block, button, element, setText } from "./dom.ts";
 import { icon } from "./icons.ts";
+import unknown from "./original/helper-open.webp";
 import { texts } from "./texts.ts";
 import { price, tooExpensive } from "./windows.ts";
 import type { Windows } from "./windows.ts";
@@ -10,8 +11,12 @@ export function openUpgrade(windows: Windows, id: number) {
 	const now = windows.world()?.things.get(id)?.kind, upgrade = now?.upgrade;
 	if (!now || !upgrade) return;
 	const next = windows.world()?.kind(upgrade.kind);
-	const picture = (name: string, kind: Kind | null | undefined) =>
-		element("figure", "", kind ? element("div", "ui-portrait", windows.thumbnail(kind)) : "", element("figcaption", "", name));
+	function picture(name: string, kind: Kind | null | undefined) {
+		const question = element("img");	// the game only knows the kinds that were in the village
+		question.src = unknown;
+		question.alt = "";
+		return element("figure", "", element("div", "ui-portrait", kind ? windows.thumbnail(kind) : question), element("figcaption", "", name));
+	}
 	windows.open({
 		title: texts.upgradeQuestion(upgrade.name),
 		className: "ui-question ui-upgrade",

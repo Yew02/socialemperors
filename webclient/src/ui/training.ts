@@ -7,7 +7,7 @@ import { price, tooExpensive } from "./windows.ts";
 import type { Part, PartContext } from "./part.ts";
 import type { Price } from "../game/types.ts";
 
-const QUEUE = 5;	// pictures, more are only counted
+const QUEUE = 5;	// the server takes no more
 
 export function trainingPart({ game, id, thing, windows, dispatch, signal, orders }: PartContext): Part {
 	const unit = thing().kind.trains!, kind = game.kind(unit), costs = game.status.training[unit];
@@ -23,12 +23,12 @@ export function trainingPart({ game, id, thing, windows, dispatch, signal, order
 	const cost = element("span");
 	const speedUp = order("ui-green", signal, () => dispatch({ type: "speedUp", id }), `${texts.speedUp} `, cost);
 	const queue = Array.from({ length: QUEUE }, () => element("span", "ui-queued", icon("place")));
-	const count = element("span", "ui-hidden"), more = element("span", "ui-more-units");
+	const count = element("span", "ui-hidden");
 	const cancel = quick("ui-cancel", signal, () => dispatch({ type: "cancelTraining", id }));
 	cancel.setAttribute("aria-label", texts.cancelTraining);
 	cancel.dataset.tip = texts.cancelTraining;
 	const reason = element("p", "ui-ready ui-bad");
-	const line = element("div", "ui-queue", ...queue, more, count, cancel);
+	const line = element("div", "ui-queue", ...queue, count, cancel);
 	let shown = 0, asked: Price | null = null;
 
 	return {
@@ -39,7 +39,8 @@ export function trainingPart({ game, id, thing, windows, dispatch, signal, order
 			const now = thing(), training = now.activity?.training ?? null, mine = isMine(now);
 			train.hidden = !mine;
 			const { used, limit } = game.status.population;
-			const problem = !costs ? texts.refusals.notAllowed : used + costs.population > limit ? texts.fullPopulation : tooExpensive(game, costs.prices);
+			const problem = !costs ? texts.refusals.notAllowed
+				: (training?.count ?? 0) >= QUEUE ? texts.fullQueue : used + costs.population > limit ? texts.fullPopulation : tooExpensive(game, costs.prices);
 			block(train, problem);
 
 			speedUp.hidden = !training;
@@ -55,7 +56,6 @@ export function trainingPart({ game, id, thing, windows, dispatch, signal, order
 				});
 				shown = amount;
 			}
-			setText(more, amount > QUEUE ? `+${texts.number(amount - QUEUE)}` : "");
 			setText(count, amount ? texts.inTraining(texts.number(amount)) : "");
 			pie.hidden = rest.hidden = !training;
 			if (!training) return;

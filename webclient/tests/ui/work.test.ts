@@ -142,9 +142,10 @@ test("training: quick clicks, the queue, cancel and speed up", () => {
 	expect(t.text(".ui-rest")).toBe("03:19");
 	expect(t.buttons(".ui-tools")).toEqual([]);
 	const first = t.find(".ui-queued .ui-thumb");
-	world.alter(1, { activity: queue(7) });
+	world.alter(1, { activity: queue(5) });
 	expect(t.find(".ui-queued .ui-thumb")).toBe(first);
-	expect(t.text(".ui-more-units")).toBe("+2");
+	expect(blocked(train)).toBe("The training queue is full.");
+	train.click();
 
 	const cancel = t.buttons(".ui-queue")[0]!;
 	cancel.click();
@@ -229,8 +230,13 @@ test("helpers", () => {
 test("market", () => {
 	const market = { amount: 500, offers: [{ resource: "wood" as const, buy: 500, sell: 375 }, { resource: "food" as const, buy: 750, sell: 560 }], left: 2, until: now() + 3600 };
 	world.put(1, kind({ collect: null, window: "market" }));
-	world.change({ market });
 	world.select(1);
+	const open = t.button(PANEL, "Open")!;
+	expect(blocked(open)).toContain("needs to be staffed");
+	open.click();
+	expect(t.dialog()).toBeNull();
+	world.change({ market });
+	expect(blocked(open)).toBeNull();
 	t.button(PANEL, "Open")!.click();
 	expect(labels("[role=dialog] .ui-grid")).toEqual(["Buy 500 wood", "Buy 500 food", "Sell 500 wood", "Sell 500 food"]);
 	const [buyWood, , sellWood, sellFood] = t.buttons("[role=dialog] .ui-grid");
@@ -280,6 +286,7 @@ test("land", () => {
 	expect(labels(".ui-map")).toEqual(["Far Northeast 1", "Northeast", "number 25"]);
 	const [gold, cash] = t.buttons("[role=dialog] .ui-foot");
 	gold!.click();
+	expect(t.text(".ui-no-gold")).toBeNull();
 	expect(blocked(gold)).toBe("Click on a sign to expand your Town");
 	const wanted = t.buttons(".ui-map")[1]!;
 	expect([wanted.style.left, wanted.style.top, wanted.style.width]).toEqual(["40%", "20%", "20%"]);
@@ -289,7 +296,9 @@ test("land", () => {
 	gold!.click();
 	gold!.click();
 	expect(t.actions()).toEqual([{ type: "buyLand", land: 8, resource: "gold" }]);
-	world.change({ land: [cell(1, 1), cell(2, 1)], landOffer: { pieces: [piece(1, 0)], prices } });
+	world.change({ land: [cell(1, 1), cell(2, 1)], landOffer: { pieces: [piece(1, 0)], prices: [prices[1]] } });
+	expect(labels("[role=dialog] .ui-foot")).toEqual(["Buy 20 "]);
+	expect(t.text(".ui-no-gold")).toBe("You need more neighbors to buy this with gold.");
 	expect(t.parent.querySelectorAll(".ui-owned")).toHaveLength(2);
 	expect(t.text(".ui-hint-line")).toBe("Click on a sign to expand your Town");
 	world.change({ landOffer: null });

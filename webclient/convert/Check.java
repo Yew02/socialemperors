@@ -15,7 +15,7 @@ class Check {
 	static final int DIFFERENT = 40;	// of 255, after blurring: edges that are moved by less than a pixel do not count
 
 	static double compare(Timeline tl, int state, int time, List<RigSwf.Part> parts, double scale, Path pictures) throws IOException {
-		RECT r = tl.getDisplayRectWithFilters();
+		RECT r = RenderSwf.visible(tl);
 		BufferedImage img = SWF.frameToImageGet(tl, state, time, null, 0, r, new Matrix(), new ColorTransform(), null, scale, true, 1).getBufferedImage();
 		int w = img.getWidth(), h = img.getHeight();
 		int[] px = img.getRGB(0, 0, w, h, null, 0, w);
