@@ -162,7 +162,7 @@ export class Numbers {
 	readonly root = new Container();
 	readonly #shown: FloatingNumber[] = [];
 	readonly #free: FloatingNumber[] = [];
-	readonly #last = new Map<number, number>();	// thing -> when it had one
+	readonly #last = new Map<number, number>();	// thing, negative (minus 1) if it was healed -> when it had one
 	readonly #glyphs: { readonly texture: Texture; readonly width: number }[] = [];	// color * characters + character
 	readonly #still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)") ?? { matches: false };
 	#source: CanvasSource | null = null;
@@ -172,9 +172,9 @@ export class Numbers {
 
 	/** (x, y): the thing. */
 	add(thing: Thing, amount: number, critical: boolean, x: number, y: number) {
-		const last = this.#last.get(thing.id);
+		const key = amount > 0 ? -1 - thing.id : thing.id, last = this.#last.get(key);	// in a fight a healing is not hidden by the damage
 		if (!Math.round(amount) || last !== undefined && this.#seconds - last < PAUSE || this.#shown.length >= MOST) return;
-		this.#last.set(thing.id, this.#seconds);
+		this.#last.set(key, this.#seconds);
 		if (!this.#source) this.#draw();
 		const number = this.#free.pop() ?? { root: this.root.addChild(new Container()), digits: [], x: 0, y: 0, age: 0, scale: 1 };
 		const text = numberText(amount), first = numberColor(thing, amount) * CHARACTERS.length;
@@ -193,7 +193,10 @@ export class Numbers {
 		this.#shown.push(number);
 	}
 
-	forget(id: number) { this.#last.delete(id); }
+	forget(id: number) {
+		this.#last.delete(id);
+		this.#last.delete(-1 - id);
+	}
 
 	#draw() {
 		const canvas = document.createElement("canvas"), context = canvas.getContext("2d")!, font = `${FONT * LARGE}px "Game Title", "Arial Rounded MT Bold", Arial, sans-serif`;

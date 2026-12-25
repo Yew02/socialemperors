@@ -135,6 +135,8 @@ PARTS = """
 	unit-card	PackUnitSlotMC/#3360
 	lock		PopupDragonsMC/lock1
 	soul		PopupSoulMixerMC/mc_soul1
+	soul-choose	PopupSoulMixerMC/btnChoose1
+	soul-out	PopupSoulMixerMC/btnRemove1_
 	mix			PopupSoulMixerMC/btnMix
 
 	tool-mouse	GuiMC/bgBar/normalMouse

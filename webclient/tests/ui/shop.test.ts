@@ -178,7 +178,7 @@ test("details of a card, also with the keyboard and when it can not be bought", 
 	expect(document.activeElement).toBe(cards()[0]);
 	expect(t.text("[role=tooltip]")).toBe("Mill IEarns:250 Timer6 hLife1,200Size2x3Available2");
 	cards()[1]!.querySelector(".ui-name")!.dispatchEvent(new Event("pointerover", { bubbles: true }));
-	expect(t.text("[role=tooltip]")).toBe("TowerLife1,200Attack7 Size2x3");
+	expect(t.text("[role=tooltip]")).toBe("TowerLife1,200Attack Damage7 Attack Delay30 Attack Range1 Size2x3");
 	t.find(".ui-cards")!.dispatchEvent(new Event("pointerleave"));
 	expect(t.text("[role=tooltip]")).toBeNull();
 });

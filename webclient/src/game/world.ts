@@ -352,6 +352,22 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		goBack([animal]);
 	}
 
+	/** PopupSoulMixer.onUnitSelected: nobody has to walk there. */
+	function put({ id, kind, instead }: Extract<Action, { type: "put" }>) {
+		const target = things.get(id), reason = refusal();
+		if (reason) return refuse(reason);
+		if (!target || !canEnter(target) || !Array.isArray(target.kind.accepts)) return refuse("notAllowed");
+		const unit = units.find(one => one.kind.id === kind && canBeSent(one, target) && !queue!.has(job => job.type === "enter" && job.units.includes(one)));
+		if (!unit) return refuse("notFound");
+		if (instead !== null) order("leave", target, { kind: instead });
+		else if (placesFor(target, []) <= 0) return refuse("full");
+		release(unit);
+		fights.release(unit, false);
+		unit.halt();
+		queue!.add({ type: "enter", target, units: [unit] });
+		placing.refresh();
+	}
+
 	function callWorker(target: Entity) {
 		const reason = refusal();
 		if (reason) return refuse(reason);
@@ -630,6 +646,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			case "select":
 				setSelection(select(selection, action.ids, action.add ?? false, things));
 				break;
+			case "put":
+				put(action);
+				break;
 			case "walk": {
 				let group = [...selection].map(id => things.get(id)).filter(thing => thing instanceof Unit && thing.own && thing.kind.velocity > 0) as Unit[];
 				if (closed && group.some(unit => unit.server)) {
@@ -641,7 +660,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 					fights.release(unit, true);
 				}
 				if (group.length) {
-					walk(group, action);
+					for (const unit of group) if (fights.canTeleport(unit)) queue?.forgetOrders(unit);
+					const walkers = fights.teleport(group, action);
+					if (walkers.length) walk(walkers, action);
 					events.push({ type: "sent", x: action.x, y: action.y });
 				}
 				placing.refresh();

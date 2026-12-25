@@ -37,6 +37,7 @@ Flash runs with 30 ticks per second. Range and distance are in tiles, the interv
 - If more enemies attack than twice the number of own soldiers, all of them go back to where they came from (`amOverattacked`).
   The limit of 20 tiles in `IA.Update` is only for attacks on other players.
 - Healers (`checkHealerBehaviour`): the weakest own unit in their range, not siege units. `recibirVida`: life + attack, no defense.
+  The green number is the whole amount, also if less was missing (one difference: here damage at the same moment does not hide it).
 
 ## Special attacks of the player (`IsoSpecialUnit`, `LimitDelegate`)
 
@@ -74,11 +75,21 @@ some ticks, and the function of the unit takes the place of the normal attack. H
 649, 671 Furious Dragon; 652, 691 Merlin; 662 Winged Knight; 722 T-Rex; 727 Water Wizard with the whirlpool 728; 771 Antimatter Wizard; 824 Dragon
 Rider III; 856 Green Phoenix.
 
+The waiting time is in real seconds and the same for all four (`tTimer = new Timer(1000)`, `iTimer`, one `state` for the unit). It starts
+with the attack, not at its end. 2094 waits half as long while 2350 and 2093 are on the map (`initCombo`, `reduceCooldown`).
+
+### Teleporting
+
+`IsoSpecialUnit.setMove`, `enableTeleport`: the dynasty dragons 2013, 2015, 2016, 2018, 2069, 2071 and the rainbow dragons 2037, 2038 do not
+walk when the player sends them somewhere, one click is enough. Animation 6, 0.25 s, then they are at the target, animation 7. Any distance,
+also over walls. After that they glow red for 3 s. Who is sent somewhere meanwhile walks and says "Teleport not ready yet", once. An order to
+attack is the same, if the target is not in range. They never teleport by themselves.
+
 ### Not ported
 
 - Units inside a Fortress 469 stand on it and shoot (`FortressDelegate`).
 - The LIMIT of the dragons with a rider (2018, 2258, 2346, 2375); their four skills are here.
-- The combo of 2094 with 2350 and 2093 (shorter waiting), the Limit Wizard 883 (LIMIT twice as fast), teleporting, `ElementsManager` (1.35 times
+- The Limit Wizard 883 (LIMIT twice as fast), `ElementsManager` (1.35 times
   the damage between some elements).
 - Some effects are only similar: the wave on the ground, the explosion of the Green Phoenix (a yellow light in Flash).
 - About 540 other kinds with a class or delegate of their own. They fight with normal attacks. From the quests: Golden Golem 665, Giant Viper 668,

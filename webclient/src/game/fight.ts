@@ -2,16 +2,16 @@
 import { LOW_LIFE } from "./bosses.ts";
 import { Conditions } from "./conditions.ts";
 import { SIZE, tileAt } from "./grid.ts";
-import { UnitSkills } from "./skills.ts";
+import { COMBOS, UnitSkills } from "./skills.ts";
 import { passTime, specialOf, SpecialState } from "./specials.ts";
 import { ATTACK, Unit } from "./units.ts";
 import type { Act, Battle } from "./battle.ts";
 import type { Bosses } from "./bosses.ts";
 import type { Footprint } from "./grid.ts";
-import type { Path, Pathfinder } from "./path.ts";
+import type { Path, Pathfinder, Point } from "./path.ts";
 import type { Building, Entity, Random } from "./units.ts";
 import type { Special } from "./specials.ts";
-import type { GameEvent, Kind, Sight, Watch } from "./types.ts";
+import type { AnimationId, GameEvent, Kind, Sight, Watch } from "./types.ts";
 
 const TICK = 1 / 30;	// seconds
 const SIGHT = 10;	// tiles
@@ -72,6 +72,19 @@ interface Fighter {
 	readonly homeY: number;
 }
 
+/** IsoSpecialUnit.enableTeleport: frames per second of the two animations, by kind. Dragons, with and without a rider */
+const TELEPORTS: Readonly<Record<number, number>> = { 2013: 24, 2015: 24, 2016: 24, 2018: 24, 2037: 24, 2038: 24, 2069: 30, 2071: 30 };
+const VANISH: AnimationId = 6, APPEAR: AnimationId = 7, TELEPORT_LENGTH = 8;
+const TELEPORT_DELAY = 0.25, RECHARGE = 3;	// seconds
+interface Teleport {
+	/** While it has not vanished yet */
+	to: Point | null;
+	/** When the next one is possible */
+	ready: number;
+	/** The player was told that it is too early. */
+	told: boolean;
+}
+
 interface Shot { readonly from: Entity; readonly to: Entity; readonly x: number; readonly y: number; readonly at: number; readonly attack: number }
 
 /** A special attack that a unit is doing. */
@@ -104,6 +117,7 @@ export class Fights implements Battle {
 	readonly #world: FightWorld;
 	readonly #skills = new Map<Unit, UnitSkills>();
 	readonly #acting = new Map<Unit, Acting>();
+	readonly #teleports = new Map<Unit, Teleport>();
 	readonly #summoned = new Map<Unit, Unit[]>();	// by whom
 	#later: { readonly at: number; readonly happens: () => void }[] = [];
 	readonly #fighters = new Map<Entity, Fighter>();
@@ -158,6 +172,7 @@ export class Fights implements Battle {
 		if (!(thing instanceof Unit)) return;
 		this.#skills.delete(thing);
 		this.#acting.delete(thing);
+		this.#teleports.delete(thing);
 	}
 
 	/** It can not walk: something is done to it, or it is busy with a special attack. */
@@ -167,6 +182,57 @@ export class Fights implements Battle {
 	use(unit: Unit, number: number | "limit") {
 		const says = this.#skills.get(unit)?.use(number, this, this.#acting.has(unit) || this.conditions.isHelpless(unit));
 		if (says) this.#world.emit({ type: "says", thing: unit, ...says });
+	}
+
+	canTeleport({ kind, own }: Unit) { return own && kind.id in TELEPORTS; }
+
+	/**
+	 * IsoSpecialUnit.setMove: some dragons do not walk when the player sends them somewhere. Returns those who have to walk,
+	 * because they can not teleport, or not yet.
+	 */
+	teleport(units: readonly Unit[], target: Point): readonly Unit[] {
+		const taken = new Set<number>();
+		return units.filter(unit => {
+			const place = this.canTeleport(unit) ? this.#freePlace(unit.kind, target.x, target.y, taken) : null;
+			if (!place || !this.#teleportTo(unit, place)) return true;
+			taken.add(tileAt(place.x, place.y));
+			return false;
+		});
+	}
+
+	#teleportTo(unit: Unit, place: Point): boolean {
+		let state = this.#teleports.get(unit);
+		if (!state) this.#teleports.set(unit, state = { to: null, ready: 0, told: false });
+		if (state.to) {	// it was sent somewhere else at the last moment
+			state.to = place;
+			return true;
+		}
+		if (this.#clock < state.ready) {
+			if (!state.told) this.#world.emit({ type: "says", thing: unit, text: "Teleport not ready yet", refused: true });
+			state.told = true;
+			return false;
+		}
+		if (this.#acting.has(unit) || this.conditions.isHelpless(unit)) return false;
+		const now = state, fps = TELEPORTS[unit.kind.id]!, vanished = TELEPORT_LENGTH + TELEPORT_DELAY * fps;
+		now.to = place;
+		now.ready = Infinity;
+		now.told = false;
+		this.perform(unit, { animation: VANISH, length: vanished, fps, at: [vanished], happens: () => {
+			unit.place(now.to!.x, now.to!.y);
+			now.to = null;
+			if (!this.isFighting(unit)) this.#world.settled(unit);
+			this.perform(unit, { animation: APPEAR, length: TELEPORT_LENGTH, fps, at: [], happens() {}, end: () => {
+				now.ready = this.#clock + RECHARGE;
+				unit.recharging = true;
+				const fighter = this.#fighters.get(unit);
+				if (fighter) fighter.nextLook = this.#clock;
+			} });
+		} });
+		return true;
+	}
+
+	#recharge() {
+		for (const [unit, { ready }] of this.#teleports) if (unit.recharging && this.#clock >= ready) unit.recharging = false;
 	}
 
 	/** Whether it attacks, repairs or is on the way to do that. */
@@ -189,7 +255,21 @@ export class Fights implements Battle {
 			if (!fighter) continue;
 			Object.assign(fighter, { target, ordered: true, busy: false, chasing: false, repairing, nextWay: 0, avoided: null });
 			if (repairing) fighter.nextLook = this.#clock + LOOK;
+			else if (this.canTeleport(unit) && gap(unit, target) > unit.kind.range) this.#teleportTo(unit, this.#beside(unit, target));
 		}
+	}
+
+	/** The nearest free tile next to it */
+	#beside({ x, y, kind }: Unit, target: Entity): Point {
+		const { grid } = this.#world.finder, { width, height } = target.kind, right = Math.round(target.x), bottom = Math.round(target.y);
+		let best: Point | null = null, nearest = Infinity;
+		for (let atY = bottom - height; atY <= bottom + kind.height; atY++) for (let atX = right - width; atX <= right + kind.width; atX++) {
+			const place = { x: atX, y: atY }, distance = (atX - x) ** 2 + (atY - y) ** 2;
+			if (distance >= nearest || atX < 0 || atY < 0 || atX >= SIZE || atY >= SIZE || gap({ kind, ...place }, target) !== 1 || !grid.hasRoom(kind, atX, atY)) continue;
+			best = place;
+			nearest = distance;
+		}
+		return best ?? this.#freePlace(kind, right, bottom) ?? { x: Math.round(x), y: Math.round(y) };
 	}
 
 	// ---- who ----
@@ -241,7 +321,8 @@ export class Fights implements Battle {
 		this.#land();
 		this.#doLater();
 		this.conditions.update(this.#clock);
-		for (const skills of this.#skills.values()) skills.update(seconds);
+		this.#recharge();
+		for (const [unit, skills] of this.#skills) skills.update(this.#hasCombo(unit) ? seconds * 2 : seconds);
 		for (const [unit, acting] of [...this.#acting]) this.#continue(unit, acting);
 		const chasers = new Map<Entity, Unit[]>();
 		for (const [thing, fighter] of [...this.#fighters]) {
@@ -257,6 +338,11 @@ export class Fights implements Battle {
 			this.#nextCount = this.#clock + LOOK;
 			this.#sendBack();
 		}
+	}
+
+	#hasCombo(unit: Unit) {
+		const others = COMBOS[unit.kind.id];
+		return !!others?.every(kind => [...this.#fighters.keys()].some(thing => thing.own && thing.kind.id === kind));
 	}
 
 	#updateTower(tower: Building, fighter: Fighter) {
@@ -408,13 +494,10 @@ export class Fights implements Battle {
 	}
 
 	hit(from: Entity, to: Entity, attack: number) {
-		const { emit, did } = this.#world;
+		const { did } = this.#world;
 		if (to.removed || to.life <= 0) return;
 		if (from.kind.fights === "healer") {
-			const amount = Math.min(from.kind.attack, to.kind.life - to.life);
-			if (amount <= 0) return;
-			to.life += amount;
-			emit({ type: "life", thing: to, amount, critical: false });
+			this.heal(to, from.kind.attack);
 			if (from.own && !from.kind.unit) did("heal");
 			return;
 		}
@@ -444,11 +527,11 @@ export class Fights implements Battle {
 		died(to);
 	}
 
+	/** IsoFightingElement.recibirVida: the number is what it gets, also if that is more than it has lost. */
 	heal(unit: Entity, amount: number) {
-		const healed = Math.min(amount, unit.kind.life - unit.life);
-		if (unit.removed || healed <= 0) return;
-		unit.life += healed;
-		this.#world.emit({ type: "life", thing: unit, amount: healed, critical: false });
+		if (unit.removed || unit.life <= 0) return;
+		unit.life = Math.min(unit.life + amount, unit.kind.life);
+		this.#world.emit({ type: "life", thing: unit, amount, critical: false });
 	}
 
 	// ---- special attacks ----
@@ -544,12 +627,12 @@ export class Fights implements Battle {
 	show(sight: Sight, x: number, y: number, size: number) { this.#world.emit({ type: "sight", sight, x, y, size }); }
 
 	/** The nearest tile without a building. */
-	#freePlace(kind: Kind, x: number, y: number) {
+	#freePlace(kind: Kind, x: number, y: number, taken?: ReadonlySet<number>) {
 		const { grid } = this.#world.finder, middleX = Math.round(x), middleY = Math.round(y);
 		for (let far = 0; far <= FAR; far++) {
 			for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx += Math.abs(dy) === far ? 1 : Math.max(far * 2, 1)) {
 				const place = { x: middleX + dx, y: middleY + dy };
-				if (place.x >= 0 && place.y >= 0 && place.x < SIZE && place.y < SIZE && grid.hasRoom(kind, place.x, place.y)) return place;
+				if (place.x >= 0 && place.y >= 0 && place.x < SIZE && place.y < SIZE && !taken?.has(tileAt(place.x, place.y)) && grid.hasRoom(kind, place.x, place.y)) return place;
 			}
 		}
 		return null;

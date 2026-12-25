@@ -1,5 +1,6 @@
 // The panel at the bottom: what is selected, and what can be done with it.
 import { element, order, setText, tool } from "./dom.ts";
+import { factsOf } from "./facts.ts";
 import { openHours } from "./hours.ts";
 import { icon } from "./icons.ts";
 import { skillsPart } from "./skills.ts";
@@ -7,12 +8,9 @@ import { texts } from "./texts.ts";
 import { trainingPart } from "./training.ts";
 import { openUpgrade } from "./upgrade.ts";
 import { placesPart, productionPart, windowPart } from "./work.ts";
-import type { Icon } from "./icons.ts";
 import type { Part, PartContext } from "./part.ts";
 import type { Update, Windows } from "./windows.ts";
 import type { Kind, Thing, World } from "../game/types.ts";
-
-const TICKS = 30;
 
 interface Content {
 	readonly key: string;
@@ -39,20 +37,11 @@ export function createSelectionPanel(windows: Windows) {
 			kind.name, () => dispatch({ type: "sell", id }), { valid: () => world?.things.get(id)?.kind === kind });
 	}
 
-	/** AbstractEpFightingElement.updateStats: what is 0 is not shown. The delay is in ticks of the original, 30 per second. */
-	function factsOf({ unit, attack, range, interval, velocity }: Kind) {
-		const list = element("ul", "ui-facts"), all: readonly [Icon, string, number][] = [
-			["attack", texts.attackDamage, attack], ["timer", texts.attackDelay, attack ? Math.round(interval * TICKS) : 0],
-			["range", texts.attackRange, attack ? range : 0], ["speed", texts.unitSpeed, unit ? velocity : 0],
-		];
-		for (const [name, text, value] of all) {
-			if (!value) continue;
-			const fact = element("li", "ui-fact", icon(name, text), " ", texts.number(value));
-			fact.dataset.tip = text;
-			list.append(fact);
-		}
-		return list;
-	}
+	const factList = (kind: Kind) => element("ul", "ui-facts", ...factsOf(kind).map(({ picture, label, value }) => {
+		const fact = element("li", "ui-fact", icon(picture, label), " ", texts.number(value));
+		fact.dataset.tip = label;
+		return fact;
+	}));
 
 	/** The picture with the life below it. */
 	function portrait(kind: Kind, thing: () => Thing): Part {
@@ -93,7 +82,7 @@ export function createSelectionPanel(windows: Windows) {
 			thing: () => game.things.get(id) ?? first,
 		};
 		const info = element("div", "ui-info"), parts: Part[] = [], beside: Part[] = [];
-		if (kind.unit || kind.attack > 0 && !kind.harvest) info.append(factsOf(kind));
+		if (kind.unit || kind.attack > 0 && !kind.harvest) info.append(factList(kind));
 		if (kind.trains !== null) parts.push(trainingPart(context));
 		else if (!kind.unit) parts.push(productionPart(context));
 		if (kind.window) parts.push(windowPart(context));

@@ -1,5 +1,6 @@
 // The window with everything that can be built, arranged like the store of the original.
 import { arrowKeys, button, element, setText } from "./dom.ts";
+import { createBubble, rowsOf } from "./facts.ts";
 import { icon } from "./icons.ts";
 import type { Icon } from "./icons.ts";
 import { offerCard, openOffer, openPack, packCard } from "./packs.ts";
@@ -32,37 +33,14 @@ export function obstacle({ price, level, left }: CatalogEntry, status: Status): 
 	return price.amount > status.resources[price.resource] ? texts.needsMore(texts.resources[price.resource]) : null;
 }
 
-/** The bubble with the details of a card, there is only one. */
-function createBubble() {
-	const bubble = element("div", "ui-bubble");
-	bubble.id = "ui-shop-bubble";
-	bubble.setAttribute("role", "tooltip");
-	bubble.hidden = true;
-	return {
-		bubble,
-		hide() { bubble.hidden = true; },
-		show(kind: Kind, left: number | null, card: HTMLElement, cards: HTMLElement) {
-			const rows: [string, ...(Node | string)[]][] = [];
-			const { collect } = kind;
-			if (collect) {
-				rows.push([texts.earns, texts.number(collect.amount), " ", icon(collect.resource, texts.resources[collect.resource])]);
-				rows.push([texts.timer, texts.duration(collect.seconds)]);
-			}
-			rows.push([texts.life, texts.number(kind.life)]);
-			if (kind.attack > 0) rows.push([texts.attack, texts.number(kind.attack), " ", icon("attack")]);
-			rows.push([texts.sizeLabel, texts.size(kind.width, kind.height)]);
-			if (left !== null) rows.push([texts.leftLabel, texts.number(Math.max(0, left))]);
-			bubble.replaceChildren(element("strong", "", kind.name),
-				element("dl", "", ...rows.flatMap(([label, ...value]) => [element("dt", "", label), element("dd", "", ...value)])));
-			bubble.hidden = false;
-			// The middle of the card, but never out of the window.
-			const middle = cards.offsetLeft + card.offsetLeft - cards.scrollLeft + card.offsetWidth / 2, half = bubble.offsetWidth / 2;
-			const x = Math.max(half, Math.min(middle, cards.offsetLeft + cards.offsetWidth + 12 - half));
-			bubble.style.left = `${x}px`;
-			bubble.style.setProperty("--arrow", `${middle - x}px`);
-			bubble.style.top = `${cards.offsetTop + card.offsetTop - cards.scrollTop + 26}px`;
-		},
-	};
+function detailsOf(kind: Kind, left: number | null) {
+	const rows: [string, ...(Node | string)[]][] = [], { collect } = kind;
+	if (collect) {
+		rows.push([texts.earns, texts.number(collect.amount), " ", icon(collect.resource, texts.resources[collect.resource])]);
+		rows.push([texts.timer, texts.duration(collect.seconds)]);
+	}
+	const size: typeof rows = kind.unit ? [] : [[texts.sizeLabel, texts.size(kind.width, kind.height)]];
+	return [...rows, ...rowsOf(kind), ...size, ...left === null ? [] : [[texts.leftLabel, texts.number(Math.max(0, left))] as const]];
 }
 
 export function createShop(
@@ -146,6 +124,7 @@ export function createShop(
 
 		const cards = element("div", "ui-cards"), { bubble, show: showBubble, hide: hideBubble } = createBubble();
 		cards.id = "ui-shop-cards";
+		bubble.id = "ui-shop-bubble";
 		cards.setAttribute("role", "tabpanel");
 		const tabs = present.map(one => {
 			const tab = button("ui-tab", signal, () => { category = null; show(one); }, icon(one.picture), element("span", "ui-word", one.name));
@@ -179,7 +158,7 @@ export function createShop(
 		const point = (event: Event) => {
 			const target = event.target instanceof Element ? event.target.closest<HTMLElement>(".ui-card") : null;
 			const entry = target && details.get(target);
-			if (entry) showBubble(entry.kind, entry.left, target, cards);
+			if (entry) showBubble(entry.kind.name, detailsOf(entry.kind, entry.left), target, cards);
 			else hideBubble();
 		};
 		for (const type of ["pointerover", "focusin"]) cards.addEventListener(type, point, { signal });

@@ -111,10 +111,24 @@
 .ui-mixer .ui-title, .ui-mix-text, .ui-mix-hint, .ui-soul-name { text-shadow: 0 1px 2px #000, 0 0 4px #000, 0 0 4px #000; }
 .ui-mixer .ui-title { font-size: 27px; }
 .ui-souls { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
-.ui-souls > div { flex: none; width: 124px; display: grid; grid-template-rows: 34px 123px 22px; justify-items: center; gap: 5px; text-align: center; }
+.ui-souls > div { flex: none; width: 128px; display: grid; grid-template-rows: 34px 123px 34px; justify-items: center; gap: 5px; text-align: center; }
 .ui-soul { width: 124px; height: 123px; padding: 11px 15px 14px 11px; display: grid; place-items: center; background: url("./original/soul.webp") 0 0 / 100% 100%; }
 .ui-soul > * { width: 100%; height: 100%; object-fit: cover; }
 .ui-soul.ui-second > * { transform: scaleX(-1); }
+.ui-soul-place { position: relative; width: 124px; height: 123px; }
+.ui .ui-soul-out { position: absolute; right: -2px; top: -4px; width: 26px; height: 26px; background: url("./original/soul-out.webp") center / 100% 100%; }
+.ui .ui-soul-choose { width: 128px; height: 34px; padding: 3px 8px 7px; background: url("./original/soul-choose.webp") 0 0 / 100% 100%; color: #fff; font: 13px/22px var(--title); white-space: nowrap; }
+.ui-soul-out:hover, .ui-soul-choose:hover { filter: brightness(1.25); }
+.ui-soul-chooser { position: absolute; z-index: 3; inset: 0; display: grid; place-items: center; border-radius: 14px; background: #0008; }
+.ui-soul-chooser[hidden] { display: none; }
+.ui-soul-paper { position: relative; width: min(449px, 98%); height: 229px; display: grid; place-content: center; border-image: url("./original/popup.webp") 150 130 150 120 fill / 60px 52px 60px 48px stretch; border-style: solid; border-width: 0; color: #3b2408; }
+.ui-soul-paper:focus-visible { outline: none; }
+.ui-souls-list { display: grid; grid-template-columns: repeat(4, 66px); gap: 4px 8px; }
+.ui .ui-soul-cell { position: relative; width: 66px; height: 61px; padding: 4px; border-radius: 6px; background: #674021; box-shadow: inset 0 0 0 2px #d8a63a, inset 0 0 0 3px #3a1c08; transition: transform .1s; }
+.ui-soul-cell:hover { transform: scale(1.1); z-index: 1; }
+.ui-soul-cell .ui-thumb { width: 100%; height: 100%; }
+.ui .ui-soul-paper .ui-arrow { left: 26px; top: 50%; margin-top: -18px; }
+.ui .ui-soul-paper .ui-arrow.ui-next { left: auto; right: 34px; }
 .ui-soul-name { min-height: 34px; display: grid; align-content: end; font: 14px/17px var(--title); overflow-wrap: anywhere; }
 .ui-souls > .ui-mix-middle { flex: 0 1 200px; width: auto; min-height: 220px; grid-template-rows: none; align-content: center; gap: 8px; }
 .ui-result { color: #674021; font: 64px var(--title); }

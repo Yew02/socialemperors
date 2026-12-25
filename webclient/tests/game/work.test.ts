@@ -1,5 +1,5 @@
-import { describe, expect, test } from "vitest";
-import { activity, all, arrive, at, BARRACKS, connected, HOUSE, INN, item, MILL, PEN, positions, RESOURCES, run, SHEEP, SOLDIER, STATUE, TIME, training, TREE, WALL, WORKER } from "./helpers.ts";
+import { describe, expect, it, test } from "vitest";
+import { activity, all, ARCHER, arrive, at, BARRACKS, connected, HOUSE, INN, item, kind, KINDS, MILL, MIXER, PEN, positions, RESOURCES, run, SHEEP, SOLDIER, STATUE, TIME, training, TREE, WALL, WORKER } from "./helpers.ts";
 import type { Activity, Change, World } from "../../src/game/types.ts";
 import type { Item } from "./helpers.ts";
 
@@ -412,4 +412,27 @@ test("units that can not walk are not sent", () => {
 	const { world, commands } = connected([[INN, 30, 30, 0, null, true, activity({ capacity: 5 })], [STATUE, 20, 30]]);
 	enter(world, [2], 1);
 	expect(commands).toEqual([]);
+});
+
+describe("putting a unit into the soul mixer", () => {
+	const kinds = { ...KINDS, [MIXER]: kind(false, 2, { accepts: [SOLDIER, ARCHER], window: "mixer" }) };
+	const start = (inside: number[]) => connected([[MIXER, 50, 50, 0, null, true, activity({ capacity: 2, inside })], [SOLDIER, 10, 10], [ARCHER, 90, 90]], { kinds });
+
+	it("needs no walking", () => {
+		const { world, commands } = start([]);
+		world.dispatch({ type: "put", id: at(world, 0).id, kind: ARCHER, instead: null });
+		world.dispatch({ type: "put", id: at(world, 0).id, kind: ARCHER, instead: null });	// there is only one
+		expect(commands).toEqual([{ type: "enter", units: [{ kind: ARCHER, x: 90, y: 90 }], target: { kind: MIXER, x: 50, y: 50 } }]);
+	});
+
+	it("the one in this place comes out first", async () => {
+		const { world, commands, accept } = start([ARCHER, ARCHER]);
+		const { id } = at(world, 0), item = { kind: MIXER, x: 50, y: 50 };
+		world.dispatch({ type: "put", id, kind: SOLDIER, instead: null });
+		expect(commands).toEqual([]);	// full
+		world.dispatch({ type: "put", id, kind: SOLDIER, instead: ARCHER });
+		expect(commands).toEqual([{ type: "leave", item, kind: ARCHER }]);
+		await accept([{ type: "changed", from: item, item: { ...item, orientation: 0, ready: null, own: true, enemy: false, activity: activity({ capacity: 2, inside: [ARCHER] }) } }]);
+		expect(commands.at(-1)).toEqual({ type: "enter", units: [{ kind: SOLDIER, x: 10, y: 10 }], target: item });
+	});
 });

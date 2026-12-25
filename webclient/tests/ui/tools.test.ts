@@ -15,8 +15,13 @@ test("the menu of the mouse", () => {
 		expect(open("mouse")).toBe(true);
 		items("mouse")[i]!.click();
 		expect(t.find(".ui-menu-mouse .ui-pennant")!.hidden).toBe(true);
-		expect(t.actions().at(-1)).toEqual({ type: "tool", tool });
+		expect(t.actions().filter(({ type }) => type === "tool").at(-1)).toEqual({ type: "tool", tool });
 	}
+	expect(t.actions().at(-1)).toEqual({ type: "select", ids: [] });	// the multi tool also gives up the selection
+	const before = t.actions().length;
+	open("mouse");	// and the button itself
+	expect(t.actions().slice(before)).toEqual([{ type: "select", ids: [] }]);
+	open("mouse");
 	use("collect");
 	expect(t.find(".ui-mouse-button")!.getAttribute("aria-label")).toBe("Cancel");
 	expect(open("mouse")).toBe(false);	// puts the tool away

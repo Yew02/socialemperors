@@ -1,6 +1,7 @@
 // The buttons at the right of the scroll and the pennants above them, GuiMC.bgBar of the original.
 import { block, button, element, setText, tool } from "./dom.ts";
 import { texts } from "./texts.ts";
+import { withBubble } from "./facts.ts";
 import type { Icon } from "./icons.ts";
 import type { Windows } from "./windows.ts";
 import type { Kind, World } from "../game/types.ts";
@@ -17,10 +18,10 @@ export function openUnits(windows: Windows) {
 		title: texts.units,
 		className: "ui-plated ui-units",
 		content(signal, close) {
-			const list = element("ul", "ui-grid"), empty = element("p", "ui-empty-line", texts.noUnits);
+			const list = element("ul", "ui-grid"), empty = element("p", "ui-empty-line", texts.noUnits), info = withBubble(list, signal);
 			let shown = "";
 			return {
-				nodes: [element("p", "", texts.unitsHint), empty, list],
+				nodes: [element("p", "", texts.unitsHint), empty, list, info.bubble],
 				update() {
 					const world = windows.world();
 					if (!world) return false;
@@ -43,8 +44,8 @@ export function openUnits(windows: Windows) {
 							close();
 						}, texts.select);
 						use.setAttribute("aria-label", `${texts.select}: ${kind.name}`);
-						return element("li", "", element("span", "ui-unit-name", kind.name),
-							element("div", "ui-unit", windows.thumbnail(kind), element("span", "ui-count", `×${texts.number(count)}`)), use);
+						return info.of(kind, element("li", "", element("span", "ui-unit-name", kind.name),
+							element("div", "ui-unit", windows.thumbnail(kind), element("span", "ui-count", `×${texts.number(count)}`)), use));
 					}));
 					if (focused) list.querySelector("button")?.focus();
 				},
@@ -95,13 +96,17 @@ export function createTools(windows: Windows, options: ToolsOptions, signal: Abo
 
 	const expand = item("sign", texts.expand, options.land);
 	const mouse = menu("mouse", texts.mouse, () => {
+		dispatch({ type: "select", ids: [] });	// Base.returnMouse
 		if ((windows.world()?.tool ?? "select") === "select") return false;
 		dispatch({ type: "tool", tool: "select" });
 		return true;
 	},
 		item("collect", texts.fastCollect, () => dispatch({ type: "tool", tool: "collect" })),
 		item("remove", texts.remove, () => dispatch({ type: "tool", tool: "remove" })),
-		item("mouse", texts.multiTool, () => dispatch({ type: "tool", tool: "select" })));
+		item("mouse", texts.multiTool, () => {	// Base.setMouseToInquire
+			dispatch({ type: "tool", tool: "select" });
+			dispatch({ type: "select", ids: [] });
+		}));
 	const world = menu("world", texts.world, null,
 		later("tourney", texts.tourney), later("pvp", texts.pvp), later("quests", texts.quests), expand);
 	const count = element("span", "ui-gift-count");

@@ -3,6 +3,8 @@ import { button, element } from "./dom.ts";
 import { texts } from "./texts.ts";
 
 export interface DialogOptions {
+	/** Whether Escape closed something inside, then the window stays. */
+	readonly onEscape?: () => boolean;
 	readonly title: string;
 	readonly className?: string;
 	/** The listeners of the content belong to the signal. */
@@ -59,7 +61,7 @@ export function createDialogs(behind: readonly HTMLElement[], fallback: () => HT
 		if (event.key === "Escape") {
 			event.preventDefault();
 			event.stopImmediatePropagation();
-			if (!current.options.fixed) close();
+			if (!current.options.onEscape?.() && !current.options.fixed) close();
 		} else if (!(event.target instanceof Node && layer.contains(event.target))) {
 			event.stopImmediatePropagation();
 		}

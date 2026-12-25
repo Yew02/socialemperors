@@ -126,6 +126,8 @@ export interface Thing {
 	readonly skills: Skills | null;
 	/** Called by another unit in a fight: the server does not know it, and it is gone after a reload. */
 	readonly summoned: boolean;
+	/** It has teleported and can not do it again yet. */
+	readonly recharging: boolean;
 }
 
 /** frozen, electrified and stunned: it can do nothing. angry: it does more damage */
@@ -399,6 +401,8 @@ export type Action =
 	| { readonly type: "startBuilding"; readonly kind: Kind; readonly stored?: boolean }
 	/** Selected units (workers if it is work) walk to the thing and go inside or harvest it. */
 	| { readonly type: "enter"; readonly id: number }
+	/** An own unit of this kind goes inside at once, wherever it is. instead: of this one, which comes out */
+	| { readonly type: "put"; readonly id: number; readonly kind: number; readonly instead: number | null }
 	/** The nearest worker without work does it. Refused with "notFound" if there is none. */
 	| { readonly type: "callWorker"; readonly id: number }
 	/** The orders for one thing that need nothing else, see Command. */

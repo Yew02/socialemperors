@@ -1,5 +1,6 @@
 // The nests for dragons and monsters, PopupDragons, PopupMonstersNest and PopupInactiveNest of the original.
 import { block, element, order, setText } from "./dom.ts";
+import { withBubble } from "./facts.ts";
 import dragonsNone from "./original/dragons-none.webp";
 import lock from "./original/lock.webp";
 import monstersNone from "./original/monsters-none.webp";
@@ -23,7 +24,7 @@ export function openNest(windows: Windows, nest: "dragons" | "monsters") {
 		title: words.title,
 		className: "ui-plated ui-nest",
 		content(signal) {
-			const box = element("div", "ui-nest-body");
+			const box = element("div", "ui-nest-body"), info = withBubble(box, signal);
 			let shown = "", refresh: (now: Nest) => number | void = () => {};
 
 			/** Has to be bought, or there is nothing left. */
@@ -41,6 +42,8 @@ export function openNest(windows: Windows, nest: "dragons" | "monsters") {
 				const skip = order("ui-green", signal, () => windows.dispatch({ type: "nest", nest, do: "skip" }), `${texts.speedUp} `, cost);
 				const countdown = element("div", "ui-countdown", element("span", "", texts.finishesIn), time, skip);
 				const portrait = element("div", "ui-hatching", kind ? windows.thumbnail(kind) : "?", picture(lock, "ui-lock"));
+				if (kind) info.of(kind, portrait);
+				info.hide();
 				box.replaceChildren(
 					element("p", "ui-nest-progress", texts.progress, element("span", "ui-nest-bar", fill), count),
 					element("div", "ui-nest-middle", element("figure", "", portrait, element("figcaption", "", kind?.name ?? texts.unknownValue)), countdown),
@@ -66,7 +69,7 @@ export function openNest(windows: Windows, nest: "dragons" | "monsters") {
 				};
 			}
 			return {
-				nodes: [box],
+				nodes: [box, info.bubble],
 				update() {
 					const now = find();
 					if (!now) return false;

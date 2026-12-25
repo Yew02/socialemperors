@@ -254,6 +254,41 @@ test("the soul mixer", () => {
 	expect(t.actions()).toEqual([{ type: "leave", id: 1, kind: 2 }, { type: "mix", id: 1 }, { type: "speedUp", id: 1 }]);
 });
 
+test("choosing a unit for the soul mixer", () => {
+	world.put(1, kind({ collect: null, accepts: [2, 3], window: "mixer" }));
+	world.alter(1, { activity: activity({ capacity: 2, inside: [3] }) });
+	for (const id of [10, 11]) world.put(id, { ...knight, id: 2 });
+	world.put(12, { ...knight, id: 2 }, null, false);
+	world.put(13, { ...knight, id: 77 });
+	world.alter(world.put(14, { ...knight, id: 3, name: "Called" }).id, { summoned: true });
+	t.ui.attach(world);
+	world.select(1);
+	t.button(".ui-selection", "Open")!.click();
+	const chooser = t.find(".ui-soul-chooser")!, choose = () => [...t.parent.querySelectorAll<HTMLElement>(".ui-soul-choose")];
+	const cells = () => [...chooser.querySelectorAll<HTMLElement>(".ui-soul-cell")];
+	expect(chooser.hidden).toBe(true);
+	choose()[1]!.click();
+	expect(chooser.hidden).toBe(false);
+	expect(cells().map(cell => cell.textContent)).toEqual(["x2"]);
+	cells()[0]!.dispatchEvent(new Event("pointerover", { bubbles: true }));
+	expect(chooser.querySelector("[role=tooltip]")!.textContent).toMatch(/^KnightLife.*Attack Delay.*Attack Range.*Population/);
+	cells()[0]!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+	expect([chooser.hidden, title()]).toEqual([true, "SOUL MIXER"]);
+	choose()[1]!.click();
+	cells()[0]!.click();
+	expect(chooser.hidden).toBe(true);
+	expect(t.actions().at(-1)).toEqual({ type: "put", id: 1, kind: 2, instead: null });
+	choose()[0]!.click();	// somebody is there: the other one comes out
+	cells()[0]!.click();
+	expect(t.actions().at(-1)).toEqual({ type: "put", id: 1, kind: 2, instead: 3 });
+	world.alter(1, { activity: activity({ capacity: 2, inside: [3, 2] }) });
+	const souls = () => [...t.parent.querySelectorAll(".ui-soul-name")].map(one => one.textContent);
+	const both = souls();
+	world.alter(1, { activity: activity({ capacity: 2, inside: [2] }) });	// the other one stays on its side
+	expect(souls()[1]).toBe(both[1]);
+	expect(souls()[0]).toBe("No Soul!");
+});
+
 test("animals", () => {
 	world.put(1, kind({ accepts: [2, 3] }));
 	world.alter(1, { activity: activity({ capacity: 2, inside: [2] }) });

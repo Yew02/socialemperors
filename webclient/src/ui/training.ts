@@ -1,5 +1,6 @@
 // The building trains units, EP_NewBarracksMC of the original.
 import { block, element, order, quick, setText } from "./dom.ts";
+import { withBubble } from "./facts.ts";
 import { icon } from "./icons.ts";
 import { isMine, nextSecond } from "./part.ts";
 import { clock, texts } from "./texts.ts";
@@ -31,10 +32,14 @@ export function trainingPart({ game, id, thing, windows, dispatch, signal, order
 	const line = element("div", "ui-queue", ...queue, count, cancel);
 	let shown = 0, asked: Price | null = null;
 
+	const box = element("div", "ui-training"), info = withBubble(box, signal);
+	if (kind) info.of(kind, picture);
+	box.append(
+		element("div", "ui-trained", element("strong", "ui-title", kind?.name ?? ""), picture), ...orders ? [train] : [],
+		element("div", "ui-orders", ...orders ? [speedUp] : [], reason, line), info.bubble);
+
 	return {
-		nodes: [element("div", "ui-training",
-			element("div", "ui-trained", element("strong", "ui-title", kind?.name ?? ""), picture), ...orders ? [train] : [],
-			element("div", "ui-orders", ...orders ? [speedUp] : [], reason, line))],
+		nodes: [box],
 		update() {
 			const now = thing(), training = now.activity?.training ?? null, mine = isMine(now);
 			train.hidden = !mine;

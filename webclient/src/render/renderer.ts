@@ -17,7 +17,7 @@ import { pickFront } from "./picking.ts";
 import { PixiGpu } from "./pixiGpu.ts";
 import { LEFT_BEHIND, PlacementView } from "./placementView.ts";
 import { connectPointer, PointerTracker } from "./pointer.ts";
-import { createGlow } from "./glow.ts";
+import { createGlow, createRedGlow } from "./glow.ts";
 import { Previews } from "./previews.ts";
 import { Projectiles } from "./projectiles.ts";
 import { ScenePlayer } from "./scene.ts";
@@ -54,7 +54,8 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		app.destroy({ removeView: true });
 		throw new Error("WebGL 2 is not available");
 	}
-	stage.eventMode = "none";	// PixiJS does not have to search for what is under the mouse
+	stage.eventMode = "none";
+	renderer.events.setTargetElement(null!);	// PixiJS must not listen: with every move of the mouse it would take our cursor away
 	parent.prepend(canvas);
 
 	const info = gl.getExtension("WEBGL_debug_renderer_info");
@@ -168,6 +169,8 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const removed = new Map<string, ThingView>();	// buildings, since the last frame
 	const gone = new Map<number, ThingView>();	// units, the same: "died" can come after "removed"
 	let quest: typeof world.status.quest = null, glow: ReturnType<typeof createGlow> | null = null;
+	let recharges: ReturnType<typeof createRedGlow> | null = null;
+	const recharging = new WeakSet<ThingView>();
 	const markBoss = (view: ThingView) => {
 		const { kind, enemy } = view.thing, boss = enemy && quest?.next === null ? quest.bosses.find(one => one.kind === kind.id) : undefined;
 		view.size = boss?.behavior === "surrenders" ? LARGE_BOSS : 1;
@@ -319,6 +322,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		visible = 0;
 		const time = world.time(), moved = world.placement?.thing?.id, { selection } = world;
 		library.begin();
+		recharges?.pulse(seconds);
 		for (const view of views.values()) {
 			const { thing, atlas } = view, { data } = atlas, distance = camera.distance(view.x, view.y);
 			if (view.move() && !thing.kind.unit) footprintsChanged = true;
@@ -338,6 +342,10 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 				if (thing.kind.unit) {
 					view.root.alpha = 1;	// a scene can be over before it has faded away
 					showAilments(view, effects, seconds);
+					if (thing.recharging !== recharging.has(view) && (thing.recharging || recharging.delete(view))) {
+						if (thing.recharging) recharging.add(view);
+						view.glow(thing.recharging ? (recharges ??= createRedGlow()).filter : null);
+					}
 					if (thing.skills && selection.has(thing.id)) prepareSkills(view, distance);
 					if (thing.enemy || thing.life < thing.kind.life) fallen.prepare(view, library, distance);
 					continue;
@@ -441,6 +449,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			scene.destroy();
 			for (const view of views.values()) if (view.glows) view.glow(null);
 			glow?.destroy();
+			recharges?.filter.destroy();
 			projectiles.destroy();
 			numbers.destroy();
 			sights.destroy();

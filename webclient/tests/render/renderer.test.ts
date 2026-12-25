@@ -55,7 +55,7 @@ async function setup() {
 	};
 	let last = 0;
 	const add = (image: string, x = 50, y = 50) => {
-		const thing: Writable<Thing> = { id: ++last, kind: kind(image, !BUILDINGS.includes(image)), enemy: false, life: 1, x, y, orientation: 0, direction: 3, mirrored: false, animation: 0, ready: null, own: true, activity: null, lift: 0, ailments: [], skills: null, summoned: false };
+		const thing: Writable<Thing> = { id: ++last, kind: kind(image, !BUILDINGS.includes(image)), enemy: false, life: 1, x, y, orientation: 0, direction: 3, mirrored: false, animation: 0, ready: null, own: true, activity: null, lift: 0, ailments: [], skills: null, summoned: false, recharging: false };
 		things.set(thing.id, thing);
 		for (const listener of listeners) listener({ type: "added", thing });
 		return thing;
@@ -597,4 +597,12 @@ test("a scene: the camera goes there and back, and who fades away does not fall 
 	expect(under()).toMatchObject({ x: 50, y: 50 });	// the camera is where it was
 	renderer.destroy();
 	expect(errors).toEqual([]);
+});
+
+test("PixiJS does not take our cursor away when the mouse moves", async () => {
+	const { renderer, run } = await setup();
+	await run(1);
+	for (const type of ["pointermove", "mousemove"]) document.dispatchEvent(Object.assign(new Event(type), { pointerType: "mouse", clientX: 5, clientY: 5 }));
+	expect(renderer.canvas.style.cursor ?? "").toBe("");
+	renderer.destroy();
 });

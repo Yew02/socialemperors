@@ -2,7 +2,7 @@
 import { describe, expect, it } from "vitest";
 import { at, connected, KINDS, kind, run, seeded } from "./helpers.ts";
 import type { Item } from "./helpers.ts";
-import type { GameEvent, VillageData, World } from "../../src/game/types.ts";
+import type { GameEvent, Thing, VillageData, World } from "../../src/game/types.ts";
 
 const COLOSSUS = 2094, MINION = 2092, DRAGON = 2016, DRAGGY = 2017, MANTICORA = 786, DARK = 2370, DIAMOND = 2256, WOLF = 2344;
 const OGRE = 50, BOSS = 51, HALL = 52, ALLY = 53, DUMMY = 54;
@@ -227,4 +227,93 @@ it("all of them together: nobody leaves the map or stays in the air", () => {
 		run(world, 40);
 		expect(world.things.size).toBeGreaterThan(0);
 	}
+});
+
+describe("teleporting", () => {
+	const send = (world: World, x: number, y: number) => {
+		world.dispatch({ type: "select", ids: [at(world, 0).id] });
+		world.dispatch({ type: "walk", x, y });
+	};
+	const place = (world: World) => [at(world, 0).x, at(world, 0).y];
+
+	it("a dragon vanishes and appears at the target, the server hears of it", async () => {
+		const { world, commands, acceptMove } = start([DRAGON, 20, 20]);
+		send(world, 70, 60);
+		expect(at(world, 0).animation).toBe(6);
+		run(world, 0.5);
+		expect(place(world)).toEqual([20, 20]);
+		run(world, 0.2);
+		expect([...place(world), at(world, 0).animation]).toEqual([70, 60, 7]);
+		expect(commands).toEqual([{ type: "move", moves: [expect.objectContaining({ item: { kind: DRAGON, x: 20, y: 20 }, x: 70, y: 60 })] }]);
+		await acceptMove();
+		run(world, 0.5);
+		expect([at(world, 0).animation, at(world, 0).recharging, ...place(world)]).toEqual([0, true, 70, 60]);
+		run(world, 3);
+		expect(at(world, 0).recharging).toBe(false);
+	});
+
+	it("walks when it is too early, and says so once", () => {
+		const { world, events } = start([DRAGON, 20, 20]);
+		send(world, 70, 60);
+		run(world, 1.2);
+		send(world, 60, 60);
+		send(world, 60, 60);
+		expect(said(events)).toEqual([["Teleport not ready yet", true]]);
+		run(world, 0.2);
+		expect(at(world, 0).animation).toBe(1);
+		expect(at(world, 0).x).toBeGreaterThan(60);
+		run(world, 3);
+		send(world, 20, 30);
+		run(world, 1);
+		expect(place(world)).toEqual([20, 30]);
+	});
+
+	it("not into buildings, two not to the same tile, and only some units", () => {
+		const { world } = start([DRAGON, 20, 20], [DRAGON, 21, 20], [ALLY, 22, 20], [HALL, 60, 60]);
+		world.dispatch({ type: "select", ids: [0, 1, 2].map(i => at(world, i).id) });
+		world.dispatch({ type: "walk", x: 59, y: 59 });
+		run(world, 1);
+		const [first, second, ally] = [0, 1, 2].map(i => at(world, i)) as [Thing, Thing, Thing];
+		for (const { x, y } of [first, second]) {
+			expect(x > 57 && x <= 60 && y > 57 && y <= 60).toBe(false);
+			expect(Math.max(Math.abs(x - 59), Math.abs(y - 59))).toBeLessThan(4);
+		}
+		expect([first.x, first.y]).not.toEqual([second.x, second.y]);
+		expect(ally.x).toBeLessThan(30);
+	});
+
+	it("next to an enemy far away, and not if it is in range", () => {
+		const { world, events } = start([DRAGON, 20, 20], foe(OGRE, 70, 70), foe(DUMMY, 25, 20));
+		const attack = (index: number) => {
+			world.dispatch({ type: "select", ids: [at(world, 0).id] });
+			world.dispatch({ type: "attack", id: at(world, index).id });
+		};
+		attack(2);
+		expect(at(world, 0).animation).toBe(0);
+		attack(1);
+		run(world, 1);
+		expect(Math.max(Math.abs(at(world, 0).x - 70), Math.abs(at(world, 0).y - 70))).toBe(1);
+		run(world, 3);
+		expect(events.some(({ type }) => type === "attack")).toBe(true);
+	});
+});
+
+it("healing shows the whole number, also with full life", () => {
+	const { world, events } = start([COLOSSUS, 20, 20]);
+	use(world, 0);
+	run(world, 1);
+	expect(events.filter(({ type }) => type === "life")).toEqual([expect.objectContaining({ amount: 500 })]);
+	expect(at(world, 0).life).toBe(3450);
+});
+
+it("the colossus waits half as long with its friends", () => {
+	const friends: Item[] = [[2350, 30, 30], [2093, 32, 30]];
+	const left = (items: Item[]) => {
+		const { world } = connected([[COLOSSUS, 20, 20], ...items], { kinds: { ...kinds, 2350: fighter(5, 100), 2093: fighter(5, 100) } });
+		use(world, 0);
+		run(world, 6);
+		return at(world, 0).skills!.left;
+	};
+	expect(left(friends.slice(1))).toBeCloseTo(18, 0);
+	expect(left(friends)).toBeCloseTo(12, 0);
 });

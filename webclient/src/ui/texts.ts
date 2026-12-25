@@ -243,6 +243,7 @@ export interface Texts {
 	readonly mixerHint: string;
 	readonly chooseSouls: string;
 	readonly noSoul: string;
+	readonly selectSoul: string;
 	readonly startMixing: string;
 	readonly remaining: string;
 
@@ -528,6 +529,7 @@ export const zhTW: Texts = {
 	mixerHint: "選 2 個單位，混合他們的靈魂，召喚更強的第三個單位！",
 	chooseSouls: "選 2 個靈魂來混合！",
 	noSoul: "沒有靈魂！",
+	selectSoul: "選擇單位",
 	startMixing: "開始混合",
 	remaining: "剩餘時間：",
 
@@ -812,6 +814,7 @@ export const en: Texts = {
 	mixerHint: "Choose wisely 2 units, mix their souls and summon a third, stronger unit!",
 	chooseSouls: "Choose 2 souls to mix'em up!",
 	noSoul: "No Soul!",
+	selectSoul: "SELECT UNIT",
 	startMixing: "START MIXING",
 	remaining: "Remaining time:",
 

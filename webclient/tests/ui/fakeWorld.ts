@@ -53,7 +53,7 @@ export function fakeWorld(status: Partial<Status> = {}): FakeWorld {
 		listen(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
 		emit(event) { for (const listener of [...listeners]) listener(event); },
 		put(id, kind, ready = null, own = true) {
-			const thing: Thing = { id, kind, ready, own, enemy: false, life: kind.life, activity: null, x: 5, y: 5, orientation: 0, direction: 0, mirrored: false, animation: 0, lift: 0, ailments: [], skills: null, summoned: false };
+			const thing: Thing = { id, kind, ready, own, enemy: false, life: kind.life, activity: null, x: 5, y: 5, orientation: 0, direction: 0, mirrored: false, animation: 0, lift: 0, ailments: [], skills: null, summoned: false, recharging: false };
 			things.set(id, thing);
 			return thing;
 		},

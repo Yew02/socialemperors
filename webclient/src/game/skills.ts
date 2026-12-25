@@ -240,6 +240,9 @@ const wolfDragon: Book = {
 	}],
 };
 
+/** IsoSpecialUnit.initCombo, reduceCooldown: with one of each of these on the map it waits half as long. */
+export const COMBOS: Readonly<Record<number, readonly number[]>> = { 2094: [2350, 2093] };
+
 /** By kind. The dragons with a rider are the same, but their LIMIT is not here yet. */
 const BOOKS: Readonly<Record<number, Book>> = {
 	786: manticora, 2016: electricDragon, 2018: electricDragon, 2094: colossus, 2256: diamondDragon, 2258: diamondDragon,

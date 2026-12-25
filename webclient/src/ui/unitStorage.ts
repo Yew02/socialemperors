@@ -1,5 +1,6 @@
 // The units in the building that stores them, PopupUnitWarehouseMC of the original.
 import { block, element, order, quick, setText } from "./dom.ts";
+import { withBubble } from "./facts.ts";
 import { texts } from "./texts.ts";
 import { price, tooExpensive } from "./windows.ts";
 import type { Windows } from "./windows.ts";
@@ -10,7 +11,7 @@ export function openUnitStorage(windows: Windows) {
 		title: texts.unitStorage,
 		className: "ui-plated ui-units",
 		content(signal) {
-			const list = element("ul", "ui-grid"), used = element("span", "ui-number"), free = element("span", "ui-number");
+			const list = element("ul", "ui-grid"), used = element("span", "ui-number"), free = element("span", "ui-number"), info = withBubble(list, signal);
 			const empty = element("p", "ui-empty-line", texts.unitStorageEmpty);
 			const cards = new Map<number, { readonly card: HTMLElement; readonly count: HTMLElement }>();
 			const cost = element("span");
@@ -18,7 +19,7 @@ export function openUnitStorage(windows: Windows) {
 			const enlarge = order("ui-blue", signal, () => windows.dispatch({ type: "enlargeStorage" }), `${texts.enlarge} `, cost);
 			return {
 				nodes: [
-					element("p", "", texts.unitStorageHint), empty, list,
+					element("p", "", texts.unitStorageHint), empty, list, info.bubble,
 					element("dl", "ui-foot", element("dt", "", texts.slotsUsed), element("dd", "", used), element("dt", "", texts.slotsEmpty), element("dd", "", free)), enlarge,
 				],
 				update() {
@@ -42,7 +43,7 @@ export function openUnitStorage(windows: Windows) {
 							const number = element("span", "ui-count");
 							const use = quick("ui-blue", signal, () => windows.dispatch({ type: "takeUnit", kind: id }), texts.useUnit);
 							use.setAttribute("aria-label", `${texts.useUnit}: ${kind.name}`);
-							const card = element("li", "", element("span", "ui-unit-name", kind.name), element("div", "ui-unit", windows.thumbnail(kind), number), use);
+							const card = info.of(kind, element("li", "", element("span", "ui-unit-name", kind.name), element("div", "ui-unit", windows.thumbnail(kind), number), use));
 							cards.set(id, made = { card, count: number });
 							list.append(card);
 						}

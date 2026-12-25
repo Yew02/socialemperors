@@ -2,6 +2,7 @@
 import { block, element, order, setText } from "./dom.ts";
 import { nextSecond } from "./part.ts";
 import noSoul from "./original/no-soul.webp";
+import { createSoulChooser } from "./soulChooser.ts";
 import { clock, texts } from "./texts.ts";
 import { price, tooExpensive } from "./windows.ts";
 import type { Windows } from "./windows.ts";
@@ -22,17 +23,42 @@ function withPrice(target: HTMLElement) {
 export function openMixer(windows: Windows, id: number) {
 	const thing = () => windows.world()?.things.get(id);
 	if (!thing()?.activity) return;
+	let hideChooser = () => false;
 	windows.open({
 		title: texts.mixer,
 		className: "ui-mixer",
+		onEscape: () => hideChooser(),
 		content(signal) {
+			/** What is on the left and on the right. The server only knows an order. */
+			const places: (number | null)[] = [null, null];
+			let wanted = 0;	// the place that the player chooses for
+			function arrange(inside: readonly number[]) {
+				const rest = [...inside];
+				places.forEach((kind, i) => {
+					const at = kind === null ? -1 : rest.indexOf(kind);
+					if (at < 0) places[i] = null;
+					else rest.splice(at, 1);
+				});
+				for (const kind of rest) {
+					const free = places[wanted] === null ? wanted : places.indexOf(null);
+					if (free >= 0) places[free] = kind;
+				}
+			}
+			const chooser = createSoulChooser(windows, signal, () => thing()?.kind.accepts ?? null,
+				kind => windows.dispatch({ type: "put", id, kind, instead: places[wanted] ?? null }));
+			hideChooser = chooser.hide;
 			const souls = [0, 1].map(i => {
 				let shown: number | null | undefined;
 				const name = element("span", "ui-soul-name"), frame = element("span", "ui-soul");
-				const out = order("ui-cancel", signal, () => { if (shown != null) windows.dispatch({ type: "leave", id, kind: shown }); });
+				const out = order("ui-soul-out", signal, () => { if (shown != null) windows.dispatch({ type: "leave", id, kind: shown }); });
+				const choose = order("ui-soul-choose", signal, () => {
+					wanted = i;
+					chooser.open(choose);
+				}, texts.selectSoul);
 				return {
-					box: element("div", "", name, frame, out),
+					box: element("div", "", name, element("div", "ui-soul-place", frame, out), choose),
 					show(unit: number | null, busy: boolean) {
+						choose.hidden = busy;
 						out.hidden = unit === null || busy;
 						if (unit === shown) return;
 						shown = unit;
@@ -53,12 +79,16 @@ export function openMixer(windows: Windows, id: number) {
 			const mixPrice = withPrice(mix), speedPrice = withPrice(speedUp);
 			const remaining = element("div", "ui-remaining", element("span", "", texts.remaining), time, speedUp);
 			return {
-				nodes: [element("div", "ui-souls", souls[0]!.box, element("div", "ui-mix-middle", result, hint, mix, remaining), souls[1]!.box), element("p", "ui-mix-text", texts.mixerHint)],
+				nodes: [element("div", "ui-souls", souls[0]!.box, element("div", "ui-mix-middle", result, hint, mix, remaining), souls[1]!.box), element("p", "ui-mix-text", texts.mixerHint), chooser.box],
 				update() {
 					const world = windows.world(), activity = thing()?.activity;
 					if (!world || !activity) return false;
 					const { inside, mix: cost, training } = activity;
-					souls.forEach((soul, i) => soul.show(inside[i] ?? null, world.status.readOnly || training !== null));
+					const busy = world.status.readOnly || training !== null;
+					arrange(inside);
+					souls.forEach((soul, i) => soul.show(places[i]!, busy));
+					if (busy) chooser.hide();
+					else chooser.update();
 					result.hidden = remaining.hidden = !training;
 					mix.hidden = !cost || training !== null;
 					hint.hidden = training !== null || cost !== null;
