@@ -1,20 +1,26 @@
 // players, open, catalog and thumbnail
 import { afterEach, expect, test, vi } from "vitest";
-import type { Activity } from "../../src/game/types.ts";
+import type { Activity, Nest } from "../../src/game/types.ts";
 import { checkVillage } from "../../src/net/check.ts";
-import { ACTIVITY, broken, change, failure, fieldName, json, KIND, offline, OPENED, setup, status, VILLAGE, WRONG_STATUS } from "./helpers.ts";
+import { ACTIVITY, broken, change, failure, fieldName, GOAL, json, KIND, NEST, offline, OPENED, setup, status, VILLAGE, WRONG_STATUS } from "./helpers.ts";
 
 const PLAYERS = { players: [{ id: "p1", name: "Ana", level: 7 }, { id: "p2", name: "", level: 1 }] };
 const CATALOG = { entries: [
 	{ kind: { id: 1, ...KIND }, price: { resource: "wood", amount: 50 }, level: 3, category: "houses", left: null },
 	{ kind: { id: 2, ...KIND, sell: null, collect: null, accepts: null, trains: null, upgrade: null, window: null }, price: { resource: "cash", amount: 1 }, level: 1, category: "other", left: 0 },
-] };
+], packs: [
+	{ id: 1, name: "Box", text: "Surprise", image: "box.jpg", price: { resource: "cash", amount: 9 }, level: 5, left: 3, discounts: [{ count: 5, percent: 10 }], units: [{ kind: 3, chance: 0.5 }] },
+	{ id: 2, name: "", text: "", image: null, price: { resource: "gold", amount: 9 }, level: 1, left: null, discounts: [], units: [] },
+], offers: [
+	{ id: 1, price: { resource: "cash", amount: 20 }, rewards: [{ kind: 3, count: 2 }, { resource: "mana", amount: 5 }], choices: [[3, 4], [4]], surprise: [{ kind: 4, chance: 50 }] },
+	{ id: 2, price: { resource: "cash", amount: 20 }, rewards: [], choices: [], surprise: [] },
+], kinds: { 3: KIND, 4: { ...KIND, accepts: [3, 4], window: "mixer" } } };
 const ATTEMPTS = ["fetch", ...[500, 1000, 2000, 4000, 5000, 5000, 5000].flatMap((time, i) => [`wait ${time}`, `retry ${i + 1}`, "fetch"])];
 
 const LOADERS = [
 	{ name: "players", good: PLAYERS, result: PLAYERS.players, url: "api/players" },
 	{ name: "open", good: OPENED, result: VILLAGE, url: "api/open" },
-	{ name: "catalog", good: CATALOG, result: CATALOG.entries, url: "api/catalog?player=" },
+	{ name: "catalog", good: CATALOG, result: CATALOG, url: "api/catalog?player=" },
 ] as const;
 
 afterEach(() => { vi.useRealTimers(); });
@@ -41,7 +47,8 @@ test("the catalog is for the player that is open", async () => {
 	expect(urls[1]).toBe("api/catalog?player=a%26b");
 });
 
-test("thumbnails are encoded", () => {
+test("thumbnails and pictures are encoded", () => {
+	expect(setup(offline).api.picture("a b/ñ?.png")).toBe("api/pictures/a%20b%2F%C3%B1%3F.png");
 	expect(setup(offline).api.thumbnail("a b/ñ?")).toBe("api/thumbs/a%20b%2F%C3%B1%3F.jpg");
 });
 
@@ -54,8 +61,8 @@ test("base is used everywhere, with or without a slash at the end", async () => 
 		await api.atlas("a");
 		vi.spyOn(console, "warn").mockImplementationOnce(() => {});
 		await api.send({ type: "collect", item: { kind: 1, x: 1, y: 1 } });
-		expect([...urls, api.thumbnail("a")]).toEqual(
-			["api/players", "api/open", "api/catalog?player=p1", "atlas/a.json", "api/command", "api/thumbs/a.jpg"].map(path => `http://host/app/${path}`));
+		expect([...urls, api.thumbnail("a"), api.picture("a.png")]).toEqual(
+			["api/players", "api/open", "api/catalog?player=p1", "atlas/a.json", "api/command", "api/thumbs/a.jpg", "api/pictures/a.png"].map(path => `http://host/app/${path}`));
 	}
 });
 
@@ -128,7 +135,8 @@ const WRONG: [typeof LOADERS[number]["name"], unknown, string, unknown][] = [
 		["items.0.activity.hours", undefined], ["items.0.activity.hours.0", 1], ["items.0.activity.hours.0.choice", null],
 		["items.0.activity.hours.0.seconds", "1"], ["items.0.activity.hours.0.amount", undefined], ["items.0.activity.helpers", undefined],
 		["items.0.activity.helpers.names", null], ["items.0.activity.helpers.names.0", 5], ["items.0.activity.helpers.hired", null],
-		["items.0.activity.helpers.price", null], ["items.0.activity.training", undefined], ["items.0.activity.training.kind", "1"],
+		["items.0.activity.helpers.price", null], ["items.0.activity.training", undefined], ["items.0.activity.training.kind", "1"], ["items.0.activity.training.kind", undefined],
+		["items.0.activity.training.limit", null], ["items.0.activity.started", undefined], ["items.0.activity.mix", undefined], ["items.0.activity.mix.amount", null],
 		["items.0.activity.training.count", null], ["items.0.activity.training.started", null], ["items.0.activity.training.ready", null],
 		["items.0.activity.training.speedUp", null], ["items.0.activity.training.speedUp.amount", null],
 		["items.1.ready", "5"], ["kinds", []], ["kinds.1", null], ["kinds.1.name", 5], ["kinds.1.image", undefined], ["kinds.1.unit", 1],
@@ -136,7 +144,7 @@ const WRONG: [typeof LOADERS[number]["name"], unknown, string, unknown][] = [
 		["kinds.1.life", undefined], ["kinds.1.attack", "0"], ["kinds.1.sell", undefined], ["kinds.1.sell.resource", "xp"],
 		["kinds.1.sell.amount", null], ["kinds.1.collect", undefined], ["kinds.1.collect.resource", "toString"],
 		["kinds.1.collect.amount", "1"], ["kinds.1.collect.seconds", undefined],
-		["kinds.1.accepts", undefined], ["kinds.1.accepts", "all"], ["kinds.1.trains", undefined], ["kinds.1.upgrade", undefined],
+		["kinds.1.accepts", undefined], ["kinds.1.accepts", "all"], ["kinds.1.accepts", ["3"]], ["kinds.1.animal", undefined], ["kinds.1.trains", undefined], ["kinds.1.upgrade", undefined],
 		["kinds.1.upgrade.kind", null], ["kinds.1.upgrade.name", null], ["kinds.1.upgrade.price", null], ["kinds.1.upgrade.level", "2"],
 		["kinds.1.worker", null], ["kinds.1.harvest", undefined], ["kinds.1.window", undefined], ["kinds.1.window", "shop"],
 	] as (readonly [string, unknown])[]).map(([path, value]) => ["open", OPENED, `village.${path}`, value] as ["open", unknown, string, unknown]),
@@ -151,13 +159,22 @@ const WRONG: [typeof LOADERS[number]["name"], unknown, string, unknown][] = [
 	["catalog", CATALOG, "entries.0.level", null],
 	["catalog", CATALOG, "entries.0.category", "units"],
 	["catalog", CATALOG, "entries.0.left", undefined],
+	...([
+		["packs", undefined], ["packs.0", null], ["packs.0.id", "1"], ["packs.0.name", null], ["packs.0.text", undefined], ["packs.0.image", undefined],
+		["packs.0.price", null], ["packs.0.level", null], ["packs.0.left", undefined], ["packs.0.discounts", null], ["packs.0.discounts.0", 5],
+		["packs.0.discounts.0.count", null], ["packs.0.discounts.0.percent", "10"], ["packs.0.units", undefined], ["packs.0.units.0.kind", null],
+		["packs.0.units.0.chance", undefined], ["offers", {}], ["offers.0", null], ["offers.0.id", null], ["offers.0.price.resource", "mana"],
+		["offers.0.rewards", null], ["offers.0.rewards.0.count", null], ["offers.0.rewards.1.resource", "luck"], ["offers.0.choices", undefined],
+		["offers.0.choices.1", 4], ["offers.0.choices.0.1", "4"], ["offers.0.surprise", null], ["offers.0.surprise.0.chance", null],
+		["kinds", undefined], ["kinds.3.image", null],
+	] as [string, unknown][]).map(([path, value]) => ["catalog", CATALOG, path, value] as ["catalog", unknown, string, unknown]),
 ];
 test.each(WRONG.map(([name, good, path, value]) => [name, path, value, good] as const))("%s: a wrong %s is named (%j)", async (name, path, value, good) => {
 	const { api, log } = setup(() => json(change(good, path, value)));
 	const error = await failure(api[name]());
 	expect(error.reason).toBe("badData");
 	const field = path === "village" ? "the village" : fieldName(path.replace(/^village\./, ""));
-	expect(error.message).toContain(`: ${field} is not `);
+	expect(error.message).toContain(`: ${Array.isArray(value) && path.endsWith("accepts") ? `${field}[0]` : field} is not `);
 	expect(log).toEqual(["fetch"]);
 });
 
@@ -168,7 +185,7 @@ test.each(LOADERS)("$name: an answer that is not an object is bad data", async (
 });
 
 test("unknown extra fields, the highest level and empty lists are fine", async () => {
-	const village = { ...VILLAGE, nextLevel: null, items: [], land: [], kinds: {}, training: {}, storage: [], unitStorage: null, landOffer: null, market: null, weather: "rain" };
+	const village = { ...VILLAGE, nextLevel: null, items: [], land: [], kinds: {}, training: {}, storage: [], unitStorage: null, landOffer: null, market: null, goals: [], daily: null, dragons: null, monsters: null, weather: "rain" };
 	expect(await setup(() => json({ ...OPENED, village, extra: 1 })).api.open()).toEqual(village);
 });
 
@@ -177,9 +194,14 @@ test("a read-only village needs no player and no session", async () => {
 	expect(await setup(() => json({ village })).api.open()).toEqual(village);
 });
 
-test("everything that can be null in an activity and the market", async () => {
-	const activity: Activity = { inside: [], capacity: 0, hours: null, amount: null, helpers: null, training: null };
-	const village = { ...VILLAGE, items: [{ ...VILLAGE.items[0], activity }], market: { ...VILLAGE.market, left: null, until: null } };
+test("everything that can be null in an activity, the market, a goal and a nest", async () => {
+	const activity: Activity = { inside: [], capacity: 0, hours: null, amount: null, started: null, mix: null, helpers: null, training: null };
+	const surprise: Activity = { ...ACTIVITY, training: { ...ACTIVITY.training!, kind: null } };
+	const nest: Nest = { ...NEST, kind: null, activate: null, ready: null, skip: null };
+	const village = {
+		...VILLAGE, items: [{ ...VILLAGE.items[0], activity }, { ...VILLAGE.items[0], activity: surprise }], market: { ...VILLAGE.market, left: null, until: null },
+		goals: [{ ...GOAL, image: null, person: null, reward: null, skip: null, watch: null }], dragons: nest, monsters: nest, unitStorage: { ...VILLAGE.unitStorage, enlarge: null },
+	};
 	expect(await setup(() => json({ ...OPENED, village })).api.open()).toEqual(village);
 });
 
@@ -191,14 +213,25 @@ test("unknown kinds are allowed and reported in one warning, those of items are 
 		items: [{ ...VILLAGE.items[1], activity: { ...ACTIVITY, inside: [1, 51, 51], training: { ...ACTIVITY.training, kind: 52 } } }],
 		training: { ...VILLAGE.training, 53: VILLAGE.training[1] },
 		storage: [stored(54), stored(51)],
-		unitStorage: { units: [stored(55)], capacity: 1 },
+		unitStorage: { units: [stored(55)], capacity: 1, enlarge: null },
+		daily: { days: [[{ kind: 56, count: 1 }, { resource: "xp", amount: 1 }]], today: 0, ready: false },
+		dragons: { ...NEST, kind: 57 }, monsters: { ...NEST, kind: 58 },
 	};
 	expect(await setup(() => json({ ...OPENED, village })).api.open()).toEqual(village);
 	expect(warn).toHaveBeenCalledTimes(1);
-	expect(warn.mock.calls[0]![0].match(/\d+/g).sort()).toEqual(["51", "52", "53", "54", "55"]);
+	expect(warn.mock.calls[0]![0].match(/\d+/g).sort()).toEqual(["51", "52", "53", "54", "55", "56", "57", "58"]);
 	warn.mockClear();
 	await setup(() => json(OPENED)).api.open();	// has an item of the unknown kind 99
 	expect(warn).not.toHaveBeenCalled();
+	warn.mockRestore();
+});
+
+test("unknown kinds of the catalog are reported once, not whenever the shop is opened", async () => {
+	const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+	const { api } = setup(() => json({ ...CATALOG, kinds: {} }));
+	for (let i = 0; i < 2; i++) expect(await api.catalog()).toEqual({ ...CATALOG, kinds: {} });
+	expect(warn).toHaveBeenCalledTimes(1);
+	expect(warn.mock.calls[0]![0]).toContain(": 3, 4");
 	warn.mockRestore();
 });
 
@@ -208,6 +241,7 @@ test("a large village is checked in less than 20 ms", () => {
 		...VILLAGE,
 		kinds,
 		items: Array.from({ length: 1000 }, (_, i) => ({ ...VILLAGE.items[0], kind: i % 300 })),
+		goals: Array(30).fill(GOAL),
 		storage: Array.from({ length: 300 }, (_, kind) => ({ kind, count: 1, sell: KIND.sell })),
 	});
 	const times = Array.from({ length: 5 }, () => {

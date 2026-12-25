@@ -89,6 +89,7 @@ export const createApi: CreateApi = (options = {}) => {
 	const wait = options.wait ?? (milliseconds => new Promise<void>(done => setTimeout(done, milliseconds)));
 	const queue = createQueue(MAX_REQUESTS);
 	const running = new Map<string, Promise<unknown>>();
+	const catalogKinds: KnownKinds = new Set();	// the catalog brings the data of its kinds itself
 	let opens = 0;
 	let session: Session | null = null;
 	let lastCommand: Promise<unknown> = Promise.resolve();
@@ -189,7 +190,9 @@ export const createApi: CreateApi = (options = {}) => {
 		},
 
 		catalog: () => share(`${root}api/catalog?player=${encodeURIComponent(session?.player ?? "")}`,
-			async url => parse(url, await load(url, ASSET_WAITS, {}), checkCatalog)),
+			async url => parse(url, await load(url, ASSET_WAITS, {}), data => checkCatalog(data, catalogKinds))),
+
+		picture: name => `${root}api/pictures/${encodeURIComponent(name)}`,
 
 		thumbnail: image => `${root}api/thumbs/${encodeURIComponent(image)}.jpg`,
 

@@ -47,11 +47,6 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | `store`, `placeStored`, `sellStored` | like `sell`, `build` (without price and level), `sell` | |
 | `takeUnit` | is in the unit storage, population | the unit is on the map |
 | `trade` | market, price | prices change with every trade |
-
-A change of the level belongs to the answer of the command that brought the xp (`levels`), with the reward.
-
-Items have no number in a save, they are named by kind and position. Two identical units on the same tile are interchangeable.
-
 | `enlargeStorage` | price, largest size | one more place in the building for units |
 | `capture` | `animal`, the unit is next to it | the animal is `own` |
 | `claimDaily` | `daily.ready` | rewards in `got` |
@@ -60,6 +55,10 @@ Items have no number in a save, they are named by kind and position. Two identic
 | `buyPack`, `buyOffer` | price, level, how many are left | units go to the storage, `got` says what was in it |
 | `mix` | two units inside, price | they are gone, `training` runs with `kind` null until the new one is ready |
 | `nest` | see `Nest` | `take`: the unit goes to the storage, the next one can be looked after |
+
+A change of the level belongs to the answer of the command that brought the xp (`levels`), with the reward.
+
+Items have no number in a save, they are named by kind and position. Two identical units on the same tile are interchangeable.
 
 Goals are counted by the server for every command. Finished ones are in `goals` of the answer with their reward already paid,
 `status.goals` has the next ones. Chance is always decided by the server.

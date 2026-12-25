@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import type { Command, CommandResult } from "../../src/game/types.ts";
 import type { ApiOptions } from "../../src/net/types.ts";
-import { ACTIVITY, broken, change, failure, fieldName, json, KIND, offline, OPENED, settle, setup, STATUS, status, VILLAGE, WRONG_STATUS } from "./helpers.ts";
+import { ACTIVITY, broken, change, failure, fieldName, GOAL, json, KIND, offline, OPENED, settle, setup, STATUS, status, VILLAGE, WRONG_GOAL, WRONG_STATUS } from "./helpers.ts";
 
 const collect = (x: number): Command => ({ type: "collect", item: { kind: 1, x, y: 1 } });
 const DONE: CommandResult = {
 	ok: true, time: 1001, status: STATUS, kinds: { 5: KIND },
 	levels: [{ level: 8, name: "Baron", reward: { resource: "cash", amount: 1 }, unlocked: [1, 5] }, { level: 9, name: "Count", reward: null, unlocked: [] }],
+	goals: [GOAL], got: [{ resource: "potions", amount: 1 }, { kind: 1, count: 2 }],
 	changes: [
 		{ type: "added", item: { kind: 5, x: 1, y: 1, orientation: 0, ready: null, own: true, activity: null } },
 		{ type: "removed", item: { kind: 1, x: 2, y: 2 } },
@@ -76,9 +77,9 @@ test.each(["population", "full"])("%s is a known reason", async reason => {
 
 test("kinds of the village and of earlier results are known, others are reported once", async () => {
 	const unlocks = (...unlocked: number[]) => ({ ...DONE, kinds: {}, levels: [{ level: 8, name: "", reward: null, unlocked }] });
-	const answers = [DONE, unlocks(1, 5), unlocks(77, 78), unlocks(77)];
+	const answers = [DONE, unlocks(1, 5), unlocks(77, 78), { ...DONE, got: [{ kind: 77, count: 1 }] }, { ...DONE, got: [{ kind: 79, count: 1 }] }];
 	const { api } = await opened(count => json(answers[count - 1]));
-	for (const [i, warnings] of [0, 0, 1, 1].entries()) {
+	for (const [i, warnings] of [0, 0, 1, 1, 2].entries()) {
 		expect(await api.send(collect(i))).toEqual(answers[i]);
 		expect(warn).toHaveBeenCalledTimes(warnings);
 	}
@@ -258,6 +259,15 @@ const WRONG: [unknown, string, unknown][] = [
 	[DONE, "levels.0.reward.resource", "xp"],
 	[DONE, "levels.0.unlocked", null],
 	[DONE, "levels.0.unlocked.1", "5"],
+	[DONE, "goals", undefined],
+	[DONE, "goals.0", null],
+	...WRONG_GOAL.map(([path, value]) => [DONE, `goals.0.${path}`, value] as [unknown, string, unknown]),
+	[DONE, "got", undefined],
+	[DONE, "got.0", null],
+	[DONE, "got.0.resource", "luck"],
+	[DONE, "got.0.amount", null],
+	[DONE, "got.1.kind", null],
+	[DONE, "got.1.count", "2"],
 	[DONE, "kinds", []],
 	[DONE, "kinds.5.life", undefined],
 	[TAKEN, "time", undefined],

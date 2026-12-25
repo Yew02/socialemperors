@@ -1,5 +1,5 @@
 // Checks what the server sends, so that wrong data gives a clear message instead of a crash somewhere else.
-import type { CatalogEntry, CommandResult, ItemData, LevelUp, Refusal, Resource, Status, VillageData } from "../game/types.ts";
+import type { Catalog, CatalogEntry, CommandResult, ItemData, Kind, Refusal, Resource, Reward, Status, VillageData, Watch } from "../game/types.ts";
 import type { AtlasData } from "../render/types.ts";
 import type { Player } from "./types.ts";
 
@@ -11,8 +11,10 @@ const CORE = 3;	// animations that share the first group of pages, see pack_rig(
 
 const RESOURCES: readonly Resource[] = ["gold", "wood", "stone", "food", "cash"];
 const CATEGORIES: readonly CatalogEntry["category"][] = ["houses", "resources", "village", "army", "defense", "decorations", "other"];
+const REWARDS: readonly string[] = [...RESOURCES, "xp", "mana", "potions"];
 const ACCEPTS = ["workers", "units"];
-const WINDOWS = ["market", "unitStorage"];
+const WINDOWS: readonly Kind["window"][] = ["market", "unitStorage", "dragons", "monsters", "mixer"];
+const WATCHES: readonly Watch[] = ["zoom", "doubleClick", "box"];
 /** Without "offline": only the client says that. */
 const REFUSALS: readonly Refusal[] = ["notFound", "population", "full", "occupied", "outside", "notEnough", "notReady", "level", "limit", "notAllowed", "takenOver", "readOnly"];
 
@@ -32,11 +34,12 @@ function check(correct: boolean, field: string, expected: string): asserts corre
 	if (!correct) wrong(field, expected);
 }
 
-const isOneOf = (list: readonly string[], value: unknown) => typeof value === "string" && list.includes(value);
+const isOneOf = (list: readonly unknown[], value: unknown) => typeof value === "string" && list.includes(value);
 
 const isText = (value: unknown) => typeof value === "string";
 const isFlag = (value: unknown) => typeof value === "boolean";
 const isNullable = (value: unknown) => value === null || isNumber(value);
+const isNullableText = (value: unknown) => value === null || isText(value);
 
 /** Large villages have to be checked before the code is optimized: no for-of here, and the path is only put together for the message. */
 function checkFields(data: Fields, path: string, fields: readonly string[], isRight: (value: unknown) => boolean, expected: string) {
@@ -49,12 +52,19 @@ function checkFields(data: Fields, path: string, fields: readonly string[], isRi
 const checkNumbers = (data: Fields, path: string, fields: readonly string[]) => checkFields(data, path, fields, isNumber, "a number");
 const checkNullable = (data: Fields, path: string, fields: readonly string[]) => checkFields(data, path, fields, isNullable, "a number or null");
 const checkTexts = (data: Fields, path: string, fields: readonly string[]) => checkFields(data, path, fields, isText, "a text");
+const checkNullableTexts = (data: Fields, path: string, fields: readonly string[]) => checkFields(data, path, fields, isNullableText, "a text or null");
 const checkFlags = (data: Fields, path: string, fields: readonly string[]) => checkFields(data, path, fields, isFlag, "true or false");
 
 function checkList(list: unknown, field: string, checkOne: (one: unknown, field: string) => void): asserts list is unknown[] {
 	check(Array.isArray(list), field, "a list");
 	for (let i = 0; i < list.length; i++) checkOne(list[i], `${field}[${i}]`);
 }
+
+/** For checkList: an object in which these fields are numbers. */
+const numbersIn = (fields: readonly string[]) => (one: unknown, field: string) => {
+	if (!isObject(one)) wrong(field, "an object");
+	checkNumbers(one, field, fields);
+};
 
 const checkNumber = (value: unknown, field: string) => check(isNumber(value), field, "a number");
 const checkText = (value: unknown, field: string) => check(isText(value), field, "a text");
@@ -65,18 +75,34 @@ function checkPrice(price: unknown, field: string): asserts price is Fields {
 	checkNumbers(price, field, ["amount"]);
 }
 
+function checkPriceOrNull(price: unknown, field: string) {
+	if (price !== null) checkPrice(price, field);
+}
+
+function checkReward(reward: unknown, field: string) {
+	if (!isObject(reward)) wrong(field, "an object");
+	if (reward.kind !== undefined) return checkNumbers(reward, field, ["kind", "count"]);
+	if (!isOneOf(REWARDS, reward.resource)) wrong(`${field}.resource`, "a resource, \"xp\", \"mana\" or \"potions\"");
+	checkNumbers(reward, field, ["amount"]);
+}
+
+const checkRewards = (rewards: unknown, field: string) => checkList(rewards, field, checkReward);
+const checkKindNumbers = (kinds: unknown, field: string) => checkList(kinds, field, checkNumber);
+const checkChance = numbersIn(["kind", "chance"]);
+
 function checkKind(kind: unknown, field: string): asserts kind is Fields {
 	if (!isObject(kind)) wrong(field, "an object");
 	checkTexts(kind, field, ["name", "image"]);
-	checkFlags(kind, field, ["unit", "worker", "harvest"]);
+	checkFlags(kind, field, ["unit", "worker", "animal", "harvest"]);
 	checkNumbers(kind, field, ["width", "height", "orientations", "velocity", "life", "attack"]);
-	if (kind.sell !== null) checkPrice(kind.sell, `${field}.sell`);
+	checkPriceOrNull(kind.sell, `${field}.sell`);
 	if (kind.collect !== null) {
 		checkPrice(kind.collect, `${field}.collect`);
 		checkNumbers(kind.collect, `${field}.collect`, ["seconds"]);
 	}
-	check(kind.accepts === null || isOneOf(ACCEPTS, kind.accepts), `${field}.accepts`, "\"workers\", \"units\" or null");
-	check(kind.window === null || isOneOf(WINDOWS, kind.window), `${field}.window`, "\"market\", \"unitStorage\" or null");
+	if (Array.isArray(kind.accepts)) checkKindNumbers(kind.accepts, `${field}.accepts`);
+	else if (kind.accepts !== null && !isOneOf(ACCEPTS, kind.accepts)) wrong(`${field}.accepts`, "\"workers\", \"units\", a list or null");
+	if (kind.window !== null && !isOneOf(WINDOWS, kind.window)) wrong(`${field}.window`, "the name of a window or null");
 	checkNullable(kind, field, ["trains"]);
 	if (kind.upgrade !== null) {
 		if (!isObject(kind.upgrade)) wrong(`${field}.upgrade`, "an object");
@@ -115,18 +141,16 @@ function checkRect(rect: unknown, field: string): asserts rect is Fields {
 	checkNumbers(rect, field, ["x", "y", "width", "height"]);
 }
 
+const checkHours = numbersIn(["choice", "seconds", "amount"]);
+
 function checkActivity(activity: unknown, field: string) {
 	if (!isObject(activity)) wrong(field, "an object");
 	const { hours, helpers, training } = activity;
-	checkList(activity.inside, `${field}.inside`, checkNumber);
+	checkKindNumbers(activity.inside, `${field}.inside`);
 	checkNumbers(activity, field, ["capacity"]);
-	checkNullable(activity, field, ["amount"]);
-	if (hours !== null) {
-		checkList(hours, `${field}.hours`, (choice, path) => {
-			if (!isObject(choice)) wrong(path, "an object");
-			checkNumbers(choice, path, ["choice", "seconds", "amount"]);
-		});
-	}
+	checkNullable(activity, field, ["amount", "started"]);
+	checkPriceOrNull(activity.mix, `${field}.mix`);
+	if (hours !== null) checkList(hours, `${field}.hours`, checkHours);
 	if (helpers !== null) {
 		if (!isObject(helpers)) wrong(`${field}.helpers`, "an object");
 		checkList(helpers.names, `${field}.helpers.names`, checkText);
@@ -135,7 +159,8 @@ function checkActivity(activity: unknown, field: string) {
 	}
 	if (training !== null) {
 		if (!isObject(training)) wrong(`${field}.training`, "an object");
-		checkNumbers(training, `${field}.training`, ["kind", "count", "started", "ready"]);
+		checkNumbers(training, `${field}.training`, ["count", "limit", "started", "ready"]);
+		checkNullable(training, `${field}.training`, ["kind"]);
 		checkPrice(training.speedUp, `${field}.training.speedUp`);
 	}
 }
@@ -151,13 +176,33 @@ function checkItem(item: unknown, field: string) {
 function checkStored(stored: unknown, field: string) {
 	if (!isObject(stored)) wrong(field, "an object");
 	checkNumbers(stored, field, ["kind", "count"]);
-	if (stored.sell !== null) checkPrice(stored.sell, `${field}.sell`);
+	checkPriceOrNull(stored.sell, `${field}.sell`);
+}
+
+function checkGoal(goal: unknown, field: string) {
+	if (!isObject(goal)) wrong(field, "an object");
+	checkNumbers(goal, field, ["id", "done", "needed"]);
+	checkTexts(goal, field, ["title", "text"]);
+	checkNullableTexts(goal, field, ["image", "person"]);
+	checkPriceOrNull(goal.reward, `${field}.reward`);
+	checkPriceOrNull(goal.skip, `${field}.skip`);
+	if (goal.watch !== null && !isOneOf(WATCHES, goal.watch)) wrong(`${field}.watch`, "something to watch or null");
+	checkFlags(goal, field, ["possible"]);
+}
+
+function checkNest(nest: unknown, field: string) {
+	if (nest === null) return;
+	if (!isObject(nest)) wrong(field, "an object");
+	checkNumbers(nest, field, ["step", "steps"]);
+	checkNullable(nest, field, ["kind", "ready"]);
+	if (nest.activate !== null) checkList(nest.activate, `${field}.activate`, checkPrice);
+	checkPriceOrNull(nest.skip, `${field}.skip`);
 }
 
 /** The part of Status that commands change. `path`: "" or where it is. */
 function checkStatus(status: Fields, path: string) {
 	const prefix = path && `${path}.`;
-	const { resources, population, training, unitStorage, landOffer, market } = status;
+	const { resources, population, training, unitStorage, landOffer, market, daily } = status;
 	checkNumbers(status, path, ["level", "xp", "levelStart"]);
 	checkNullable(status, path, ["nextLevel"]);
 	if (!isObject(resources)) wrong(`${prefix}resources`, "an object");
@@ -176,6 +221,7 @@ function checkStatus(status: Fields, path: string) {
 		if (!isObject(unitStorage)) wrong(`${prefix}unitStorage`, "an object");
 		checkList(unitStorage.units, `${prefix}unitStorage.units`, checkStored);
 		checkNumbers(unitStorage, `${prefix}unitStorage`, ["capacity"]);
+		checkPriceOrNull(unitStorage.enlarge, `${prefix}unitStorage.enlarge`);
 	}
 	checkList(status.land, `${prefix}land`, checkRect);
 	if (landOffer !== null) {
@@ -196,27 +242,50 @@ function checkStatus(status: Fields, path: string) {
 		});
 		checkNullable(market, `${prefix}market`, ["left", "until"]);
 	}
+	checkList(status.goals, `${prefix}goals`, checkGoal);
+	if (daily !== null) {
+		if (!isObject(daily)) wrong(`${prefix}daily`, "an object");
+		checkList(daily.days, `${prefix}daily.days`, checkRewards);
+		checkNumbers(daily, `${prefix}daily`, ["today"]);
+		checkFlags(daily, `${prefix}daily`, ["ready"]);
+	}
+	checkNest(status.dragons, `${prefix}dragons`);
+	checkNest(status.monsters, `${prefix}monsters`);
 }
 
 function checkLevelUp(level: unknown, field: string) {
 	if (!isObject(level)) wrong(field, "an object");
 	checkNumbers(level, field, ["level"]);
 	checkTexts(level, field, ["name"]);
-	if (level.reward !== null) checkPrice(level.reward, `${field}.reward`);
-	checkList(level.unlocked, `${field}.unlocked`, checkNumber);
+	checkPriceOrNull(level.reward, `${field}.reward`);
+	checkKindNumbers(level.unlocked, `${field}.unlocked`);
+}
+
+function* kindsOfRewards(rewards: readonly Reward[]) {
+	for (const reward of rewards) if ("kind" in reward) yield reward.kind;
 }
 
 /** Kinds that are named besides those of the items, which can be unknown. Only for checked data. */
-function* namedKinds(status: Omit<Status, "player" | "readOnly">, items: Iterable<ItemData>, levels: readonly LevelUp[] = []) {
+function* namedKinds(status: Omit<Status, "player" | "readOnly">, items: Iterable<ItemData>) {
 	yield* Object.keys(status.training);
 	for (const { kind } of status.storage) yield kind;
 	for (const { kind } of status.unitStorage?.units ?? []) yield kind;
+	for (const rewards of status.daily?.days ?? []) yield* kindsOfRewards(rewards);
+	for (const nest of [status.dragons, status.monsters]) if (nest && nest.kind !== null) yield nest.kind;
 	for (const { activity } of items) {
 		if (!activity) continue;
 		yield* activity.inside;
-		if (activity.training) yield activity.training.kind;
+		if (activity.training && activity.training.kind !== null) yield activity.training.kind;
 	}
-	for (const { unlocked } of levels) yield* unlocked;
+}
+
+function* kindsOfCatalog({ packs, offers }: Catalog) {
+	for (const { units } of packs) for (const { kind } of units) yield kind;
+	for (const { rewards, choices, surprise } of offers) {
+		yield* kindsOfRewards(rewards);
+		yield* choices.flat();
+		for (const { kind } of surprise) yield kind;
+	}
 }
 
 // All of these throw an Error that names the wrong field.
@@ -258,18 +327,48 @@ export function checkPlayers(data: unknown): Player[] {
 	return data.players as Player[];
 }
 
-export function checkCatalog(data: unknown): CatalogEntry[] {
+function checkEntry(entry: unknown, field: string) {
+	if (!isObject(entry)) wrong(field, "an object");
+	checkKind(entry.kind, `${field}.kind`);
+	checkNumbers(entry.kind, `${field}.kind`, ["id"]);
+	checkPrice(entry.price, `${field}.price`);
+	checkNumbers(entry, field, ["level"]);
+	if (!isOneOf(CATEGORIES, entry.category)) wrong(`${field}.category`, "a category");
+	checkNullable(entry, field, ["left"]);
+}
+
+const checkDiscount = numbersIn(["count", "percent"]);
+
+function checkPack(pack: unknown, field: string) {
+	if (!isObject(pack)) wrong(field, "an object");
+	checkNumbers(pack, field, ["id", "level"]);
+	checkTexts(pack, field, ["name", "text"]);
+	checkNullableTexts(pack, field, ["image"]);
+	checkPrice(pack.price, `${field}.price`);
+	checkNullable(pack, field, ["left"]);
+	checkList(pack.discounts, `${field}.discounts`, checkDiscount);
+	checkList(pack.units, `${field}.units`, checkChance);
+}
+
+function checkOffer(offer: unknown, field: string) {
+	if (!isObject(offer)) wrong(field, "an object");
+	checkNumbers(offer, field, ["id"]);
+	checkPrice(offer.price, `${field}.price`);
+	checkRewards(offer.rewards, `${field}.rewards`);
+	checkList(offer.choices, `${field}.choices`, checkKindNumbers);
+	checkList(offer.surprise, `${field}.surprise`, checkChance);
+}
+
+/** `known`: from the last time, so that a kind is not reported whenever the shop is opened. */
+export function checkCatalog(data: unknown, known: KnownKinds = new Set()): Catalog {
 	check(isObject(data), "the answer", "an object");
-	checkList(data.entries, "entries", (entry, field) => {
-		if (!isObject(entry)) wrong(field, "an object");
-		checkKind(entry.kind, `${field}.kind`);
-		checkNumbers(entry.kind, `${field}.kind`, ["id"]);
-		checkPrice(entry.price, `${field}.price`);
-		checkNumbers(entry, field, ["level"]);
-		if (!isOneOf(CATEGORIES, entry.category)) wrong(`${field}.category`, "a category");
-		checkNullable(entry, field, ["left"]);
-	});
-	return data.entries as CatalogEntry[];
+	checkList(data.entries, "entries", checkEntry);
+	checkList(data.packs, "packs", checkPack);
+	checkList(data.offers, "offers", checkOffer);
+	checkKinds(data.kinds, "kinds", known);
+	const catalog = data as unknown as Catalog;
+	reportUnknown(kindsOfCatalog(catalog), known);
+	return catalog;
 }
 
 function checkChange(change: unknown, field: string) {
@@ -294,9 +393,12 @@ export function checkResult(data: unknown, known: KnownKinds = new Set()): Comma
 		checkStatus(data.status, "status");
 		checkList(data.changes, "changes", checkChange);
 		checkList(data.levels, "levels", checkLevelUp);
+		checkList(data.goals, "goals", checkGoal);
+		checkRewards(data.got, "got");
 		checkKinds(data.kinds, "kinds", known);
-		const { status, changes, levels } = data as unknown as Extract<CommandResult, { ok: true }>;
-		reportUnknown(namedKinds(status, changes.flatMap(change => change.type === "removed" ? [] : [change.item]), levels), known);
+		const { status, changes, levels, got } = data as unknown as Extract<CommandResult, { ok: true }>;
+		const items = changes.flatMap(change => change.type === "removed" ? [] : [change.item]);
+		reportUnknown([...namedKinds(status, items), ...levels.flatMap(level => level.unlocked), ...kindsOfRewards(got)], known);
 	} else {
 		checkNullable(data, "", ["time"]);
 		check(typeof data.reason === "string", "reason", "a text");

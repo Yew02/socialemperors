@@ -29,7 +29,7 @@ export function createPointerHandler(world: Game, now = () => performance.now())
 			}
 			const thing = id === null ? undefined : world.things.get(id);
 			const twice = !!thing && last.id === thing.id && now() - last.at < DOUBLE_CLICK;
-			last = { id: thing?.id ?? -1, at: now() };
+			last = { id: shift || ctrl ? -1 : thing?.id ?? -1, at: now() };
 			if (!thing) {
 				if (unitsSelected()) walk(x, y);
 				else world.dispatch({ type: "select", ids: [] });

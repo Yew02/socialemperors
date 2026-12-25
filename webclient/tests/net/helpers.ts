@@ -1,6 +1,6 @@
 // A fake server for the tests of net/.
 import { expect } from "vitest";
-import type { Activity, Kind, Status, VillageData } from "../../src/game/types.ts";
+import type { Activity, Goal, Kind, Nest, Status, VillageData } from "../../src/game/types.ts";
 import { createApi, NetError } from "../../src/net/api.ts";
 import type { ApiOptions } from "../../src/net/types.ts";
 
@@ -11,23 +11,32 @@ export const KIND: Omit<Kind, "id"> = {
 	name: "House", image: "casa1", unit: false, width: 3, height: 3, orientations: 2, velocity: 0, life: 100, attack: 0,
 	sell: { resource: "gold", amount: 5 }, collect: { resource: "gold", amount: 10, seconds: 60 },
 	accepts: "workers", trains: 1, upgrade: { kind: 1, name: "Big house", price: { resource: "gold", amount: 9 }, level: 2 },
-	worker: false, harvest: false, window: "market",
+	worker: false, animal: false, harvest: false, window: "market",
 };
 export const ACTIVITY: Activity = {
-	inside: [1, 1], capacity: 3, hours: [{ choice: 0, seconds: 3600, amount: 20 }], amount: 20,
+	inside: [1, 1], capacity: 3, hours: [{ choice: 0, seconds: 3600, amount: 20 }], amount: 20, started: 950, mix: { resource: "cash", amount: 3 },
 	helpers: { names: ["Ana"], hired: 0, price: { resource: "cash", amount: 1 } },
-	training: { kind: 1, count: 2, started: 900, ready: 1100, speedUp: { resource: "cash", amount: 2 } },
+	training: { kind: 1, count: 2, limit: 5, started: 900, ready: 1100, speedUp: { resource: "cash", amount: 2 } },
 };
+export const GOAL: Goal = {
+	id: 1, title: "Farmer", text: "Build a farm", image: "farm.png", person: "king.png", reward: { resource: "gold", amount: 50 },
+	done: 0, needed: 1, skip: { resource: "cash", amount: 1 }, watch: "zoom", possible: true,
+};
+export const NEST: Nest = { kind: 1, activate: [{ resource: "gold", amount: 9 }], step: 0, steps: 5, ready: 1200, skip: { resource: "cash", amount: 1 } };
 export const STATUS: Omit<Status, "player" | "readOnly"> = {
 	level: 7, xp: 120, levelStart: 100, nextLevel: 200,
 	resources: { gold: 1, wood: 2, stone: 3, food: 4, cash: 5 },
 	population: { used: 3, limit: 10 },
 	training: { 1: { prices: [{ resource: "gold", amount: 5 }, { resource: "food", amount: 6 }], seconds: 60, population: 1 } },
 	storage: [{ kind: 1, count: 2, sell: { resource: "gold", amount: 5 } }, { kind: 1, count: 1, sell: null }],
-	unitStorage: { units: [{ kind: 1, count: 1, sell: null }], capacity: 20 },
+	unitStorage: { units: [{ kind: 1, count: 1, sell: null }], capacity: 20, enlarge: { resource: "cash", amount: 4 } },
 	land: [{ x: 0, y: 0, width: 20, height: 20 }],
 	landOffer: { pieces: [{ id: 2, x: 20, y: 0, width: 20, height: 20 }], prices: [{ resource: "gold", amount: 1000 }] },
 	market: { amount: 100, offers: [{ resource: "wood", buy: 120, sell: 80 }], left: 5, until: 2000 },
+	goals: [GOAL],
+	daily: { days: [[{ resource: "xp", amount: 5 }], [{ resource: "cash", amount: 1 }, { kind: 1, count: 2 }]], today: 1, ready: true },
+	dragons: NEST,
+	monsters: structuredClone(NEST),	// change() keeps shared objects shared
 };
 export const VILLAGE: VillageData = {
 	...STATUS,
@@ -73,8 +82,18 @@ export async function failure(promise: Promise<unknown>): Promise<NetError> {
 export const settle = () => new Promise(done => setTimeout(done, 5));
 
 /** "a.0.b" -> "a[0].b". Keys of kinds and training are not places in a list. */
-export const fieldName = (path: string) => path.replace(/\.(\d+)/g, (all, digits, offset: number) =>
+export const fieldName = (path: string) => path.replace(/\.(\d+)(?=\.|$)/g, (all, digits, offset: number) =>
 	/(^|\.)(kinds|training)$/.test(path.slice(0, offset)) ? all : `[${digits}]`);
+
+/** Paths in a Goal with values that are wrong there. */
+export const WRONG_GOAL: readonly (readonly [string, unknown])[] = [
+	["id", "1"], ["title", null], ["text", 5], ["image", undefined], ["person", 1], ["reward", undefined], ["reward.resource", "xp"], ["done", null],
+	["needed", undefined], ["skip", undefined], ["skip.amount", "1"], ["watch", undefined], ["watch", "sleep"], ["possible", null],
+];
+const WRONG_NEST: readonly (readonly [string, unknown])[] = [
+	["kind", undefined], ["activate", undefined], ["activate.0", null], ["activate.0.amount", null], ["step", null], ["steps", undefined], ["ready", undefined],
+	["skip", undefined], ["skip.resource", "xp"],
+];
 
 /** Paths in a Status with values that are wrong there. */
 export const WRONG_STATUS: readonly (readonly [string, unknown])[] = [
@@ -90,6 +109,11 @@ export const WRONG_STATUS: readonly (readonly [string, unknown])[] = [
 	["landOffer.prices", undefined], ["landOffer.prices.0.resource", null],
 	["market", undefined], ["market.amount", null], ["market.offers", undefined], ["market.offers.0", null], ["market.offers.0.resource", "xp"],
 	["market.offers.0.buy", null], ["market.offers.0.sell", "1"], ["market.left", undefined], ["market.until", undefined],
+	["unitStorage.enlarge", undefined], ["unitStorage.enlarge.amount", null],
+	["goals", undefined], ["goals.0", null], ...WRONG_GOAL.map(([path, value]) => [`goals.0.${path}`, value] as const),
+	["daily", undefined], ["daily.days", null], ["daily.days.0", {}], ["daily.days.1.0", 5], ["daily.days.0.0.resource", "luck"], ["daily.days.0.0.amount", null],
+	["daily.days.1.1.kind", "1"], ["daily.days.1.1.count", undefined], ["daily.today", null], ["daily.ready", undefined],
+	...["dragons", "monsters"].flatMap(nest => [[nest, undefined] as const, ...WRONG_NEST.map(([path, value]) => [`${nest}.${path}`, value] as const)]),
 ];
 
 /** A copy of data in which the field at the path ("a.0.b") has another value. */

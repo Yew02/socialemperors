@@ -3,8 +3,8 @@ import type { Action, Kind, Placement, Thing } from "../src/game/types.ts";
 import { createPointerHandler, keyAction } from "../src/input.ts";
 
 const kind = (unit: boolean, more: Partial<Kind> = {}): Kind => ({
-	id: 1, name: "", image: "", unit, width: 1, height: 1, orientations: 1, velocity: 0, life: 1, attack: 0, sell: null, collect: null,
-	accepts: null, trains: null, upgrade: null, worker: false, harvest: false, window: null, ...more,
+	id: unit ? 1 : 10, name: "", image: "", unit, width: 1, height: 1, orientations: 1, velocity: 0, life: 1, attack: 0, sell: null, collect: null,
+	accepts: null, trains: null, upgrade: null, worker: false, animal: false, harvest: false, window: null, ...more,
 });
 const thing = (id: number, ofKind: Kind, more: Partial<Thing> = {}): Thing => ({
 	id, kind: ofKind, x: 0, y: 0, orientation: 0, direction: 0, mirrored: false, animation: 0, ready: null, activity: null, own: true, ...more,
@@ -12,13 +12,17 @@ const thing = (id: number, ofKind: Kind, more: Partial<Thing> = {}): Thing => ({
 
 const UNIT = 1, HOUSE = 2, READY = 3, READY_NOW = 4, NOT_READY = 5, GONE = 99;
 const WORKER = 6, ENEMY_WORKER = 7, MINE = 8, BARRACKS = 9, ENEMY_MINE = 10, TREE = 11, READY_TREE = 12;
+const UNIT_2 = 13, ENEMY_UNIT = 14, SHEEP = 15, WILD_SHEEP = 16, RANCH = 17, READY_UNIT = 18;
 const THINGS = [
 	thing(UNIT, kind(true)), thing(HOUSE, kind(false)),
 	thing(READY, kind(false), { ready: 50 }), thing(READY_NOW, kind(false), { ready: 100 }), thing(NOT_READY, kind(false), { ready: 101 }),
-	thing(WORKER, kind(true, { worker: true })), thing(ENEMY_WORKER, kind(true, { worker: true }), { own: false }),
+	thing(WORKER, kind(true, { id: 2, worker: true })), thing(ENEMY_WORKER, kind(true, { id: 2, worker: true }), { own: false }),
 	thing(MINE, kind(false, { accepts: "workers" })), thing(BARRACKS, kind(false, { accepts: "units" })),
 	thing(ENEMY_MINE, kind(false, { accepts: "workers" }), { own: false }),
 	thing(TREE, kind(false, { harvest: true }), { own: false }), thing(READY_TREE, kind(false, { harvest: true }), { own: false, ready: 50 }),
+	thing(UNIT_2, kind(true)), thing(ENEMY_UNIT, kind(true), { own: false }),
+	thing(SHEEP, kind(true, { id: 3, animal: true })), thing(WILD_SHEEP, kind(true, { id: 3, animal: true }), { own: false }),
+	thing(RANCH, kind(false, { id: 4, accepts: [3] })), thing(READY_UNIT, kind(true, { id: 5 }), { ready: 50 }),
 ];
 const PLACEMENT: Placement = { kind: kind(false), thing: null, stored: false, x: 4, y: 5, orientation: 0, allowed: true, waiting: false };
 const NONE = { shift: false, ctrl: false }, SHIFT = { shift: true, ctrl: false }, CTRL = { shift: false, ctrl: true };
@@ -32,7 +36,8 @@ function setup({ selection = [], placement = null }: { selection?: number[]; pla
 		time: () => 100,
 		dispatch: (action: Action) => { actions.push(action); },
 	};
-	return { world, actions, handler: createPointerHandler(world) };
+	const clock = { now: 0 };	// ms
+	return { world, actions, clock, handler: createPointerHandler(world, () => clock.now) };
 }
 const at = (id: number | null) => ({ x: 7, y: 8, thing: id });
 const WALK = { type: "walk", x: 7, y: 8 };
@@ -88,6 +93,9 @@ test.each<[string, number, number[], boolean]>([
 	["trees belong to nobody", TREE, [WORKER], true],
 	["only workers harvest", TREE, [UNIT], false],
 	["nothing to do in a house", HOUSE, [WORKER], false],
+	["sheep go to their ranch", RANCH, [UNIT, SHEEP], true],
+	["others do not", RANCH, [UNIT, WORKER], false],
+	["wild sheep neither", RANCH, [WILD_SHEEP], false],
 ])("enter: %s", (_, id, selection, enters) => {
 	const { handler, actions } = setup({ selection });
 	handler.click(at(id), NONE);
@@ -102,13 +110,92 @@ test("collecting is more important than entering, shift and ctrl always select",
 	expect(actions).toEqual([{ type: "collect", id: READY_TREE }, { type: "select", ids: [MINE], add: true }, { type: "select", ids: [TREE], add: true }]);
 });
 
+test.each<[string, number, number[], boolean]>([
+	["with a unit", WILD_SHEEP, [HOUSE, UNIT], true],
+	["not without one", WILD_SHEEP, [HOUSE], false],
+	["not with the unit of somebody else", WILD_SHEEP, [ENEMY_UNIT], false],
+	["not one that is own already", SHEEP, [UNIT], false],
+	["enemies are no animals", ENEMY_UNIT, [UNIT], false],
+])("capture: %s", (_, id, selection, captures) => {
+	const { handler, actions } = setup({ selection });
+	handler.click(at(id), NONE);
+	expect(actions).toEqual([captures ? { type: "capture", id } : { type: "select", ids: [id], add: false }]);
+});
+
+test("shift and ctrl select an animal", () => {
+	const { handler, actions } = setup({ selection: [UNIT] });
+	handler.click(at(WILD_SHEEP), SHIFT);
+	handler.click(at(WILD_SHEEP), CTRL);
+	expect(actions).toEqual(Array(2).fill({ type: "select", ids: [WILD_SHEEP], add: true }));
+});
+
+// ---- double click ----
+
+const ALL_UNITS = [{ type: "select", ids: [UNIT, UNIT_2] }, { type: "did", watch: "doubleClick" }];
+const one = (id: number, add = false) => ({ type: "select", ids: [id], add });
+
+test("a double click selects all own units of the kind", () => {
+	const { handler, actions, clock } = setup();
+	handler.click(at(UNIT), NONE);
+	clock.now = 399;
+	handler.click(at(UNIT), NONE);
+	expect(actions).toEqual([one(UNIT), ...ALL_UNITS]);
+});
+
+test("two slow clicks are not a double click", () => {
+	const { handler, actions, clock } = setup();
+	handler.click(at(UNIT), NONE);
+	clock.now = 400;
+	handler.click(at(UNIT), NONE);
+	expect(actions).toEqual([one(UNIT), one(UNIT)]);
+});
+
+test("clicks on different things are not a double click, also of the same kind", () => {
+	for (const between of [UNIT_2, null, GONE]) {
+		const { handler, actions } = setup();
+		for (const id of [UNIT, between, UNIT]) handler.click(at(id), NONE);
+		expect(actions).toEqual([one(UNIT), between === UNIT_2 ? one(UNIT_2) : { type: "select", ids: [] }, one(UNIT)]);
+	}
+});
+
+test("a double click only works for own units, without shift and ctrl", () => {
+	for (const [id, modifiers] of [[HOUSE, NONE], [ENEMY_UNIT, NONE], [UNIT, SHIFT], [UNIT, CTRL]] as const) {
+		const { handler, actions } = setup();
+		handler.click(at(id), modifiers);
+		handler.click(at(id), modifiers);
+		expect(actions).toEqual(Array(2).fill(one(id, modifiers !== NONE)));
+	}
+});
+
+test("the second click of a double click does not collect", () => {
+	const { handler, actions } = setup();
+	handler.click(at(READY_UNIT), NONE);
+	handler.click(at(READY_UNIT), NONE);
+	expect(actions).toEqual([{ type: "collect", id: READY_UNIT }, { type: "select", ids: [READY_UNIT] }, { type: "did", watch: "doubleClick" }]);
+});
+
+test("works with the clock of the browser", () => {
+	const { world, actions } = setup();
+	const handler = createPointerHandler(world);
+	handler.click(at(UNIT), NONE);
+	handler.click(at(UNIT), NONE);
+	expect(actions).toEqual([one(UNIT), ...ALL_UNITS]);
+});
+
 // ---- box, hover, alternate ----
 
 test("a box selects, ctrl adds, shift is needed for the box itself", () => {
 	const { handler, actions } = setup();
 	handler.box([UNIT], SHIFT);
 	handler.box([UNIT], { shift: true, ctrl: true });
-	expect(actions).toEqual([{ type: "select", ids: [UNIT], add: false }, { type: "select", ids: [UNIT], add: true }]);
+	const did = { type: "did", watch: "box" };
+	expect(actions).toEqual([one(UNIT), did, one(UNIT, true), did]);
+});
+
+test("an empty box selects nothing and does not count", () => {
+	const { handler, actions } = setup();
+	handler.box([], SHIFT);
+	expect(actions).toEqual([{ type: "select", ids: [], add: false }]);
 });
 
 test("a box does nothing while placing", () => {
