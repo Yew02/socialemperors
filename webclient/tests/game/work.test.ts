@@ -168,7 +168,7 @@ describe("enter", () => {
 		enter(world, [2], 1);
 		arrive(world, 10);
 		expect(at(world, 1)).toMatchObject({ x: 28, y: 30 });
-		expect(types(events)).toEqual(["selection"]);
+		expect(types(events)).toEqual(["selection", "sent"]);
 		world.dispatch({ type: "callWorker", id: 1 });
 		expect(events.at(-1)).toEqual({ type: "refused", reason: "readOnly" });
 	});
@@ -224,6 +224,35 @@ describe("capture", () => {
 		expect(at(world, 0).own).toBe(true);
 		expect(events).toEqual([{ type: "changed", thing: at(world, 0) }]);
 		expect(commands).toHaveLength(2);
+	});
+
+	const pen = (x: number, y: number, inside: number[] = []): Item => [PEN, x, y, 0, null, true, activity({ capacity: 1, inside })];
+
+	test("the animal walks to the nearest pen with a free place and goes inside", async () => {
+		const { world, commands, acceptMove, accept } = connected([wild(), [SOLDIER, 25, 30], pen(60, 30), pen(45, 30), pen(38, 30, [SHEEP])]);
+		capture(world, [2]);
+		await acceptMove();
+		run(world, 5);
+		await accept([{ type: "changed", from: ref(SHEEP, 30, 30), item: item([SHEEP, 36, 30]) }]);
+		const sheep = at(world, 0);
+		expect(sheep).toMatchObject({ x: 30, y: 30, animation: 1, own: true });
+		run(world, 1);
+		expect(sheep.x).toBeLessThan(36);
+		await acceptMove();
+		run(world, 10);
+		expect(commands.at(-1)).toMatchObject({ type: "enter", units: [{ kind: SHEEP }], target: ref(PEN, 45, 30) });
+	});
+
+	test("without a pen it walks to where the server has it", async () => {
+		const { world, commands, acceptMove, accept } = connected([wild(), [SOLDIER, 25, 30]]);
+		capture(world, [2]);
+		await acceptMove();
+		run(world, 5);
+		await accept([{ type: "changed", from: ref(SHEEP, 30, 30), item: item([SHEEP, 50, 40]) }]);
+		expect(at(world, 0)).toMatchObject({ x: 30, y: 30, animation: 1 });
+		run(world, 15);
+		expect(at(world, 0)).toMatchObject({ x: 50, y: 40, animation: 0 });
+		expect(types(commands)).toEqual(["move", "capture"]);
 	});
 
 	test("one is enough, and own animals or other things can not be caught", () => {
@@ -286,7 +315,7 @@ describe("capture", () => {
 		capture(looking.world, [2]);
 		run(looking.world, 5);
 		expect(at(looking.world, 1)).toMatchObject({ x: 29, y: 30 });
-		expect(types(looking.events)).toEqual(["selection"]);
+		expect(types(looking.events)).toEqual(["selection", "sent"]);
 	});
 });
 

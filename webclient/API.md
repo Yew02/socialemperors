@@ -87,7 +87,7 @@ Small picture of a kind for the user interface. 404 if there is none.
 - `activity` is null for enemies and neutral buildings. A building that trains is not `own`, but has an `activity` and takes the commands of training.
 - `kinds` also has what a kind trains and what it can be upgraded to.
 
-- `own` of an animal depends on where it stands: on own land it belongs to the player. `capture` moves it there at once.
+- `own` of an animal depends on where it stands: on own land it belongs to the player. `capture` moves it there at once: next to the nearest building with `home` for it, or the town hall. The client lets it walk, and then sends `enter`.
 - In a stable a footman or archer takes a horse and becomes a rider.
 - A nursery brings no resource: `ready` is null, the young animal comes out by itself with the next command or `open`.
 - At most 8 packs at once, more is refused with `limit`.

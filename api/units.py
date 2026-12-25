@@ -307,8 +307,8 @@ def mix(village, command):
 # animals --------------------------------------------------------------------------------------------------------------
 
 def capture(village, command):
-	"""IsoEngine: a caught animal walks to its ranch or to the town hall. It only stays with the player if it is on own
-	land, because the save has nothing else that says so. So it is brought there at once."""
+	"""IA.checkAnimalBehaviour: a caught animal walks to its ranch or to the town hall. It only stays with the player if it is on own
+	land, because the save has nothing else that says so. So here it is there at once, and the client lets it walk."""
 	unit, unit_data = _find_units(village, [command["unit"]])[0]
 	target, data = next(((item, data) for item, data in village.items()
 		if item_ref(item) == ref_key(command["target"]) and not village.is_own(item, data)), (None, None))
@@ -316,7 +316,7 @@ def capture(village, command):
 		raise Refused("notFound")
 	if not rules.is_animal(data) or not are_neighbors(unit, unit_data, target, data):
 		raise Refused("notAllowed")
-	place = _place_at_home(village, data)
+	place = _place_at_home(village, target, data)
 	if place is None:
 		raise Refused("occupied")
 	before = describe.item_ref(target)
@@ -324,13 +324,16 @@ def capture(village, command):
 	village.note("captured", 1, data)
 	return [changed(village, target, data, before)]
 
-def _place_at_home(village, data):
+def _place_at_home(village, animal, data):
+	"""Next to the nearest building for it, otherwise next to the town hall"""
 	owned = set(rules.owned_land(village.town))
-	homes = [(rules.home_of(int(item[0])) != rules.subcat(data), int(item[1]), int(item[2])) for item, building in village.items()
+	def distance(item):
+		return math.hypot(int(item[1]) - int(animal[1]), int(item[2]) - int(animal[2]))
+	homes = [(rules.home_of(int(item[0])) != rules.subcat(data), distance(item), int(item[1]), int(item[2])) for item, building in village.items()
 		if not rules.is_unit(building) and village.is_own(item, building)
 		and (rules.home_of(int(item[0])) == rules.subcat(data) or rules.subcat(building) == rules.TOWN_HALL)]
 	land = [rules.land_rect(number) for number in sorted(owned)]
-	_, x, y = min(homes) if homes else (0, land[0]["x"] + 10, land[0]["y"] + 10) if land else (0, 50, 50)
+	*_, x, y = min(homes) if homes else (0, land[0]["x"] + 10, land[0]["y"] + 10) if land else (0, 50, 50)
 	return next((tile for tile in village.free_tiles(x, y) if rules.land_number(*tile) in owned), None)
 
 def breed(village):

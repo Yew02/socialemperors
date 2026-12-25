@@ -139,6 +139,7 @@ export function installBrowser(define: (name: string, value: unknown) => void) {
 			return this.gl;
 		}
 		setPointerCapture() {}
+		toggleAttribute() {}
 		getBoundingClientRect() { return { left: 100, top: 50 }; }	// not in the corner of the window
 	}
 	const global = new EventTarget();

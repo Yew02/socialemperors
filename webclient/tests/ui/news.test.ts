@@ -52,25 +52,19 @@ test("the list of goals", () => {
 	world.status = { ...world.status, goals: [...goals(1, 2, 3, 4, 5, 6), goal(7, { possible: false, title: EVIL })] };
 	t.ui.attach(world);
 	const rows = () => t.buttons(".ui-goal-list").map(one => one.querySelector(".ui-goal-title")!.textContent);
-	expect(rows()).toEqual([1, 2, 3, 4, 5].map(id => `Goal ${id}`));
+	expect(rows()).toEqual(["Goal 1", "Goal 2"]);	// the others come when one of these is finished
 	expect(t.parent.querySelectorAll(".ui-goal-new:not([hidden])")).toHaveLength(0);
-	const [up, down] = t.parent.querySelectorAll<HTMLButtonElement>(".ui-goal-arrow");
-	expect([up!.disabled, down!.disabled]).toEqual([true, false]);
 	const kept = t.buttons(".ui-goal-list")[1];
-	down!.click();
-	down!.click();
-	expect(rows()).toEqual(["Goal 3", "Goal 4", "Goal 5", "Goal 6", EVIL]);
-	expect(down!.disabled).toBe(true);
+
+	world.change({ goals: [...goals(2, 3), goal(7)] });
+	expect(rows()).toEqual(["Goal 2", "Goal 3"]);
+	expect(t.buttons(".ui-goal-list")[0]).toBe(kept);
+	expect(t.parent.querySelectorAll(".ui-goal-new:not([hidden])")).toHaveLength(1);
+	world.change({ goals: [goal(2), goal(7, { possible: false, title: EVIL })] });
 	expect(t.find(".ui-goals img[src=x]")).toBeNull();
 	expect(t.find(".ui-impossible")!.getAttribute("aria-label")).toContain("Not possible in this version yet");
-	up!.click();
-	expect(t.buttons(".ui-goal-list")[0]).toBe(kept);
-
-	world.change({ goals: goals(2, 3, 9) });
-	expect(rows()).toEqual(["Goal 2", "Goal 3", "Goal 9"]);
-	expect(t.visible(up!)).toBe(false);
-	expect(t.parent.querySelectorAll(".ui-goal-new:not([hidden])")).toHaveLength(1);
-	t.buttons(".ui-goal-list")[2]!.click();
+	world.change({ goals: goals(2, 3) });
+	t.buttons(".ui-goal-list")[1]!.click();
 	expect(t.parent.querySelectorAll(".ui-goal-new:not([hidden])")).toHaveLength(0);
 	press(t.dialog()!, "Escape");
 	world.change({ goals: [] });

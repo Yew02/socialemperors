@@ -25,6 +25,8 @@ SWF = os.path.join(REPO, "assets", "flash", "SocialEmpires1.4.07sec_fixed.swf")
 IMAGES = os.path.join(REPO, "assets", "images_new")
 FONTS = os.path.join(REPO, "assets", "fonts")
 OUT = os.path.join(REPO, "webclient", "src", "ui", "original")
+RENDER = os.path.join(REPO, "webclient", "src", "render", "original")
+FOR_RENDER = {"destination.webp"}	# the canvas draws it, not the user interface
 TOOLS = os.environ.get("SE_CONVERT_TOOLS", os.path.join(os.path.dirname(REPO), "convert-tools"))
 
 SCALE = 2
@@ -131,6 +133,27 @@ PARTS = """
 	lock		PopupDragonsMC/lock1
 	soul		PopupSoulMixerMC/mc_soul1
 	mix			PopupSoulMixerMC/btnMix
+
+	tool-mouse	GuiMC/bgBar/normalMouse
+	tool-cancel	GuiMC/bgBar/normalMouse frame=2
+	tool-box	GuiMC/bgBar/herramientaCuadrado
+	tool-world	GuiMC/bgBar/achievementsButton
+	tool-gift	GuiMC/bgBar/giftButton
+	pennant		GuiMC/bgBar/iconMenu only=#170
+	menu-collect	GuiMC/bgBar/iconMenu/recolectaRapido
+	menu-mouse	GuiMC/bgBar/iconMenu/normalMouse
+	menu-quests	GuiMC/bgBar/iconMenuWorld/questButton
+	menu-pvp	GuiMC/bgBar/iconMenuWorld/pvpButton
+	menu-tourney	GuiMC/bgBar/iconMenuWorld/tournamentButton
+	cursor-pick	CursorMC frame=5
+	cursor-collect	CursorMC frame=7
+	cursor-remove	CursorMC frame=9
+	cursor-pan	CursorMC frame=10
+	cursor-enter	CursorMC frame=11
+	cursor-axe	CursorMC frame=12
+	cursor-catch	CursorMC frame=13
+	cursor-box	CursorMC frame=14
+	destination	CursorMC/#556
 """
 # Pictures the Flash client loads: villagers at work, for the choice of the hours. They are small JPEGs already.
 PHOTOS = {f"{resource}-{n}.jpg": f"collect_{resource[0]}{n}.jpg" for resource in ("gold", "wood", "stone", "food") for n in range(4)}
@@ -205,7 +228,7 @@ def loaded():
 			write(name + ".webp", data.getvalue())
 
 def write(name, data):
-	with open(os.path.join(OUT, name), "wb") as f:
+	with open(os.path.join(RENDER if name in FOR_RENDER else OUT, name), "wb") as f:
 		f.write(data)
 
 def pictures(raw, lines):

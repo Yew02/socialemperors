@@ -1,0 +1,44 @@
+/* The buttons at the right end of the scroll, positions from GuiMC.bgBar, and the pictures of the mouse from CursorMC. */
+.ui-toolbar { pointer-events: auto; }
+.ui-toolbar > * { position: absolute; }
+.ui .ui-build { left: 643px; top: 20px; width: 102px; height: 50px; background: url("./original/build.webp") 0 0 / 100% 100%; }
+.ui .ui-box-button { left: 588px; top: 72px; width: 47px; height: 46.5px; background: url("./original/tool-box.webp") 0 0 / 100% 100%; }
+.ui-box-button .ui-word { position: absolute; inset: 7px 0 auto; color: #fff; -webkit-text-stroke: 3px #000; paint-order: stroke fill; font-size: 11px; line-height: 14px; }
+.ui-box-button[aria-pressed="true"] { filter: brightness(1.2); outline: 2px solid #ffe600; }
+.ui-menu-mouse { left: 588px; top: 20px; }
+.ui-menu-world { left: 649px; top: 72px; }
+.ui-menu-gift { left: 701px; top: 77px; }
+.ui .ui-mouse-button { display: block; width: 47px; height: 47.5px; background: url("./original/tool-mouse.webp") 0 0 / 100% 100%; }
+.ui .ui-mouse-button.ui-on { width: 50px; height: 49px; margin: -2px -2px 0; background-image: url("./original/tool-cancel.webp"); }
+.ui .ui-world-button { display: block; width: 42.5px; height: 47px; background: url("./original/tool-world.webp") 0 0 / 100% 100%; }
+.ui .ui-gift-button { position: relative; display: block; width: 44px; height: 40.5px; background: url("./original/tool-gift.webp") 0 0 / 100% 100%; }
+.ui-gift-count { position: absolute; left: -7px; top: -1px; min-width: 17px; height: 17px; padding: 0 3px; border-radius: 9px; background: #f00; color: #fff; font-size: 12px; line-height: 17px; text-align: center; }
+.ui-box-button:hover, .ui-menu > button:hover { filter: brightness(1.1); }
+
+.ui-pennant {
+	position: absolute; z-index: 3; bottom: calc(100% + 2px); left: 50%; width: 78px; padding: 12px 4px 34px; transform: translateX(-50%);
+	display: flex; flex-direction: column; align-items: center; gap: 8px;
+	border-image: url("./original/pennant.webp") 40 20 74 20 fill / 20px 10px 37px 10px stretch; border-style: solid; border-width: 0; animation: ui-rise-pennant .12s ease-out;
+}
+@keyframes ui-rise-pennant { from { opacity: 0; transform: translate(-50%, 14px); } }
+.ui-menu-gift .ui-pennant { left: auto; right: -14px; transform: none; animation: none; }
+.ui-pennant .ui-tool { width: 72px; height: 58px; }
+.ui-pennant .ui-tool .ui-icon { height: 44px; max-width: 58px; object-fit: contain; }
+.ui-pennant .ui-word { white-space: nowrap; }
+.ui-pennant .ui-tool[aria-disabled="true"] .ui-icon { filter: grayscale(1); opacity: .7; }
+
+@media (max-width: 779px) {
+	.ui-toolbar { display: flex; align-items: flex-end; gap: 6px; }
+	.ui-toolbar > * { position: relative; left: auto !important; top: auto !important; }
+	.ui-toolbar > .ui-build { order: 1; }
+	.ui-menu-mouse .ui-pennant { left: 0; transform: none; animation: none; }
+}
+
+canvas[data-cursor="collect"] { cursor: grab; cursor: image-set(url("./original/cursor-collect.webp") 2x) 17 28, grab; }
+canvas[data-cursor="remove"] { cursor: not-allowed; cursor: image-set(url("./original/cursor-remove.webp") 2x) 4 2, not-allowed; }
+canvas[data-cursor="box"] { cursor: crosshair; cursor: image-set(url("./original/cursor-box.webp") 2x) 13 10, crosshair; }
+canvas[data-cursor="axe"] { cursor: pointer; cursor: image-set(url("./original/cursor-axe.webp") 2x) 4 5, pointer; }
+canvas[data-cursor="pick"] { cursor: pointer; cursor: image-set(url("./original/cursor-pick.webp") 2x) 2 19, pointer; }
+canvas[data-cursor="enter"] { cursor: pointer; cursor: image-set(url("./original/cursor-enter.webp") 2x) 0 23, pointer; }
+canvas[data-cursor="catch"] { cursor: pointer; cursor: image-set(url("./original/cursor-catch.webp") 2x) 4 21, pointer; }
+canvas[data-panning] { cursor: grabbing; cursor: image-set(url("./original/cursor-pan.webp") 2x) 24 18, grabbing; }

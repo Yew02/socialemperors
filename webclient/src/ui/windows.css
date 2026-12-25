@@ -69,9 +69,6 @@
 .ui .ui-cancel { flex: none; width: 22px; height: 22px; background: url("./original/remove.webp") 0 0 / 100% 100%; }
 .ui-cancel:hover { filter: brightness(1.15); }
 
-.ui .ui-expand { position: absolute; left: 664px; top: 70px; width: 58px; height: 57px; background: url("./original/sign.webp") 0 0 / 100% 100%; pointer-events: auto; }
-.ui-expand .ui-word { position: absolute; inset: auto 0 1px; color: #111; -webkit-text-stroke: 0; font-size: 12px; line-height: 14px; }
-.ui-expand:hover { filter: brightness(1.1); }
 
 /* ---- windows ---- */
 .ui-plated { padding: 42px 44px 30px 40px; margin-top: 30px; max-height: calc(100% - 30px); gap: 6px; }
@@ -168,11 +165,6 @@
 .ui-new .ui-thumb { height: 88px; width: 88px; margin: 0 auto; }
 .ui-level-up .ui-buttons { margin: 6px 0 -12px; }
 
-@media (max-width: 779px) {
-	.ui .ui-expand { position: static; order: 1; }
-	.ui-dock:has(.ui-expand:not([hidden])) { padding-right: 4px; }
-	.ui .ui-expand { position: relative; left: auto; top: auto; margin-bottom: -57px; margin-right: 110px; }
-}
 @media (max-width: 560px) {
 	.ui-middle-part { flex-wrap: wrap; justify-content: flex-start; }
 	.ui-training { grid-template-columns: 67px 100px; }

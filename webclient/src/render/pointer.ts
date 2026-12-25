@@ -10,6 +10,8 @@ export interface Gestures {
 	click(x: number, y: number, modifiers: Modifiers): void;
 	alternate(x: number, y: number, modifiers: Modifiers): void;
 	box(left: number, top: number, right: number, bottom: number, modifiers: Modifiers): void;
+	/** Dragging draws a selection box without shift. */
+	boxing?(): boolean;
 }
 
 export interface PointerInput extends Modifiers {
@@ -69,7 +71,7 @@ export class PointerTracker {
 		finger.y = input.y;
 		if (this.#mode === "pressed") {
 			if (Math.hypot(input.x - start.x, input.y - start.y) <= (start.touch ? TOUCH_SLIP : MOUSE_SLIP)) return;
-			this.#mode = start.shift && start.button === 0 ? "box" : "camera";
+			this.#mode = (start.shift || this.#gestures.boxing?.()) && start.button === 0 ? "box" : "camera";
 		}
 		if (this.#mode === "box") {
 			this.box = {
@@ -106,6 +108,9 @@ export class PointerTracker {
 		if (this.#fingers.size) this.#anchor();
 		else this.#reset();
 	}
+
+	/** The camera is being moved. */
+	get panning() { return this.#mode === "camera"; }
 
 	leave() { this.hover = null; }
 
@@ -156,11 +161,12 @@ export function connectPointer(canvas: HTMLCanvasElement, tracker: PointerTracke
 		tracker.down(input(e));
 		canvas.setPointerCapture(e.pointerId);
 	}, { signal });
-	canvas.addEventListener("pointermove", e => tracker.move(input(e)), { signal });
-	canvas.addEventListener("pointerup", e => tracker.up(input(e)), { signal });
+	const showPanning = () => { canvas.toggleAttribute("data-panning", tracker.panning); };
+	canvas.addEventListener("pointermove", e => { tracker.move(input(e)); showPanning(); }, { signal });
+	canvas.addEventListener("pointerup", e => { tracker.up(input(e)); showPanning(); }, { signal });
 	canvas.addEventListener("pointercancel", e => tracker.cancel(e.pointerId), { signal });
 	// also comes after pointerup, when there is nothing left to cancel
-	canvas.addEventListener("lostpointercapture", e => tracker.cancel(e.pointerId), { signal });
+	canvas.addEventListener("lostpointercapture", e => { tracker.cancel(e.pointerId); showPanning(); }, { signal });
 	canvas.addEventListener("pointerleave", () => tracker.leave(), { signal });
 	canvas.addEventListener("contextmenu", e => e.preventDefault(), { signal });
 	canvas.addEventListener("wheel", e => {

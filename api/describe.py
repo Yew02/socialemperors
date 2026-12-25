@@ -32,6 +32,7 @@ def kind(data, race):
 		},
 		"worker": rules.is_worker(data, race),
 		"animal": rules.is_animal(data),
+		"home": rules.home_of(int(data["id"])) is not None,
 		"harvest": rules.is_harvest(data),
 		"window": rules.window(data, race),
 	}

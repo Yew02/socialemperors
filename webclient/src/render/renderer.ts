@@ -4,6 +4,7 @@ import { Camera, inside } from "./camera.ts";
 import { FrameStats } from "./frameStats.ts";
 import { cardName, defaultBudget } from "./graphicsCard.ts";
 import { createGround, drawFootprints, drawForeignLand } from "./ground.ts";
+import { Destination } from "./destination.ts";
 import { Library } from "./library.ts";
 import { tileAt } from "./map.ts";
 import { lookOf } from "./looks.ts";
@@ -49,11 +50,12 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const gpuName = cardName(card);
 
 	const root = new Container(), foreign = new Graphics(), footprints = new Graphics(), layer = new Container(), boxGraphics = new Graphics();
-	const marks = new Marks(renderer), placement = new PlacementView(), signs = new Signs();
+	const marks = new Marks(renderer), placement = new PlacementView(), signs = new Signs(), destination = new Destination();
 	footprints.visible = false;
 	layer.sortableChildren = true;
-	root.addChild(createGround(world.size), foreign, footprints, placement.ground, marks.root, layer, placement.root, signs.root);
+	root.addChild(createGround(world.size), foreign, footprints, placement.ground, marks.root, layer, placement.root, signs.root, destination.root);
 	stage.addChild(root, boxGraphics);
+	destination.load().catch((error: unknown) => console.warn("The arrow where units go can not be shown", error));
 	signs.load().catch((error: unknown) => console.warn("The signs above buildings can not be shown", error));
 
 	const views = new Map<number, ThingView>();
@@ -86,6 +88,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			const units = [...views.values()].filter(view => view.unit && inside(area, view.x, view.y - UNIT_HEIGHT));
 			handler?.box(units.map(view => view.thing.id), modifiersOf(modifiers));
 		},
+		boxing: () => world.tool === "box",
 	});
 	const stopControl = connectPointer(canvas, tracker);
 
@@ -169,6 +172,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const stopListening = world.listen(event => {
 		if (event.type === "added") add(event.thing);
 		else if (event.type === "removed") remove(event.thing);
+		else if (event.type === "sent") destination.show(event.x, event.y);
 		else if (event.type === "collected") {
 			const view = views.get(event.thing.id);
 			if (view) signs.collected(view, event.gained, camera.zoom);
@@ -278,6 +282,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			miniatures.draw();
 			drawThings();
 			signs.update(Math.min(Math.max(elapsed, 0), LONGEST_FRAME) / 1000);
+			destination.update(Math.min(Math.max(elapsed, 0), LONGEST_FRAME) / 1000, camera.zoom);
 			drawBox();
 			drawLand();
 			if (footprintsChanged && footprints.visible) {
@@ -314,6 +319,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			placement.clear();
 			marks.clear();
 			signs.destroy();
+			destination.destroy();
 			miniatures.destroy();
 			previews.destroy();
 			library.destroy();

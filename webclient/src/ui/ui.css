@@ -136,7 +136,6 @@
 
 /* ---- bottom ---- */
 .ui-dock { position: relative; width: 769px; height: 132.5px; margin-bottom: -4px; background: url("./original/scroll.webp") 0 0 / 100% 100%; }
-.ui .ui-build { position: absolute; left: 643px; top: 20px; width: 102px; height: 50px; background: url("./original/build.webp") 0 0 / 100% 100%; }
 .ui-info-box {
 	position: absolute; left: 5px; top: -19px; width: 580px; height: 146px; padding: 17px 28px 12px;
 	background: url("./original/info.webp") 0 0 / 100% 100%;
@@ -198,7 +197,6 @@
 	.ui-badge { right: 244px; top: 2px; }
 	.ui-badge p { right: -60px; }
 	.ui-dock { width: 100%; height: auto; margin: 0; padding: 0 4px 4px; background: none; pointer-events: none; display: flex; flex-direction: column-reverse; align-items: flex-end; gap: 6px; }
-	.ui .ui-build { position: static; }
 	.ui-info-box {
 		position: relative; left: 0; top: 0; width: 100%; height: auto; min-height: 146px; max-height: 260px; padding: 14px 18px; background: none;
 		border: 0 solid; border-image: url("./original/info-small.webp") 60 60 60 60 fill / 30px stretch; column-gap: 8px;

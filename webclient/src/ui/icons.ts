@@ -13,6 +13,13 @@ import largePotions from "./original/large-potions.webp";
 import largeStone from "./original/large-stone.webp";
 import largeWood from "./original/large-wood.webp";
 import largeXp from "./original/large-xp.webp";
+import collect from "./original/menu-collect.webp";
+import mouse from "./original/menu-mouse.webp";
+import pvp from "./original/menu-pvp.webp";
+import quests from "./original/menu-quests.webp";
+import tourney from "./original/menu-tourney.webp";
+import sign from "./original/sign.webp";
+import gift from "./original/tool-gift.webp";
 import move from "./original/move.webp";
 import people from "./original/people.webp";
 import place from "./original/place.webp";
@@ -41,7 +48,7 @@ import type { Resource, Reward } from "../game/types.ts";
 const PICTURES = {
 	gold, wood, stone, food, cash, attack, speed, timer, move, rotate, remove, tick, unit,
 	people, place, worker, store, upgrade, buildings, decorations, defense, army, storage, wonders, packs,
-	bonus, done, pointer,
+	bonus, done, pointer, collect, mouse, pvp, quests, tourney, sign, gift,
 } satisfies Record<Resource, string> & Record<string, string>;
 
 export type Icon = keyof typeof PICTURES;

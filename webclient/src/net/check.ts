@@ -93,7 +93,7 @@ const checkChance = numbersIn(["kind", "chance"]);
 function checkKind(kind: unknown, field: string): asserts kind is Fields {
 	if (!isObject(kind)) wrong(field, "an object");
 	checkTexts(kind, field, ["name", "image"]);
-	checkFlags(kind, field, ["unit", "worker", "animal", "harvest"]);
+	checkFlags(kind, field, ["unit", "worker", "animal", "home", "harvest"]);
 	checkNumbers(kind, field, ["width", "height", "orientations", "velocity", "life", "attack"]);
 	checkPriceOrNull(kind.sell, `${field}.sell`);
 	if (kind.collect !== null) {

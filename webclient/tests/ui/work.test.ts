@@ -279,10 +279,14 @@ test("units in the warehouse", () => {
 test("land", () => {
 	const cell = (x: number, y: number) => ({ x: x * 20, y: y * 20, width: 20, height: 20 });
 	const piece = (x: number, y: number) => ({ id: y * 5 + x + 1, ...cell(x, y) });
-	expect(t.text(".ui-expand")).toBeNull();
+	const expand = () => t.find<HTMLButtonElement>(".ui-menu-world .ui-tool:last-child")!;
+	expect(expand().hidden).toBe(true);
 	const prices = [{ resource: "gold", amount: 4000 }, { resource: "cash", amount: 20 }] as const;
 	world.change({ land: [cell(1, 1)], landOffer: { pieces: [piece(1, 0), piece(2, 1), piece(4, 4)], prices } });
-	t.find(".ui-expand")!.click();
+	t.find(".ui-world-button")!.click();
+	expect(t.find(".ui-menu-world .ui-pennant")!.hidden).toBe(false);
+	expand().click();
+	expect(t.find(".ui-menu-world .ui-pennant")!.hidden).toBe(true);
 	expect(labels(".ui-map")).toEqual(["Far Northeast 1", "Northeast", "number 25"]);
 	const [gold, cash] = t.buttons("[role=dialog] .ui-foot");
 	gold!.click();
@@ -302,7 +306,7 @@ test("land", () => {
 	expect(t.parent.querySelectorAll(".ui-owned")).toHaveLength(2);
 	expect(t.text(".ui-hint-line")).toBe("Click on a sign to expand your Town");
 	world.change({ landOffer: null });
-	expect([t.text(".ui-hint-line"), t.text(".ui-expand")]).toEqual(["There is no more land to buy.", null]);
+	expect([t.text(".ui-hint-line"), expand().hidden]).toEqual(["There is no more land to buy.", true]);
 });
 
 const level = (part: Partial<LevelUp> = {}): LevelUp => ({ level: 13, name: "Knight", reward: { resource: "gold", amount: 500 }, unlocked: [1, 99], ...part });

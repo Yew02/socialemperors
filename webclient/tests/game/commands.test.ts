@@ -24,7 +24,7 @@ describe("orders for units", () => {
 		expect(at(world, 0)).toMatchObject({ x, y, animation: 1 });
 		arrive(world, 15);
 		expect(positions(all(world).slice(0, 2))).toEqual(command.moves.map(({ x, y }) => [x, y]));
-		expect(events.map(event => event.type)).toEqual(["selection"]);
+		expect(events.map(event => event.type)).toEqual(["selection", "sent"]);
 	});
 
 	test("orders while waiting collapse, and start where the server has the unit then", async () => {
@@ -333,10 +333,10 @@ test.each(["without a connection", "with a save that can not be changed"])("%s u
 	order([1], 15, 10);
 	run(world, 5);
 	expect(at(world, 0)).toMatchObject({ x: 15, y: 10 });
-	expect(events).toEqual([{ type: "selection" }]);
+	expect(events).toMatchObject([{ type: "selection" }, { type: "sent" }]);
 	world.dispatch({ type: "collect", id: 2 });
 	world.dispatch({ type: "sell", id: 2 });
-	expect(events.slice(1)).toEqual(Array(2).fill({ type: "refused", reason: "readOnly" }));
+	expect(events.slice(2)).toEqual(Array(2).fill({ type: "refused", reason: "readOnly" }));
 	expect(commands).toEqual([]);
 });
 

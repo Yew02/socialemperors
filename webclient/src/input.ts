@@ -1,12 +1,14 @@
 // Turns the mouse and the keyboard into actions of the game.
 import type { Action, Kind, Thing, World } from "./game/types.ts";
-import type { PointerHandler, Renderer } from "./render/types.ts";
+import type { Pick as Spot, PointerHandler, Renderer } from "./render/types.ts";
 
-type Game = Pick<World, "things" | "selection" | "placement" | "time" | "dispatch">;
+type Game = Pick<World, "things" | "selection" | "placement" | "tool" | "time" | "dispatch">;
+/** What a click would do. ui/cursors.css has the pictures. */
+type Cursor = "" | "collect" | "remove" | "box" | "axe" | "pick" | "enter" | "catch";
 
 const DOUBLE_CLICK = 400;	// ms
 
-export function createPointerHandler(world: Game, now = () => performance.now()): PointerHandler {
+export function createPointerHandler(world: Game, now = () => performance.now(), showCursor: (cursor: Cursor) => void = () => {}): PointerHandler & { refresh(): void } {
 	let last = { id: -1, at: -Infinity };
 	const unitsSelected = () => [...world.selection].some(id => world.things.get(id)?.kind.unit);
 	const selected = (fits: (kind: Kind) => boolean) => [...world.selection].some(id => {
@@ -27,14 +29,39 @@ export function createPointerHandler(world: Game, now = () => performance.now())
 		}
 	};
 	const walk = (x: number, y: number) => world.dispatch({ type: "walk", x, y });
+	const thingAt = ({ x, y, thing: id }: Spot) => id === null ? buildingOn(x, y) : world.things.get(id);
+	const isReady = ({ ready }: Thing) => ready !== null && ready <= world.time();
+	/** What the selected units do with a thing, null: nothing */
+	const useOf = (thing: Thing): "capture" | "enter" | null =>
+		thing.kind.animal && !thing.own && selected(() => true) ? "capture" : canEnter(thing) ? "enter" : null;
+	const cursorFor = (at: Spot): Cursor => {
+		if (world.placement) return "";
+		if (world.tool !== "select") return world.tool;
+		const thing = thingAt(at), use = thing && !isReady(thing) && useOf(thing);
+		if (!use) return "";
+		if (use === "capture") return "catch";
+		return !thing.kind.harvest ? "enter" : thing.kind.collect?.resource === "wood" ? "axe" : "pick";
+	};
+	let under: Spot | null = null;	// the mouse
+	const refresh = () => { if (under) showCursor(cursorFor(under)); };
 	return {
-		click({ x, y, thing: id }, { shift, ctrl }) {
+		refresh,
+		click(at, { shift, ctrl }) {
+			const { x, y } = at;
 			if (world.placement) {
 				world.dispatch({ type: "place", x, y });
 				world.dispatch({ type: "confirm" });
 				return;
 			}
-			const thing = id === null ? buildingOn(x, y) : world.things.get(id);
+			const thing = thingAt(at);
+			if (world.tool === "collect" || world.tool === "remove") {
+				if (!thing) return;
+				if (world.tool === "remove") world.dispatch({ type: "askToSell", id: thing.id });
+				else if (isReady(thing)) world.dispatch({ type: "collect", id: thing.id });
+				return;
+			}
+			if (world.tool === "box") world.dispatch({ type: "tool", tool: "select" });
+			const use = !shift && !ctrl && thing ? useOf(thing) : null;
 			const twice = !!thing && last.id === thing.id && now() - last.at < DOUBLE_CLICK;
 			last = { id: shift || ctrl ? -1 : thing?.id ?? -1, at: now() };
 			if (!thing) {
@@ -43,39 +70,50 @@ export function createPointerHandler(world: Game, now = () => performance.now())
 			} else if (twice && thing.own && thing.kind.unit && !shift && !ctrl) {
 				world.dispatch({ type: "select", ids: [...world.things.values()].filter(other => other.own && other.kind.id === thing.kind.id).map(other => other.id) });
 				world.dispatch({ type: "did", watch: "doubleClick" });
-			} else if (thing.ready !== null && thing.ready <= world.time() && !shift && !ctrl) {
+			} else if (isReady(thing) && !shift && !ctrl) {
 				world.dispatch({ type: "collect", id: thing.id });
-			} else if (!shift && !ctrl && thing.kind.animal && !thing.own && selected(() => true)) {
-				world.dispatch({ type: "capture", id: thing.id });
-			} else if (!shift && !ctrl && canEnter(thing)) {
-				world.dispatch({ type: "enter", id: thing.id });
+			} else if (use) {
+				world.dispatch({ type: use, id: thing.id });
 			} else {
 				world.dispatch({ type: "select", ids: [thing.id], add: shift || ctrl });
 			}
 		},
 		box(ids, { ctrl }) {
 			if (world.placement) return;
+			if (world.tool !== "select") world.dispatch({ type: "tool", tool: "select" });
 			world.dispatch({ type: "select", ids, add: ctrl });
 			if (ids.length) world.dispatch({ type: "did", watch: "box" });
 		},
-		hover({ x, y }) {
+		hover(at) {
+			const { x, y } = under = at;
+			refresh();
+			if (world.tool === "collect" && !world.placement) {	// like the hand of the original: touching is enough
+				const thing = thingAt(at);
+				if (thing && isReady(thing)) world.dispatch({ type: "collect", id: thing.id });
+			}
 			if (world.placement && (world.placement.x !== x || world.placement.y !== y)) world.dispatch({ type: "place", x, y });
 		},
-		alternate({ x, y }) {
+		alternate(at) {
+			const thing = thingAt(at), use = thing && useOf(thing);
 			if (world.placement) world.dispatch({ type: "cancel" });
-			else if (unitsSelected()) walk(x, y);
+			else if (world.tool !== "select") world.dispatch({ type: "tool", tool: "select" });
+			else if (use) world.dispatch({ type: use, id: thing.id });
+			else if (unitsSelected()) walk(at.x, at.y);
 		},
 	};
 }
 
 export function keyAction(key: string, world: Game): Action | null {
-	if (key === "Escape") return world.placement ? { type: "cancel" } : { type: "select", ids: [] };
+	if (key === " " && !world.placement) return { type: "tool", tool: world.tool === "box" ? "select" : "box" };
+	if (key === "Escape") return world.placement ? { type: "cancel" } : world.tool !== "select" ? { type: "tool", tool: "select" } : { type: "select", ids: [] };
 	if (key.toLowerCase() === "r" && world.placement) return { type: "rotate" };
 	return null;
 }
 
 export function connectInput(world: World, renderer: Renderer) {
-	renderer.setPointerHandler(createPointerHandler(world));
+	const handler = createPointerHandler(world, undefined, cursor => { renderer.canvas.dataset.cursor = cursor; });
+	renderer.setPointerHandler(handler);
+	world.listen(({ type }) => { if (type === "selection" || type === "tool" || type === "placement") handler.refresh(); });
 	window.addEventListener("keydown", event => {
 		if (event.ctrlKey || event.metaKey || event.altKey || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
 		const action = keyAction(event.key, world);

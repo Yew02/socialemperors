@@ -14,7 +14,7 @@ import type { Footprint } from "./grid.ts";
 import type { Path, Point } from "./path.ts";
 import type { Entity } from "./units.ts";
 import type {
-	Action, AnimationId, Change, CommandResult, CreateWorld, GameEvent, ItemData, Kind, Refusal, Status, VillageData, Watch,
+	Action, AnimationId, Change, CommandResult, CreateWorld, GameEvent, ItemData, Kind, Refusal, Status, Tool, VillageData, Watch,
 } from "./types.ts";
 
 type Success = Extract<CommandResult, { ok: true }>;
@@ -48,6 +48,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	let animation: AnimationId = 0;	// of units that are added
 	let confirmed: Job | null = null;	// what the placement waits for
 	let built = false;	// a building was added or moved by the last answer
+	let tool: Tool = "select";
 	let closed: Refusal | null = null;	// the server does not take commands any more
 
 	// ---- events ----
@@ -229,6 +230,19 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		const places = placesFor(target, group);
 		if (places <= 0) return isWild(target) ? undefined : refuse("full");	// one is catching it already
 		sendInside(target, nearest(group, approach(group, target)).slice(0, places));
+		events.push({ type: "sent", x: target.x, y: target.y });
+	}
+
+	/** A caught animal goes into the nearest building for its kind, or to where the server has it: next to the town hall. */
+	function bringHome(animal: Entity) {
+		if (!(animal instanceof Unit) || animal.removed || !animal.own) return;
+		const distance = ({ x, y }: Entity) => Math.hypot(x - animal.x, y - animal.y);
+		const homes = [...things.values()].filter(thing => thing.kind.home && canEnter(thing) && canBeSent(animal, thing) && placesFor(thing, []) > 0);
+		for (const home of homes.sort((a, b) => distance(a) - distance(b))) {
+			const [path] = approach([animal], home);
+			if (path) return sendInside(home, [[animal, path]]);
+		}
+		goBack([animal]);
 	}
 
 	function callWorker(target: Entity) {
@@ -388,6 +402,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		built = false;
 		apply(result.changes, job);
 		if (job.type === "finishTraining") training.finished(job.thing!);
+		if (job.type === "enter" && job.target.kind.animal) bringHome(job.target);
 		if (job.type === "walk") {
 			exchange(job.targets);
 			goBack(job.targets.keys());
@@ -442,6 +457,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				queue!.dropOrders(thing);
 				release(thing);
 			}
+			if (job.type === "enter" && job.target === thing) return;	// just caught: it walks home, see bringHome
 			const ordered = job.type === "walk" && job.targets.has(thing) || queue!.hasOrder(thing);
 			if (!ordered && !thing.wandering && (thing.endX !== x || thing.endY !== y)) thing.place(x, y);
 			return;
@@ -481,6 +497,12 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 	// ---- actions ----
 
+	function setTool(next: Tool) {
+		if (tool === next) return;
+		tool = next;
+		events.push({ type: "tool" });
+	}
+
 	function act(action: Action) {
 		switch (action.type) {
 			case "select":
@@ -493,7 +515,10 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 					group = group.filter(unit => !unit.server);
 				}
 				for (const unit of group) release(unit);
-				if (group.length) walk(group, action);
+				if (group.length) {
+					walk(group, action);
+					events.push({ type: "sent", x: action.x, y: action.y });
+				}
 				placing.refresh();
 				break;
 			}
@@ -504,6 +529,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			case "startBuilding":
 				if (action.stored && !isStored(action.kind)) return refuse(refusal() ?? "notFound");
 				endPlacement();
+				setTool("select");
 				setSelection([]);
 				placing.build(action.kind, action.stored ?? false);
 				break;
@@ -554,6 +580,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				if (!(thing instanceof Building)) return;
 				if (!thing.own) return refuse(refusal() ?? "notAllowed");
 				endPlacement();
+				setTool("select");
 				setSelection([]);
 				placing.move(thing);
 				break;
@@ -570,6 +597,19 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			case "cancel":
 				endPlacement();
 				break;
+			case "tool":
+				if (action.tool !== "select" && action.tool !== "box" && refusal()) return refuse(refusal()!);
+				endPlacement();
+				if (action.tool === "collect" || action.tool === "remove") setSelection([]);
+				setTool(action.tool);
+				break;
+			case "askToSell": {
+				const thing = things.get(action.id);
+				if (!thing) return;
+				if (thing.own && thing.kind.sell && !refusal()) events.push({ type: "askToSell", thing });
+				else refuse(refusal() ?? "notAllowed");
+				break;
+			}
 			case "animate":
 				animation = action.animation;
 				for (const unit of units) unit.animate(animation);
@@ -601,6 +641,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		things,
 		selection,
 		get placement() { return placing.current; },
+		get tool() { return tool; },
 		time,
 
 		dispatch(action) {

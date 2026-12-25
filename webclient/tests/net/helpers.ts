@@ -11,7 +11,7 @@ export const KIND: Omit<Kind, "id"> = {
 	name: "House", image: "casa1", unit: false, width: 3, height: 3, orientations: 2, velocity: 0, life: 100, attack: 0,
 	sell: { resource: "gold", amount: 5 }, collect: { resource: "gold", amount: 10, seconds: 60 },
 	accepts: "workers", trains: 1, upgrade: { kind: 1, name: "Big house", price: { resource: "gold", amount: 9 }, level: 2 },
-	worker: false, animal: false, harvest: false, window: "market",
+	worker: false, animal: false, home: false, harvest: false, window: "market",
 };
 export const ACTIVITY: Activity = {
 	inside: [1, 1], capacity: 3, hours: [{ choice: 0, seconds: 3600, amount: 20 }], amount: 20, started: 950, mix: { resource: "cash", amount: 3 },

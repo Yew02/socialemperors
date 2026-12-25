@@ -1,10 +1,10 @@
 import { expect, test } from "vitest";
-import type { Action, Kind, Placement, Thing } from "../src/game/types.ts";
+import type { Action, Kind, Placement, Thing, Tool } from "../src/game/types.ts";
 import { createPointerHandler, keyAction } from "../src/input.ts";
 
 const kind = (unit: boolean, more: Partial<Kind> = {}): Kind => ({
 	id: unit ? 1 : 10, name: "", image: "", unit, width: 1, height: 1, orientations: 1, velocity: 0, life: 1, attack: 0, sell: null, collect: null,
-	accepts: null, trains: null, upgrade: null, worker: false, animal: false, harvest: false, window: null, ...more,
+	accepts: null, trains: null, upgrade: null, worker: false, animal: false, home: false, harvest: false, window: null, ...more,
 });
 const thing = (id: number, ofKind: Kind, more: Partial<Thing> = {}): Thing => ({
 	id, kind: ofKind, x: 0, y: 0, orientation: 0, direction: 0, mirrored: false, animation: 0, ready: null, activity: null, own: true, ...more,
@@ -27,17 +27,19 @@ const THINGS = [
 const PLACEMENT: Placement = { kind: kind(false), thing: null, stored: false, x: 4, y: 5, orientation: 0, allowed: true, waiting: false };
 const NONE = { shift: false, ctrl: false }, SHIFT = { shift: true, ctrl: false }, CTRL = { shift: false, ctrl: true };
 
-function setup({ selection = [], placement = null }: { selection?: number[]; placement?: Placement | null } = {}) {
+function setup({ selection = [], placement = null, tool = "select" }: { selection?: number[]; placement?: Placement | null; tool?: Tool } = {}) {
 	const actions: Action[] = [];
 	const world = {
 		things: new Map(THINGS.map(one => [one.id, one])),
 		selection: new Set(selection),
 		placement,
+		tool,
 		time: () => 100,
 		dispatch: (action: Action) => { actions.push(action); },
 	};
 	const clock = { now: 0 };	// ms
-	return { world, actions, clock, handler: createPointerHandler(world, () => clock.now) };
+	const cursors: string[] = [];
+	return { world, actions, clock, cursors, handler: createPointerHandler(world, () => clock.now, cursor => { cursors.push(cursor); }) };
 }
 const at = (id: number | null) => ({ x: 7, y: 8, thing: id });
 const WALK = { type: "walk", x: 7, y: 8 };
@@ -254,4 +256,58 @@ test("a click between the fences of a building is a click on it", () => {
 		handler.click({ x, y, thing: null }, NONE);
 		expect(actions).toEqual([{ type: "select", ids: inside ? [30] : [], ...(inside && { add: false }) }]);
 	}
+});
+
+// ---- tools ----
+
+const SELECT = { type: "tool", tool: "select" };
+
+test("the hand collects what the mouse touches or clicks, nothing else", () => {
+	const { handler, actions, cursors } = setup({ tool: "collect" });
+	for (const id of [READY, HOUSE, NOT_READY, null]) handler.hover(at(id));
+	handler.click(at(READY_NOW), NONE);
+	handler.click(at(UNIT), NONE);
+	expect(actions).toEqual([{ type: "collect", id: READY }, { type: "collect", id: READY_NOW }]);
+	expect(cursors).toEqual(Array(4).fill("collect"));
+});
+
+test("the cross asks before anything is sold", () => {
+	const { handler, actions } = setup({ tool: "remove" });
+	for (const id of [READY, UNIT, null]) handler.click(at(id), NONE);
+	expect(actions).toEqual([{ type: "askToSell", id: READY }, { type: "askToSell", id: UNIT }]);
+});
+
+test("the square tool is for one box or click", () => {
+	const box = setup({ tool: "box" }), click = setup({ tool: "box" });
+	box.handler.box([UNIT], NONE);
+	expect(box.actions.slice(0, 2)).toEqual([SELECT, one(UNIT)]);
+	click.handler.click(at(UNIT), NONE);
+	expect(click.actions).toEqual([SELECT, one(UNIT)]);
+});
+
+test("escape and the other button put a tool away, space takes the square", () => {
+	const { world, handler, actions } = setup({ tool: "remove", selection: [UNIT] }), idle = setup(), box = setup({ tool: "box" });
+	expect(keyAction("Escape", world)).toEqual(SELECT);
+	handler.alternate(at(null), NONE);
+	expect(actions).toEqual([SELECT]);
+	expect(keyAction(" ", idle.world)).toEqual({ type: "tool", tool: "box" });
+	expect(keyAction(" ", box.world)).toEqual(SELECT);
+	expect(keyAction(" ", setup({ placement: PLACEMENT }).world)).toBeNull();
+});
+
+test("the other button does the same with a thing as a click", () => {
+	for (const [unit, id, type] of [[WORKER, MINE, "enter"], [UNIT, WILD_SHEEP, "capture"], [SHEEP, RANCH, "enter"]] as const) {
+		const { handler, actions } = setup({ selection: [unit] });
+		handler.alternate(at(id), NONE);
+		expect(actions).toEqual([{ type, id }]);
+	}
+});
+
+test.each<[number, number | null, string]>([
+	[UNIT, WILD_SHEEP, "catch"], [WORKER, MINE, "enter"], [WORKER, TREE, "pick"], [UNIT, TREE, ""], [UNIT, HOUSE, ""], [UNIT, null, ""], [WORKER, READY_TREE, ""],
+])("the picture of the mouse with %i selected over %j", (unit, id, cursor) => {
+	const { handler, cursors } = setup({ selection: [unit] });
+	handler.refresh();	// the mouse was not there yet
+	handler.hover(at(id));
+	expect(cursors).toEqual([cursor]);
 });

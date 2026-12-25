@@ -924,6 +924,16 @@ class ApiTest(unittest.TestCase):
 		self.done(self.on(SHEEP_RANCH, 55, 50, "collect"))
 		self.assertEqual((self.town["food"], self.town["items"][-1][6]), (100100, []))
 
+	def test_capture_goes_to_the_nearest_ranch(self):
+		self.put(SOLDIER, 39, 39)
+		self.put(SHEEP, 38, 38)
+		self.put(SHEEP_RANCH, 44, 56)
+		self.put(SHEEP_RANCH, 48, 44)
+		kinds = self.open()["kinds"]
+		self.assertEqual([kinds[str(kind)]["home"] for kind in (SHEEP_RANCH, SHEEP)], [True, False])
+		change, = self.done(self.capture((SOLDIER, 39, 39), (SHEEP, 38, 38)))["changes"]
+		self.assertTrue(max(abs(change["item"]["x"] - 48), abs(change["item"]["y"] - 44)) <= 4)
+
 	def test_who_goes_where(self):
 		self.put(SHEEP_RANCH, 50, 50)
 		self.put(STABLE, 56, 50)
@@ -1399,7 +1409,7 @@ class ApiTest(unittest.TestCase):
 			for name in ("secret.jpg", os.path.join("thumbs", "a.jpg"), os.path.join("thumbs", "b.png"), os.path.join("dist", "assets", "x.js")):
 				with open(os.path.join(folder, name), "w") as f:
 					f.write("content")
-			with mock.patch.multiple(files, WEBCLIENT=folder, THUMBS=thumbs):
+			with mock.patch.multiple(files, WEBCLIENT=folder, DIST=os.path.join(folder, "dist"), THUMBS=thumbs):
 				self.assertEqual(self.client.get("/web/").status_code, 503)
 				with open(os.path.join(folder, "dist", "index.html"), "w") as f:
 					f.write("page")

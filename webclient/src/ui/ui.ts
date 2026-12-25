@@ -2,6 +2,7 @@
 import "./ui.css";
 import "./shop.css";
 import "./windows.css";
+import "./tools.css";
 import "./goals.css";
 import "./rewards.css";
 import { createDeveloperPanel, decimals } from "./developer.ts";
@@ -21,6 +22,7 @@ import { createSelectionPanel } from "./selection.ts";
 import { createShop } from "./shop.ts";
 import { texts } from "./texts.ts";
 import { createPictures, createThumbnails } from "./thumbnail.ts";
+import { createTools } from "./tools.ts";
 import { createWindows } from "./windows.ts";
 import type { Action, GameEvent, Price, World } from "../game/types.ts";
 import type { CreateUi, Message } from "./types.ts";
@@ -83,13 +85,7 @@ export const createUi: CreateUi = (parent, options) => {
 	const over = element("div", "ui-over");	// messages above an open window
 	over.setAttribute("role", "log");
 	over.setAttribute("aria-live", "polite");
-	const build = button("ui-build", signal, () => shop.open());	// the word is in the picture
-	build.setAttribute("aria-label", texts.build);
-	build.hidden = true;
-	const land = button("ui-expand", signal, () => openLand(windows), element("span", "ui-word", texts.expand));
-	land.hidden = true;
-
-	const dialogs = createDialogs([main], () => build, signal, () => { news.next(); goals.next(); });
+	const dialogs = createDialogs([main], () => tools.build, signal, () => { news.next(); goals.next(); });
 	const windows = createWindows(dialogs, thumbnail, createPictures(options.picture, signal), dispatch, () => world);
 	const news = createNews(windows, dialogs);
 	const goals = createGoals(windows, news, () => openDaily(windows), signal);
@@ -103,8 +99,9 @@ export const createUi: CreateUi = (parent, options) => {
 	const selection = createSelectionPanel(windows);
 	const placement = createPlacementBar(thumbnail, kind => prices.get(kind.id), dispatch, signal);
 	const notices = createNotices(dialogs, over, options.onReload);
-	// The scroll at the bottom, with room at the right for more buttons of the original: gifts, tools...
-	const dock = element("div", "ui-dock", selection.panel, placement.panel, build, land);
+	const tools = createTools(windows, { build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows) }, signal);
+	// The scroll at the bottom
+	const dock = element("div", "ui-dock", selection.panel, placement.panel, tools.root);
 	dock.hidden = true;
 	bottom.append(status, notices.box, dock);
 
@@ -115,7 +112,7 @@ export const createUi: CreateUi = (parent, options) => {
 	root.addEventListener("keydown", event => {
 		if (!world || !dialogs.layer.hidden || event.ctrlKey || event.metaKey || event.altKey) return;
 		if (event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
-		if (event.key === "Escape") dispatch(world.placement ? { type: "cancel" } : { type: "select", ids: [] });
+		if (event.key === "Escape") dispatch(world.placement ? { type: "cancel" } : world.tool !== "select" ? { type: "tool", tool: "select" } : { type: "select", ids: [] });
 		else if (event.key.toLowerCase() === "r" && world.placement) dispatch({ type: "rotate" });
 	}, { signal });
 	parent.append(root);
@@ -131,12 +128,11 @@ export const createUi: CreateUi = (parent, options) => {
 		const active = document.activeElement, inside = active !== null && bottom.contains(active), before = !placement.panel.hidden;
 		placement.show(game.placement);
 		selection.show();
-		build.hidden = game.status.readOnly || game.placement !== null;
-		land.hidden = build.hidden || !game.status.landOffer;
+		tools.update(game);
 		if (!inside) return;
 		// What had the focus can be gone, and the keys for the placement are heard in its bar.
 		if (game.placement && !before) placement.panel.focus();
-		else if (!build.hidden && (!active.isConnected || active.closest("[hidden]"))) build.focus();
+		else if (!tools.root.hidden && (!active.isConnected || active.closest("[hidden]"))) tools.build.focus();
 	}
 	function hear(game: World, event: GameEvent) {
 		if (event.type === "added") return;	// can not be selected yet, and there can be many
@@ -148,6 +144,7 @@ export const createUi: CreateUi = (parent, options) => {
 		}
 		showBottom(game);
 		windows.update();
+		if (event.type === "askToSell") selection.askToSell(event.thing);
 		if (event.type === "selection") selection.offerHours();
 		if (event.type === "levelUp") for (const level of event.levels) news.add(() => openLevelUp(windows, level));
 		if (event.type === "goals") goals.add(event.goals);

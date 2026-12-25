@@ -8,7 +8,7 @@ import type { News } from "./news.ts";
 import type { Windows } from "./windows.ts";
 import type { Goal, Resource } from "../game/types.ts";
 
-const SHOWN = 5;
+const SHOWN = 2;	// MissionPopup.refreshGoals: the next one comes when one of them is finished
 const DONE_MS = 3500;
 const NAMES = 4;	// of goals that are finished together
 
@@ -50,19 +50,14 @@ export function openGoal(windows: Windows, id: number) {
 export function createGoals(windows: Windows, news: News, openDaily: () => void, signal: AbortSignal) {
 	interface Row { readonly button: HTMLButtonElement; readonly update: (goal: Goal) => void }
 	const list = element("ul", "ui-goal-list");
-	const scroll = (step: number) => { offset += step; update(); };
-	const up = button("ui-goal-arrow ui-up", signal, () => scroll(-1)), down = button("ui-goal-arrow", signal, () => scroll(1));
-	up.setAttribute("aria-label", texts.previous);
-	down.setAttribute("aria-label", texts.next);
 	const bonus = button("ui-goal", signal, openDaily, icon("bonus"), element("span", "ui-ribbon", texts.daily));
 	bonus.setAttribute("aria-label", texts.daily);
-	const box = element("nav", "ui-goals", bonus, up, list, down);
+	const box = element("nav", "ui-goals", bonus, list);
 	box.setAttribute("aria-label", texts.goals);
 
 	const message = element("div", "ui-goal-done");
 	message.setAttribute("role", "status");
 	const rows = new Map<number, Row>(), finished: Goal[] = [];
-	let offset = 0;
 	let known: Set<number> | null = null;	// goals that are not new
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -82,16 +77,12 @@ export function createGoals(windows: Windows, news: News, openDaily: () => void,
 		};
 	}
 	function update() {
-		const status = windows.world()?.status, goals = status?.goals ?? [];
+		const status = windows.world()?.status, goals = status?.goals.slice(0, SHOWN) ?? [];
 		if (status) known ??= new Set(goals.map(({ id }) => id));
-		offset = Math.max(0, Math.min(offset, goals.length - SHOWN));
 		bonus.hidden = !status?.daily?.ready || status.readOnly;
-		up.hidden = down.hidden = goals.length <= SHOWN;
-		up.disabled = offset === 0;
-		down.disabled = offset >= goals.length - SHOWN;
 		box.hidden = !goals.length && bonus.hidden;
 		for (const id of rows.keys()) if (!goals.some(goal => goal.id === id)) rows.delete(id);
-		const shown = goals.slice(offset, offset + SHOWN).map(goal => {
+		const shown = goals.map(goal => {
 			let row = rows.get(goal.id);
 			if (!row) rows.set(goal.id, row = create(goal));
 			row.update(goal);
@@ -134,7 +125,6 @@ export function createGoals(windows: Windows, news: News, openDaily: () => void,
 			rows.clear();
 			list.replaceChildren();
 			known = null;
-			offset = 0;
 			update();
 		},
 	};

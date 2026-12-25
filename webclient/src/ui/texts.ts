@@ -170,6 +170,20 @@ export interface Texts {
 	readonly goalInfo: string;
 	readonly newGoal: string;
 	readonly impossible: string;
+	readonly units: string;
+	readonly unitsHint: string;
+	readonly noUnits: string;
+	readonly mouse: string;
+	readonly fastCollect: string;
+	readonly remove: string;
+	readonly multiTool: string;
+	readonly world: string;
+	readonly tourney: string;
+	readonly pvp: string;
+	readonly quests: string;
+	readonly gifts: string;
+	readonly squareTool: string;
+	readonly squareToolHint: string;
 	readonly progress: string;
 	readonly reward: string;
 	readonly complete: string;
@@ -423,6 +437,20 @@ export const zhTW: Texts = {
 	goalInfo: "目標說明",
 	newGoal: "新任務！",
 	impossible: "這個版本還做不到",
+	units: "單位",
+	unitsHint: "地圖上你所有的單位",
+	noUnits: "建築外面沒有你的單位。",
+	mouse: "滑鼠",
+	fastCollect: "快速收集",
+	remove: "移除",
+	multiTool: "一般",
+	world: "世界",
+	tourney: "錦標賽",
+	pvp: "對戰",
+	quests: "任務島",
+	gifts: "禮物",
+	squareTool: "框選",
+	squareToolHint: "拖曳方框選取單位（空白鍵）",
 	progress: "進度",
 	reward: "獎勵",
 	complete: "直接完成",
@@ -678,6 +706,20 @@ export const en: Texts = {
 	goalInfo: "Goal INFO",
 	newGoal: "New Mission!",
 	impossible: "Not possible in this version yet",
+	units: "Units",
+	unitsHint: "All your units on the map",
+	noUnits: "You have no units outside of buildings.",
+	mouse: "Mouse",
+	fastCollect: "Fast Collect",
+	remove: "Remove",
+	multiTool: "Multi Tool",
+	world: "World",
+	tourney: "Tourney",
+	pvp: "Pvp",
+	quests: "Quests",
+	gifts: "Gift",
+	squareTool: "Square Tool",
+	squareToolHint: "Drag a box around units (space key)",
 	progress: "Progress",
 	reward: "Reward",
 	complete: "COMPLETE",

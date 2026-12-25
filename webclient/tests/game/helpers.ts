@@ -9,7 +9,7 @@ export type Item = [kind: number, x: number, y: number, orientation?: number, re
 export const kind = (unit: boolean, size = 1, more: Partial<Kind> = {}): Omit<Kind, "id"> => ({
 	name: "name", image: "image", unit, width: size, height: size, orientations: unit ? 1 : 2, velocity: unit ? 10 : 0,
 	life: 100, attack: 1, sell: { resource: "gold", amount: 5 }, collect: null,
-	accepts: null, trains: null, upgrade: null, worker: false, animal: false, harvest: false, window: null, ...more,
+	accepts: null, trains: null, upgrade: null, worker: false, animal: false, home: false, harvest: false, window: null, ...more,
 });
 
 export const HOUSE = 1, SOLDIER = 2, WALL = 3, FARM = 4, STATUE = 5, ARCHER = 6;
@@ -24,7 +24,7 @@ export const KINDS: VillageData["kinds"] = {
 	[BARRACKS]: kind(false, 3, { trains: WORKER, upgrade: { kind: CASTLE, name: "Castle", price: { resource: "gold", amount: 5 }, level: 1 } }),
 	[CASTLE]: kind(false, 3, { trains: SOLDIER }),
 	[INN]: kind(false, 2, { accepts: "units", window: "unitStorage" }),
-	[PEN]: kind(false, 2, { accepts: [SHEEP] }),
+	[PEN]: kind(false, 2, { accepts: [SHEEP], home: true }),
 	[SHEEP]: kind(true, 1, { animal: true }),
 	[MIXER]: kind(false, 2, { accepts: "units", window: "mixer" }),
 };

@@ -164,7 +164,7 @@ export function createSelectionPanel(windows: Windows) {
 	}
 
 	return {
-		panel,
+		panel, askToSell,
 		attach(game: World) { content = null; offered = null; world = game; show(); },
 		show,
 		/** The player selected something: villagers who wait for work in it need the hours first, as in the original. */

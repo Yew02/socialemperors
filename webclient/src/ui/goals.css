@@ -1,4 +1,4 @@
-/* The goals at the left. Pictures and the 76 px from one to the next are the ones of GoalLinkMC, a little smaller: there are five. */
+/* The goals at the left. Pictures and the 76 px from one to the next are the ones of GoalLinkMC. */
 .ui-side { position: relative; }
 .ui-goals { position: absolute; left: 4px; top: 0; max-height: 100%; display: flex; flex-direction: column; align-items: flex-start; }
 .ui-goals button { flex: none; pointer-events: auto; }
@@ -13,9 +13,6 @@
 .ui-goal-new .ui-icon { height: 30px; transform: scaleX(-1); }
 .ui-impossible > img { filter: grayscale(1); opacity: .75; }
 .ui-impossible .ui-ribbon { filter: grayscale(1); color: #333; }
-.ui .ui-goal-arrow { width: 31px; height: 20px; margin-left: 14px; background: url("./original/arrow.webp") center / 15px 25px no-repeat; transform: rotate(-90deg); }
-.ui .ui-goal-arrow.ui-up { transform: rotate(90deg); }
-.ui-goal-arrow:disabled { opacity: .35; }
 
 .ui-goal-done { position: absolute; left: 0; right: 0; top: 24%; display: grid; justify-items: center; text-align: center; }
 .ui-goal-done > div { display: flex; align-items: center; gap: 6px; max-width: min(400px, 96%); animation: ui-pop .25s ease-out; }
@@ -51,8 +48,7 @@
 	.ui-goal-count { font-size: 10px; line-height: 13px; }
 	.ui-goal-new { margin-left: 0; }
 	.ui-goal-new .ui-icon { height: 24px; }
-	.ui .ui-goal-arrow { margin-left: 8px; }
-}
+	}
 @media (max-width: 560px) {
 	.ui-goal-body { grid-template-columns: 74px minmax(0, 1fr); gap: 8px; }
 	.ui-person img { max-width: 74px; }

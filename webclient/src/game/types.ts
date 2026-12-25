@@ -52,6 +52,8 @@ export interface Kind {
 	readonly worker: boolean;
 	/** A wild one (not own) belongs to the player as soon as one of his units reaches it. */
 	readonly animal: boolean;
+	/** Caught animals of `accepts` go there by themselves. */
+	readonly home: boolean;
 	/** Trees and so on: a worker who is sent there brings `collect`, then it disappears. */
 	readonly harvest: boolean;
 	/** Opens a window of the user interface. */
@@ -292,6 +294,9 @@ export interface Placement {
 	readonly waiting: boolean;
 }
 
+/** collect: whatever the mouse touches; remove: a click sells; box: the next drag draws a selection box */
+export type Tool = "select" | "collect" | "remove" | "box";
+
 /** Everything a player (or a test) can do. The other layers have no other way to change the game. */
 export type Action =
 	| { readonly type: "select"; readonly ids: readonly number[]; readonly add?: boolean }	// add: toggles them, [] without add: nothing
@@ -325,6 +330,10 @@ export type Action =
 	| { readonly type: "rotate" }	// the placement
 	| { readonly type: "confirm" }
 	| { readonly type: "cancel" }
+	/** What the mouse does from now on. Starting a placement goes back to "select". */
+	| { readonly type: "tool"; readonly tool: Tool }
+	/** Only an event for the ui, which asks before it is sold. */
+	| { readonly type: "askToSell"; readonly id: number }
 	// for performance tests, the server never hears of these
 	| { readonly type: "animate"; readonly animation: AnimationId }	// all units, 1: they wander around
 	| { readonly type: "addUnits"; readonly count: number };	// the largest units of the village, near the middle
@@ -341,6 +350,10 @@ export type GameEvent =
 	/** From packs, offers, nests and the daily reward. by: the action */
 	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "claimDaily"; readonly rewards: readonly Reward[] }
 	| { readonly type: "selection" }
+	| { readonly type: "tool" }
+	| { readonly type: "askToSell"; readonly thing: Thing }
+	/** The player sent units there. */
+	| { readonly type: "sent"; readonly x: Tile; readonly y: Tile }
 	| { readonly type: "placement" }
 	| { readonly type: "collected"; readonly thing: Thing; readonly gained: Price }
 	| { readonly type: "refused"; readonly reason: Refusal; readonly resource?: Resource };
@@ -356,6 +369,7 @@ export interface World {
 	readonly things: ReadonlyMap<number, Thing>;
 	readonly selection: ReadonlySet<number>;
 	readonly placement: Placement | null;
+	readonly tool: Tool;
 	/** Server clock, goes on between answers. */
 	time(): Time;
 	dispatch(action: Action): void;

@@ -9,7 +9,7 @@ export const EVIL = '<img src=x onerror="alert(1)">';
 export const kind = (part: Partial<Kind> = {}): Kind => ({
 	id: 1, name: "Mill I", image: "mill", unit: false, width: 2, height: 3, orientations: 2, velocity: 0, life: 1200, attack: 0,
 	sell: { resource: "wood", amount: 5 }, collect: { resource: "food", amount: 250, seconds: 21600 },
-	accepts: null, trains: null, upgrade: null, worker: false, harvest: false, animal: false, window: null, ...part,
+	accepts: null, trains: null, upgrade: null, worker: false, harvest: false, animal: false, home: false, window: null, ...part,
 });
 export const knight = kind({ id: 2, name: "Knight", image: "knight", unit: true, attack: 35, life: 90, collect: null, sell: null });
 export const villager = kind({ id: 3, name: "Villager", image: "villager", unit: true, worker: true, collect: null });
@@ -45,7 +45,7 @@ export function fakeWorld(status: Partial<Status> = {}): FakeWorld {
 	const kinds = new Map([kind(), knight, villager].map(one => [one.id, one]));
 	return {
 		kinds, kind: id => kinds.get(id) ?? null,
-		size: 100, land: [], status: { ...STATUS, ...status }, things, selection: new Set(), placement: null, listeners,
+		size: 100, land: [], status: { ...STATUS, ...status }, things, selection: new Set(), placement: null, tool: "select", listeners,
 		time: () => Date.now() / 1000,
 		dispatch: () => { throw new Error("the ui must use options.dispatch"); },
 		update() {},
