@@ -1,0 +1,63 @@
+/* The goals at the left. Pictures and the 76 px from one to the next are the ones of GoalLinkMC, a little smaller: there are five. */
+.ui-side { position: relative; }
+.ui-goals { position: absolute; left: 4px; top: 0; max-height: 100%; display: flex; flex-direction: column; align-items: flex-start; }
+.ui-goals button { flex: none; pointer-events: auto; }
+.ui-goal-list { min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.ui .ui-goal { position: relative; display: flex; align-items: center; height: 56px; text-align: left; }
+.ui-goal > img { flex: none; width: 58px; height: 52px; object-fit: contain; z-index: 1; transition: transform .1s; }
+.ui-goal:hover > img { transform: scale(1.1); }
+.ui-ribbon { width: 180px; height: 37px; margin-left: -16px; padding: 3px 26px 3px 22px; display: flex; flex-direction: column; justify-content: center; background: url("./original/ribbon.webp") 0 0 / 100% 100%; font: 13px/16px var(--title); }
+.ui-goal-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-goal-count { font: 11px/14px "Game Text", var(--other-fonts); font-variant-numeric: tabular-nums; }
+.ui-goal-new { display: flex; align-items: center; gap: 3px; margin-left: -14px; color: #ffe600; -webkit-text-stroke: 3px #000; paint-order: stroke fill; font: 14px var(--title); white-space: nowrap; }
+.ui-goal-new .ui-icon { height: 30px; transform: scaleX(-1); }
+.ui-impossible > img { filter: grayscale(1); opacity: .75; }
+.ui-impossible .ui-ribbon { filter: grayscale(1); color: #333; }
+.ui .ui-goal-arrow { width: 31px; height: 20px; margin-left: 14px; background: url("./original/arrow.webp") center / 15px 25px no-repeat; transform: rotate(-90deg); }
+.ui .ui-goal-arrow.ui-up { transform: rotate(90deg); }
+.ui-goal-arrow:disabled { opacity: .35; }
+
+.ui-goal-done { position: absolute; left: 0; right: 0; top: 24%; display: grid; justify-items: center; text-align: center; }
+.ui-goal-done > div { display: flex; align-items: center; gap: 6px; max-width: min(400px, 96%); animation: ui-pop .25s ease-out; }
+.ui-goal-done > div > .ui-icon { height: 82px; }
+.ui-goal-done p { display: grid; color: #fff; -webkit-text-stroke: 4px #000; paint-order: stroke fill; font: 21px/1.25 var(--title); overflow-wrap: anywhere; }
+.ui-goal-done strong { font-weight: 400; }
+.ui-goal-done span { color: #ffe600; }
+.ui-goal-done small { font-size: 14px; }
+@keyframes ui-pop { 0% { transform: scale(.4); opacity: 0; } 70% { transform: scale(1.08); } }
+
+.ui-goal-info { width: min(560px, 100%); }
+.ui-goal-body { min-height: 0; display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 12px; overflow-y: auto; padding: 4px 0 10px; }
+.ui-person { display: grid; place-items: center; }
+.ui-person img { max-width: 110px; max-height: 220px; object-fit: contain; }
+.ui-goal-text { display: grid; gap: 6px; color: #333; font-size: 14px; text-align: center; }
+.ui-goal-text h3 { margin: 0; color: #111; font: 20px/1.25 "Game Text", var(--other-fonts); }
+.ui-goal-text p { white-space: pre-line; overflow-wrap: anywhere; }
+.ui-goal-image img { display: block; width: min(360px, 100%); margin: 0 auto; border-radius: 6px; }
+.ui-goal-reward { color: #000099; font: 19px/40px var(--title); }
+.ui-goal-reward .ui-large { height: 36px; vertical-align: -9px; }
+.ui .ui-bad { color: #a00000; }
+
+.ui-over { position: absolute; z-index: 11; inset: 8px 0 auto; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 0 6px; text-align: center; }
+
+@media (max-width: 779px) {
+	/* Only the pictures: the title is in the window. */
+	.ui-goal .ui-ribbon, .ui-goal-new { font-size: 0; }
+	.ui .ui-goal { height: 44px; }
+	.ui-goal > img { width: 46px; height: 41px; }
+	.ui-goal .ui-ribbon { width: auto; height: auto; margin: 22px 0 0 -14px; padding: 0 4px; background: #fff; border-radius: 6px; z-index: 2; }
+	.ui-impossible .ui-ribbon { background: #ccc; }
+	.ui-goal .ui-ribbon:not(:has(.ui-goal-count)), .ui-goal-title { display: none; }
+	.ui-goal-count { font-size: 10px; line-height: 13px; }
+	.ui-goal-new { margin-left: 0; }
+	.ui-goal-new .ui-icon { height: 24px; }
+	.ui .ui-goal-arrow { margin-left: 8px; }
+}
+@media (max-width: 560px) {
+	.ui-goal-body { grid-template-columns: 74px minmax(0, 1fr); gap: 8px; }
+	.ui-person img { max-width: 74px; }
+	.ui-goal-done { left: 66px; top: 130px; }
+	.ui-goal-done p { font-size: 16px; }
+	.ui-goal-done > div > .ui-icon { height: 60px; }
+}
+@media (prefers-reduced-motion: reduce) { .ui-goal-done > div { animation: none; } }

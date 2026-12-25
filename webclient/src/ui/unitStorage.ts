@@ -1,6 +1,7 @@
 // The units in the building that stores them, PopupUnitWarehouseMC of the original.
-import { element, quick, setText } from "./dom.ts";
+import { block, element, order, quick, setText } from "./dom.ts";
 import { texts } from "./texts.ts";
+import { price, tooExpensive } from "./windows.ts";
 import type { Windows } from "./windows.ts";
 
 export function openUnitStorage(windows: Windows) {
@@ -12,14 +13,24 @@ export function openUnitStorage(windows: Windows) {
 			const list = element("ul", "ui-grid"), used = element("span", "ui-number"), free = element("span", "ui-number");
 			const empty = element("p", "ui-empty-line", texts.unitStorageEmpty);
 			const cards = new Map<number, { readonly card: HTMLElement; readonly count: HTMLElement }>();
+			const cost = element("span");
+			let asked = "";
+			const enlarge = order("ui-blue", signal, () => windows.dispatch({ type: "enlargeStorage" }), `${texts.enlarge} `, cost);
 			return {
 				nodes: [
 					element("p", "", texts.unitStorageHint), empty, list,
-					element("dl", "ui-foot", element("dt", "", texts.slotsUsed), element("dd", "", used), element("dt", "", texts.slotsEmpty), element("dd", "", free)),
+					element("dl", "ui-foot", element("dt", "", texts.slotsUsed), element("dd", "", used), element("dt", "", texts.slotsEmpty), element("dd", "", free)), enlarge,
 				],
 				update() {
 					const world = windows.world(), storage = world?.status.unitStorage;
 					if (!world || !storage) return false;
+					enlarge.hidden = !storage.enlarge || world.status.readOnly;
+					if (storage.enlarge) {
+						const key = JSON.stringify(storage.enlarge);
+						if (key !== asked) cost.replaceChildren(price(storage.enlarge));
+						asked = key;
+						block(enlarge, tooExpensive(world, [storage.enlarge]));
+					}
 					const focused = list.contains(document.activeElement);
 					let sum = 0;
 					for (const { kind: id, count } of storage.units) {

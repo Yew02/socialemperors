@@ -1,5 +1,5 @@
 // The panel at the bottom: what is selected, and what can be done with it.
-import { element, order, tool } from "./dom.ts";
+import { element, order, setText, tool } from "./dom.ts";
 import { openHours } from "./hours.ts";
 import { icon } from "./icons.ts";
 import { texts } from "./texts.ts";
@@ -82,7 +82,11 @@ export function createSelectionPanel(windows: Windows) {
 		if (kind.window) parts.push(windowPart(context));
 		if (kind.unit) {
 			const hint = element("p", "ui-walk", texts.walkHint);
-			parts.push({ nodes: [hint], update() { hint.hidden = !context.thing().own; } });
+			parts.push({ nodes: [hint], update() {
+				const { own } = context.thing();
+				hint.hidden = !own && !(kind.animal && orders);
+				setText(hint, own ? texts.walkHint : texts.catchHint);
+			} });
 		}
 		if (kind.accepts && kind.window !== "unitStorage") beside.push(placesPart(context));
 		if (kind.harvest && orders) beside.push(harvestPart(context));

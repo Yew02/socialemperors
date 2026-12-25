@@ -120,7 +120,7 @@
 	text-align: left; white-space: normal; pointer-events: none;
 }
 .ui-options [data-tip]:hover::after, .ui-options [data-tip]:focus-visible::after, .ui-star[data-tip]:hover::after, .ui-wealth [data-tip]:hover::after {
-	left: auto; right: 0; padding: 3px 8px; border: 2px solid #000; border-image: none; border-radius: 5px; background: #fff;
+	left: auto; right: 0; padding: 3px 8px; border: 2px solid #000; border-image-source: none; border-radius: 5px; background: #fff;
 }
 .ui-info-box [data-tip]:hover::after { top: auto; bottom: calc(100% + 3px); }
 

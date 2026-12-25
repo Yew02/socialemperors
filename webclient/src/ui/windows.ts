@@ -3,7 +3,7 @@ import type { DialogOptions, Dialogs } from "./dialog.ts";
 import { button, element, order } from "./dom.ts";
 import { icon } from "./icons.ts";
 import { texts } from "./texts.ts";
-import type { Thumbnail } from "./thumbnail.ts";
+import type { Picture, Thumbnail } from "./thumbnail.ts";
 import type { Action, Price, World } from "../game/types.ts";
 
 /** After how many seconds it changes by itself. false: there is nothing to show any more, the window closes. */
@@ -15,7 +15,7 @@ export interface WindowOptions extends Omit<DialogOptions, "content"> {
 
 export type Windows = ReturnType<typeof createWindows>;
 
-export function createWindows(dialogs: Dialogs, thumbnail: Thumbnail, dispatch: (action: Action) => void, world: () => World | null) {
+export function createWindows(dialogs: Dialogs, thumbnail: Thumbnail, picture: Picture, dispatch: (action: Action) => void, world: () => World | null) {
 	let current: { readonly update?: Update; readonly close: () => void } | null = null;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -47,7 +47,7 @@ export function createWindows(dialogs: Dialogs, thumbnail: Thumbnail, dispatch: 
 		return close;
 	}
 	return {
-		thumbnail, dispatch, world, open, update,
+		thumbnail, picture, dispatch, world, open, update,
 		/** Yes or no, no is the default. */
 		ask(title: string, name: string, onYes: () => void, options: { readonly valid?: () => boolean; readonly onClose?: () => void } = {}) {
 			return open({

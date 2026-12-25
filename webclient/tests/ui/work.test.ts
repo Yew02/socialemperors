@@ -15,7 +15,7 @@ const HOURS: Activity["hours"] = [{ choice: 0, seconds: 3600, amount: 90 }, { ch
 const mine = kind({ id: 10, name: "Gold Mine", accepts: "workers", collect: { resource: "gold", amount: 45, seconds: 3600 } });
 const barracks = kind({ id: 11, name: "Barracks I", collect: null, trains: 2, upgrade: { kind: 12, name: "Barracks II", price: { resource: "wood", amount: 125 }, level: 12 } });
 const COSTS: Status["training"] = { 2: { prices: [{ resource: "gold", amount: 60 }, { resource: "food", amount: 40 }], seconds: 300, population: 2 } };
-const queue = (count: number) => activity({ training: { kind: 2, count, started: now() - 100, ready: now() + 200, speedUp: { resource: "cash", amount: 2 } } });
+const queue = (count: number) => activity({ training: { kind: 2, count, limit: 5, started: now() - 100, ready: now() + 200, speedUp: { resource: "cash", amount: 2 } } });
 
 beforeEach(() => {
 	vi.useFakeTimers({ now: 1_800_000_000_000 });
@@ -59,7 +59,7 @@ test("nobody can be called", () => {
 	t.buttons(".ui-places")[0]!.click();
 	expect(t.text(".ui-notices")).toBe("There is no villager without work.");
 	world.emit({ type: "refused", reason: "notFound" });
-	expect(t.text(".ui-notices")).toBe("This is not in your Empire any more.");
+	expect(t.text(".ui-notices")).toBe("This is not there any more.");
 });
 
 test("the choice of the hours opens by itself, but only once", () => {
@@ -84,7 +84,7 @@ test("the choice of the hours opens by itself, but only once", () => {
 	expect(t.dialog()).toBeNull();
 	expect(t.actions()).toEqual([{ type: "hours", id: 1, choice: 1 }]);
 
-	world.alter(1, { ready: now() + 5400, activity: activity({ capacity: 3, hours: HOURS, inside: [3, 3], amount: 180 }) });
+	world.alter(1, { ready: now() + 5400, activity: activity({ started: now() - 1800, capacity: 3, hours: HOURS, inside: [3, 3], amount: 180 }) });
 	expect([t.text(".ui-earns"), t.text(".ui-ready")]).toEqual(["Earns:  180", "Next Collection: 1 h 30 min"]);
 	expect(t.find(".ui-time .ui-fill")!.style.clipPath).toMatch(/^inset\(0(px)? 75(\.0)?% /);
 	expect(t.button(PANEL, "Select Time")).toBeUndefined();
@@ -258,20 +258,20 @@ test("market", () => {
 
 test("units in the warehouse", () => {
 	world.put(1, kind({ collect: null, accepts: "units", window: "unitStorage" }));
-	world.change({ unitStorage: { units: [{ kind: 2, count: 2, sell: null }, { kind: 3, count: 1, sell: null }], capacity: 20 } });
+	world.change({ unitStorage: { units: [{ kind: 2, count: 2, sell: null }, { kind: 3, count: 1, sell: null }], capacity: 20, enlarge: null } });
 	world.select(1);
 	t.button(PANEL, "Open")!.click();
 	expect(t.text(".ui-units dl")).toBe("SLOTS USED:3EMPTY SLOTS:17");
 	const use = t.buttons("[role=dialog] .ui-grid")[0]!;
 	use.focus();
 	use.click();
-	world.change({ unitStorage: { units: [{ kind: 2, count: 1, sell: null }, { kind: 3, count: 1, sell: null }], capacity: 20 } });
+	world.change({ unitStorage: { units: [{ kind: 2, count: 1, sell: null }, { kind: 3, count: 1, sell: null }], capacity: 20, enlarge: null } });
 	expect(t.buttons("[role=dialog] .ui-grid")[0]).toBe(use);
 	use.click();
 	expect(t.actions()).toEqual([{ type: "takeUnit", kind: 2 }, { type: "takeUnit", kind: 2 }]);
-	world.change({ unitStorage: { units: [{ kind: 3, count: 1, sell: null }], capacity: 20 } });
+	world.change({ unitStorage: { units: [{ kind: 3, count: 1, sell: null }], capacity: 20, enlarge: null } });
 	expect(document.activeElement!.getAttribute("aria-label")).toBe("USE UNIT: Villager");
-	world.change({ unitStorage: { units: [], capacity: 20 } });
+	world.change({ unitStorage: { units: [], capacity: 20, enlarge: null } });
 	expect(t.text(".ui-empty-line")).toContain("click on the warehouse");
 	expect(document.activeElement).toBe(t.dialog());
 });

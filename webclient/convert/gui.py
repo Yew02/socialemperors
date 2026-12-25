@@ -107,12 +107,47 @@ PARTS = """
 	large-food	IconResourcesMC frame=3
 	large-wood	IconResourcesMC frame=4
 	large-stone	IconResourcesMC frame=5
+	large-xp	IconResourcesMC frame=8
+	large-mana	IconResourcesMC frame=17
+	large-potions	IconResourcesMC frame=20
+
+	goal-0		GoalLinkMC frame=1 without=txInfoBG
+	goal-1		GoalLinkMC frame=2 without=txInfoBG
+	goal-2		GoalLinkMC frame=3 without=txInfoBG
+	goal-3		GoalLinkMC frame=4 without=txInfoBG
+	bonus		GoalLinkMC frame=5 without=txInfoBG
+	ribbon		GoalLinkMC/txInfoBG
+	pointer		popUpMissionsMC/animMission/#519
+	done		GreenTickMC
+	day-first	PopupNewDailyMC/#2323
+	day			PopupNewDailyMC/#2321
+	day-last	PopupNewDailyMC/#2325
+	day-label	PopupNewDailyMC/mcToday
+	burst		PopupNewDailyMC/#2333
+	lime		PopupNewDailyMC/btnGetPrize
+	tab-packs	TabMC/icon frame=5
+	red			PopupShowPackMC/btnBuy1/resource only=#2021
+	unit-card	PackUnitSlotMC/#3360
+	lock		PopupDragonsMC/lock1
+	soul		PopupSoulMixerMC/mc_soul1
+	mix			PopupSoulMixerMC/btnMix
 """
 # Pictures the Flash client loads: villagers at work, for the choice of the hours. They are small JPEGs already.
 PHOTOS = {f"{resource}-{n}.jpg": f"collect_{resource[0]}{n}.jpg" for resource in ("gold", "wood", "stone", "food") for n in range(4)}
 
+# Large ones that the Flash client loads as well: name, file, largest width
+LOADED = [
+	("pack-back", "externalized/UnitPacks/bg.jpg", 380),
+	("pack-frame", "externalized/UnitPacks/frame.png", None),
+	("mixer-back", "externalized/SoulMixer/SoulMixer-background.jpg", 760),
+	("no-soul", "externalized/SoulMixer/SoulMixer-no-soul-126x126.jpg", 126),
+	("dragons-none", "images_new/dragonNestInactive.jpg", 502),
+	("monsters-none", "images_new/monsterNestInactive.jpg", 502),
+]
+LOADED_QUALITY = 72
+
 # Where two shapes meet, JPEXS leaves a line that Flash does not show: the columns between these are drawn again.
-SEAMS = {"population": [(114, 128)], "level-title": [(481, 483), (590, 600)]}
+SEAMS = {"population": [(114, 128)], "level-title": [(481, 483), (590, 600)], "ribbon": [(144, 151), (180, 188)]}
 
 def close_seams(picture, seams):
 	pixels = picture.load()
@@ -123,6 +158,9 @@ def close_seams(picture, seams):
 				part = (x - left) / (right - left)
 				pixels[x, y] = tuple(round(m + (n - m) * part) for m, n in zip(a, b))
 
+# The right half is the left one mirrored: there is a picture of gold in it.
+MIRRORED = {"red"}
+
 def java(*args, lines=""):
 	command = [os.path.join(TOOLS, "jdk", "bin", "java"), "-Xmx1000m", "-XX:+UseSerialGC", "-Djava.awt.headless=true",
 		"-cp", os.path.join(TOOLS, "classes") + os.pathsep + os.path.join(TOOLS, "ffdec", "*"), "GuiSwf", *args]
@@ -131,17 +169,40 @@ def java(*args, lines=""):
 	if result.returncode:
 		sys.exit(result.stderr or "GuiSwf failed")
 
-def webp(path, seams=()):
+def webp(path, seams=(), mirrored=False):
 	"""The smaller one of lossless and lossy: flat drawings are usually smaller without loss."""
 	results = []
 	with Image.open(path) as png:
 		png = png.convert("RGBA")
 		close_seams(png, seams)
+		if mirrored:
+			half = png.crop((0, 0, png.width // 2, png.height))
+			png.paste(half.transpose(Image.Transpose.FLIP_LEFT_RIGHT), (png.width - half.width, 0))
 		for options in ({"lossless": True, "quality": 100}, {"quality": QUALITY, "alpha_quality": 100}):
 			data = io.BytesIO()
 			png.save(data, "WEBP", method=6, **options)
 			results.append(data.getvalue())
 	return min(results, key=len)
+
+FRAME = (10, 20, 793, 617)	# of pack-frame, without the empty edge
+
+def corners(picture, size):
+	"""Only the corners of a frame, for border-image: what is in the middle of its sides is left out."""
+	result = Image.new("RGBA", (2 * size, 2 * size))
+	right, bottom = picture.width - size, picture.height - size
+	for x, left in ((0, 0), (size, right)):
+		for y, top in ((0, 0), (size, bottom)):
+			result.paste(picture.crop((left, top, left + size, top + size)), (x, y))
+	return result
+
+def loaded():
+	for name, path, width in LOADED:
+		with Image.open(os.path.join(REPO, "assets", path)) as picture:
+			picture = picture.convert("RGBA" if picture.mode in ("P", "RGBA") else "RGB")
+			picture = corners(picture.crop(FRAME), 100) if width is None else picture.resize((width, round(picture.height * width / picture.width)), Image.Resampling.LANCZOS)
+			data = io.BytesIO()
+			picture.save(data, "WEBP", method=6, quality=LOADED_QUALITY)
+			write(name + ".webp", data.getvalue())
 
 def write(name, data):
 	with open(os.path.join(OUT, name), "wb") as f:
@@ -151,7 +212,7 @@ def pictures(raw, lines):
 	java(raw, str(SCALE), SWF, lines="\n".join(lines))
 	for line in lines:
 		name = line.split()[0]
-		write(name + ".webp", webp(os.path.join(raw, name + ".png"), SEAMS.get(name, ())))
+		write(name + ".webp", webp(os.path.join(raw, name + ".png"), SEAMS.get(name, ()), name in MIRRORED))
 
 def fonts(raw):
 	from fontTools import subset
@@ -172,6 +233,7 @@ def main():
 		pictures(raw, [line for line in parts if not names or line.split()[0] in names])
 		if not names:
 			fonts(raw)
+			loaded()
 			for name, source in PHOTOS.items():
 				shutil.copyfile(os.path.join(IMAGES, source), os.path.join(OUT, name))
 	print(f"{sum(entry.stat().st_size for entry in os.scandir(OUT)) / 1000:.0f} KB in {OUT}")

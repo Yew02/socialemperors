@@ -9,12 +9,12 @@ export const EVIL = '<img src=x onerror="alert(1)">';
 export const kind = (part: Partial<Kind> = {}): Kind => ({
 	id: 1, name: "Mill I", image: "mill", unit: false, width: 2, height: 3, orientations: 2, velocity: 0, life: 1200, attack: 0,
 	sell: { resource: "wood", amount: 5 }, collect: { resource: "food", amount: 250, seconds: 21600 },
-	accepts: null, trains: null, upgrade: null, worker: false, harvest: false, window: null, ...part,
+	accepts: null, trains: null, upgrade: null, worker: false, harvest: false, animal: false, window: null, ...part,
 });
 export const knight = kind({ id: 2, name: "Knight", image: "knight", unit: true, attack: 35, life: 90, collect: null, sell: null });
 export const villager = kind({ id: 3, name: "Villager", image: "villager", unit: true, worker: true, collect: null });
 export const activity = (part: Partial<Activity> = {}): Activity => ({
-	inside: [], capacity: 0, hours: null, amount: null, helpers: null, training: null, ...part,
+	inside: [], capacity: 0, hours: null, amount: null, started: null, helpers: null, training: null, mix: null, ...part,
 });
 export const entry = (part: Partial<CatalogEntry> = {}): CatalogEntry => ({
 	kind: kind(), price: { resource: "gold", amount: 100 }, level: 1, category: "houses", left: null, ...part,
@@ -23,6 +23,7 @@ export const STATUS: Status = {
 	player: { id: "7", name: "Arthur" }, readOnly: false, level: 12, xp: 1500, levelStart: 0, nextLevel: 6000,
 	resources: { gold: 1234567, wood: 200, stone: 30, food: 4000, cash: 5 },
 	population: { used: 8, limit: 20 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null,
+	goals: [], daily: null, dragons: null, monsters: null,
 };
 
 /** The parts of a World that are only read can be written here. */
@@ -74,7 +75,7 @@ export function setup(options: Partial<UiOptions> = {}) {
 	document.body.append(parent);
 	const dispatch = vi.fn<(action: Action) => void>(), onReload = vi.fn<() => void>();
 	const ui = createUi(parent, {
-		dispatch, onReload, onSettings() {}, loadCatalog: async () => [], thumbnail: image => `thumbs/${image}.jpg`,
+		dispatch, onReload, onSettings() {}, loadCatalog: async () => ({ entries: [], packs: [], offers: [], kinds: {} }), picture: name => `pictures/${name}`, thumbnail: image => `thumbs/${image}.jpg`,
 		storage: { getItem: () => null, setItem() {} }, ...options,
 	});
 	const find = <T extends HTMLElement = HTMLElement>(selector: string) => parent.querySelector<T>(selector);

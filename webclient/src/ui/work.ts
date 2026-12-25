@@ -4,14 +4,18 @@ import { openHelpers } from "./helpers.ts";
 import { openHours } from "./hours.ts";
 import { icon } from "./icons.ts";
 import { openMarket } from "./market.ts";
+import { openMixer } from "./mixer.ts";
+import { openNest } from "./nest.ts";
 import { isMine, nextSecond } from "./part.ts";
 import { texts } from "./texts.ts";
 import { openUnitStorage } from "./unitStorage.ts";
 import type { Part, PartContext } from "./part.ts";
+import type { Kind, World } from "../game/types.ts";
 
 /** What it brings, the time until then, and the button for the next step. */
 export function productionPart({ game, id, thing, windows, dispatch, signal, orders }: PartContext): Part {
 	const { kind } = thing(), { collect } = kind;
+	const needs = kind.accepts === "workers" ? texts.needsWorkers : needsInside(game, kind);
 	const amount = element("span", "ui-number"), earns = element("p", "ui-earns");
 	if (collect) earns.append(texts.earns, " ", icon(collect.resource, texts.resources[collect.resource]), " ", amount);
 	const bar = element("span", "ui-fill"), clock = element("div", "ui-time", bar), state = element("p", "ui-ready");
@@ -26,7 +30,8 @@ export function productionPart({ game, id, thing, windows, dispatch, signal, ord
 			const now = thing(), { ready, activity } = now, mine = isMine(now);
 			const rest = ready === null ? null : Math.max(0, ready - game.time());
 			const hours = activity?.hours ?? null, helpers = activity?.helpers ?? null;
-			const nobody = kind.accepts === "workers" && !kind.harvest && activity?.inside.length === 0;
+			const breeds = Array.isArray(kind.accepts) && !collect && kind.window === null && needs === texts.breedHint;	// the young one comes out by itself
+			const nobody = breeds || (kind.accepts === "workers" || Array.isArray(kind.accepts)) && !kind.harvest && activity?.inside.length === 0;
 
 			const brings = activity?.amount ?? (nobody ? null : hours?.[0]?.amount) ?? collect?.amount ?? 0;
 			setText(amount, texts.number(brings));
@@ -35,28 +40,35 @@ export function productionPart({ game, id, thing, windows, dispatch, signal, ord
 			gather.hidden = rest === null || !mine;
 			gather.disabled = rest !== 0;
 			choose.hidden = !hours || rest !== null || !mine;
-			block(choose, nobody ? texts.needsWorkers : null);
+			block(choose, nobody ? needs : null);
 			hire.hidden = !helpers || !mine;
 
 			let text = "";
 			if (rest !== null) text = rest > 0 ? texts.readyIn(texts.duration(rest)) : texts.ready;
 			else if (helpers) text = texts.helpersHired(texts.number(helpers.hired), texts.number(helpers.names.length));
 			else if (orders && kind.harvest) text = texts.harvestHint;
-			else if (orders && mine && nobody) text = texts.needsWorkers;
+			else if (orders && mine && nobody) text = needs;
 			setText(state, text);
 			state.hidden = !text;
 			if (rest === null) return;
-			// How long it takes in all is only known from the choice with the same result.
-			const all = hours?.find(one => one.amount === activity?.amount)?.seconds ?? collect?.seconds ?? 0;
+			const all = activity?.started != null ? ready! - activity.started : collect?.seconds ?? 0;
 			bar.style.clipPath = `inset(0 ${(rest / Math.max(all, rest, 1) * 100).toFixed(1)}% 0 0)`;
 			if (rest > 0) return nextSecond(rest);
 		},
 	};
 }
 
+/** Who has to go inside. A list is for animals, except in the fortress and the mixer. */
+function needsInside(game: World, { accepts, collect, window }: Kind) {
+	if (!Array.isArray(accepts) || window) return texts.needsUnits;
+	if (collect) return texts.needsAnimals;
+	return accepts.some(id => game.kind(id)?.animal === false) ? texts.needsUnits : texts.breedHint;
+}
+
 /** The places in a building: a click on somebody lets them out, a click on an empty place calls a villager. */
 export function placesPart({ game, id, thing, windows, dispatch, signal, orders }: PartContext): Part {
 	const { kind } = thing(), workers = kind.accepts === "workers";
+	const empty = workers ? texts.callWorker : needsInside(game, kind);
 	const list = element("ul", "ui-places"), capacity = element("p", "ui-capacity");
 	const places: { readonly button: HTMLButtonElement; readonly show: (unit: number | null) => void }[] = [];
 
@@ -75,7 +87,7 @@ export function placesPart({ game, id, thing, windows, dispatch, signal, orders 
 				const inside = unit === null ? null : game.kind(unit);
 				place.classList.toggle("ui-taken", unit !== null);
 				place.replaceChildren(unit === null ? icon("place") : inside ? windows.thumbnail(inside) : icon("unit"));
-				const label = unit !== null ? texts.sendOut(inside?.name ?? texts.unknownValue) : workers ? texts.callWorker : texts.needsUnits;
+				const label = unit !== null ? texts.sendOut(inside?.name ?? texts.unknownValue) : empty;
 				place.setAttribute("aria-label", label);
 				place.dataset.tip = label;
 			},
@@ -99,19 +111,38 @@ export function placesPart({ game, id, thing, windows, dispatch, signal, orders 
 }
 
 /** The building has a window of its own. */
-export function windowPart({ game, thing, windows, signal }: PartContext): Part {
+export function windowPart({ game, id, thing, windows, signal }: PartContext): Part {
 	const { window, name } = thing().kind;
 	const open = button("ui-green", signal, () => {
 		if (open.getAttribute("aria-disabled") === "true") return;
-		if (window === "market") openMarket(windows);
-		else openUnitStorage(windows);
+		switch (window) {
+			case "market": openMarket(windows); break;
+			case "unitStorage": openUnitStorage(windows); break;
+			case "mixer": openMixer(windows, id); break;
+			case "dragons": case "monsters": openNest(windows, window); break;
+		}
 	}, texts.open);
+	const state = element("p", "ui-ready");
+	/** null until all helpers are hired */
+	function inside(): unknown {
+		const { status } = game;
+		switch (window) {
+			case "mixer": return thing().activity?.helpers ? null : thing().activity;
+			case null: return null;
+			default: return status[window];
+		}
+	}
 	return {
-		nodes: [open],
+		nodes: [state, open],
 		update() {
 			open.hidden = !isMine(thing());
-			// It is closed until all helpers are hired.
-			block(open, (window === "market" ? game.status.market : game.status.unitStorage) ? null : texts.helpersHint(name));
+			block(open, inside() ? null : texts.helpersHint(name));
+			const training = window === "mixer" ? thing().activity?.training : null, nest = window === "dragons" || window === "monsters" ? game.status[window] : null;
+			const ready = training?.ready ?? (nest?.activate || nest?.kind == null ? null : nest.ready);
+			const rest = ready === null ? 0 : Math.max(0, ready - game.time());
+			setText(state, rest > 0 ? `${texts.finishesIn}: ${texts.duration(rest)}` : "");
+			state.hidden = rest <= 0;
+			if (rest > 0) return nextSecond(rest);
 		},
 	};
 }

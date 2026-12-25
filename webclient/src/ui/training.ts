@@ -7,7 +7,7 @@ import { price, tooExpensive } from "./windows.ts";
 import type { Part, PartContext } from "./part.ts";
 import type { Price } from "../game/types.ts";
 
-const QUEUE = 5;	// the server takes no more
+const QUEUE = 5;	// pictures
 
 export function trainingPart({ game, id, thing, windows, dispatch, signal, orders }: PartContext): Part {
 	const unit = thing().kind.trains!, kind = game.kind(unit), costs = game.status.training[unit];
@@ -40,7 +40,7 @@ export function trainingPart({ game, id, thing, windows, dispatch, signal, order
 			train.hidden = !mine;
 			const { used, limit } = game.status.population;
 			const problem = !costs ? texts.refusals.notAllowed
-				: (training?.count ?? 0) >= QUEUE ? texts.fullQueue : used + costs.population > limit ? texts.fullPopulation : tooExpensive(game, costs.prices);
+				: training && training.count >= training.limit ? texts.fullQueue : used + costs.population > limit ? texts.fullPopulation : tooExpensive(game, costs.prices);
 			block(train, problem);
 
 			speedUp.hidden = !training;

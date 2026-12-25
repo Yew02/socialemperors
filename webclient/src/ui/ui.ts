@@ -2,19 +2,25 @@
 import "./ui.css";
 import "./shop.css";
 import "./windows.css";
+import "./goals.css";
+import "./rewards.css";
 import { createDeveloperPanel, decimals } from "./developer.ts";
 import { createDialogs } from "./dialog.ts";
+import { openDaily } from "./daily.ts";
 import { button, element } from "./dom.ts";
+import { createGoals } from "./goals.ts";
 import { openLand } from "./land.ts";
-import { createLevelUps } from "./levelUp.ts";
+import { openLevelUp } from "./levelUp.ts";
+import { createNews } from "./news.ts";
 import { createNotices } from "./notices.ts";
 import { createPlacementBar } from "./placement.ts";
 import { choosePlayer } from "./players.ts";
 import { createResourceBar } from "./resources.ts";
+import { openRewards } from "./rewards.ts";
 import { createSelectionPanel } from "./selection.ts";
 import { createShop } from "./shop.ts";
 import { texts } from "./texts.ts";
-import { createThumbnails } from "./thumbnail.ts";
+import { createPictures, createThumbnails } from "./thumbnail.ts";
 import { createWindows } from "./windows.ts";
 import type { Action, GameEvent, Price, World } from "../game/types.ts";
 import type { CreateUi, Message } from "./types.ts";
@@ -74,15 +80,21 @@ export const createUi: CreateUi = (parent, options) => {
 	const bottom = element("footer", "ui-bottom");
 	const side = element("div", "ui-side", element("div", "ui-options", developer.toggle, screen), developer.body);
 	const main = element("div", "ui-main-layer", resources.bar, side, bottom);
+	const over = element("div", "ui-over");	// messages above an open window
+	over.setAttribute("role", "log");
+	over.setAttribute("aria-live", "polite");
 	const build = button("ui-build", signal, () => shop.open());	// the word is in the picture
 	build.setAttribute("aria-label", texts.build);
 	build.hidden = true;
 	const land = button("ui-expand", signal, () => openLand(windows), element("span", "ui-word", texts.expand));
 	land.hidden = true;
 
-	const dialogs = createDialogs([main], () => build, signal, () => levelUps.next());
-	const windows = createWindows(dialogs, thumbnail, dispatch, () => world);
-	const levelUps = createLevelUps(windows, dialogs);
+	const dialogs = createDialogs([main], () => build, signal, () => { news.next(); goals.next(); });
+	const windows = createWindows(dialogs, thumbnail, createPictures(options.picture, signal), dispatch, () => world);
+	const news = createNews(windows, dialogs);
+	const goals = createGoals(windows, news, () => openDaily(windows), signal);
+	side.prepend(goals.box);
+	main.append(goals.message);
 	const prices = new Map<number, Price>();	// of what was chosen in the shop, a placement does not know it
 	const shop = createShop(windows, async () => options.loadCatalog(), ({ kind, price }) => {
 		prices.set(kind.id, price);
@@ -90,13 +102,13 @@ export const createUi: CreateUi = (parent, options) => {
 	});
 	const selection = createSelectionPanel(windows);
 	const placement = createPlacementBar(thumbnail, kind => prices.get(kind.id), dispatch, signal);
-	const notices = createNotices(dialogs, options.onReload);
+	const notices = createNotices(dialogs, over, options.onReload);
 	// The scroll at the bottom, with room at the right for more buttons of the original: gifts, tools...
 	const dock = element("div", "ui-dock", selection.panel, placement.panel, build, land);
 	dock.hidden = true;
 	bottom.append(status, notices.box, dock);
 
-	const root = element("div", "ui", main, dialogs.layer);
+	const root = element("div", "ui", main, dialogs.layer, over);
 	root.lang = document.documentElement.lang = texts.language;
 	for (const type of KEPT) root.addEventListener(type, event => event.stopPropagation(), { signal, passive: true });
 	// input.ts does not hear these keys while a button has the focus, for example the one that was just clicked.
@@ -112,6 +124,7 @@ export const createUi: CreateUi = (parent, options) => {
 		resources.show(status);
 		dock.hidden = false;
 		badge.hidden = !status.readOnly;
+		goals.update();
 	}
 	/** The lower part of the screen. */
 	function showBottom(game: World) {
@@ -136,18 +149,35 @@ export const createUi: CreateUi = (parent, options) => {
 		showBottom(game);
 		windows.update();
 		if (event.type === "selection") selection.offerHours();
-		if (event.type === "levelUp") levelUps.add(event.levels);
-		else levelUps.next();	// perhaps the placement is over
+		if (event.type === "levelUp") for (const level of event.levels) news.add(() => openLevelUp(windows, level));
+		if (event.type === "goals") goals.add(event.goals);
+		if (event.type === "got") {
+			const again = event.by === "buyPack" || event.by === "buyOffer" ? shop.bought() : null;
+			const show = () => openRewards(windows, event, shop.openStorage, again);
+			if (game.placement) news.add(show);
+			else show();	// takes the place of the window where it was bought
+		}
+		news.next();	// perhaps the placement is over
+		goals.next();
 	}
 	function detach() {
 		stopListening?.();
 		stopListening = null;
 		world = null;
-		levelUps.stop();
+		news.stop();
 		windows.close();
+		goals.stop();
 		selection.stop();
 		notices.stop();
 		resources.stop();
+	}
+
+	let loaded = false, offered: World | null = null;
+	/** Once for every village, after it was loaded. */
+	function offerDaily() {
+		if (!loaded || !world || offered === world) return;
+		offered = world;
+		news.add(() => openDaily(windows));
 	}
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -155,12 +185,14 @@ export const createUi: CreateUi = (parent, options) => {
 		clearTimeout(timer);
 		status.replaceChildren();
 		if (!message || signal.aborted) return;
+		loaded = message.type === "loaded" || loaded && message.type !== "loading";
 		const box = element("div", "ui-message", element("p", "", describe(message)));
 		if (message.type === "error") {
 			box.classList.add("ui-error");
 			if (message.detail) box.append(element("p", "ui-small", message.detail));
 		}
 		status.append(box);
+		offerDaily();
 		if (message.type === "loaded" && !message.missing.length) timer = setTimeout(() => status.replaceChildren(), LOADED_MS);
 	}
 
@@ -180,6 +212,7 @@ export const createUi: CreateUi = (parent, options) => {
 			selection.attach(game);
 			showStatus(game);
 			showBottom(game);
+			offerDaily();
 		},
 		showStats: developer.show,
 		showMessage,

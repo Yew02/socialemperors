@@ -8,7 +8,8 @@ import type { Price, Refusal, Resource } from "../game/types.ts";
 const REFUSED_MS = 4500;
 const COLLECTED_MS = 2500;
 
-export function createNotices(dialogs: Dialogs, onReload: () => void) {
+/** @param over for refusals while a window is open: everything behind it is dark */
+export function createNotices(dialogs: Dialogs, over: HTMLElement, onReload: () => void) {
 	const refused = element("p", "ui-notice ui-refused"), collected = element("p", "ui-notice ui-collected");
 	const box = element("div", "ui-notices");
 	// Stays in the page while empty: screen readers only announce changes of an element they already know.
@@ -23,7 +24,7 @@ export function createNotices(dialogs: Dialogs, onReload: () => void) {
 
 	function say(text: string) {
 		setText(refused, text);
-		box.append(refused);
+		(dialogs.layer.hidden ? box : over).append(refused);
 		clearTimeout(refusedTimer);
 		refusedTimer = setTimeout(hideRefused, REFUSED_MS);
 	}

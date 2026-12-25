@@ -26,3 +26,25 @@ export function createThumbnails(address: UiOptions["thumbnail"], signal: AbortS
 		return box;
 	};
 }
+
+export type Picture = (name: string | null, className: string, instead?: () => Node) => HTMLElement;
+
+/** A picture of a goal, a person or a pack. Without one: `instead`, or nothing. */
+export function createPictures(address: UiOptions["picture"], signal: AbortSignal): Picture {
+	return (name, className, instead) => {
+		const box = element("span", className);
+		const missing = () => box.replaceChildren(...instead ? [instead()] : []);
+		if (name === null) {
+			missing();
+			return box;
+		}
+		const picture = element("img");
+		picture.decoding = "async";
+		picture.draggable = false;
+		picture.alt = "";
+		picture.addEventListener("error", missing, { signal, once: true });
+		picture.src = address(name);
+		box.append(picture);
+		return box;
+	};
+}

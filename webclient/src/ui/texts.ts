@@ -161,6 +161,62 @@ export interface Texts {
 	readonly unlocked: string;
 	readonly ok: string;
 
+	readonly needsAnimals: string;
+	readonly breedHint: string;
+	readonly catchHint: string;
+	readonly enlarge: string;
+
+	readonly goals: string;
+	readonly goalInfo: string;
+	readonly newGoal: string;
+	readonly impossible: string;
+	readonly progress: string;
+	readonly reward: string;
+	readonly complete: string;
+	readonly goalDone: (title: string) => string;
+	readonly goalsDone: (count: string) => string;
+	readonly goalReward: (reward: string) => string;
+
+	readonly daily: string;
+	readonly dailyText: string;
+	readonly day: (number: string) => string;
+	readonly today: string;
+	readonly tomorrow: string;
+	readonly claimed: string;
+	readonly getPrize: string;
+
+	readonly rewards: Readonly<Record<Resource | "xp" | "mana" | "potions", string>>;
+	readonly congratulations: string;
+	readonly youWon: string;
+	readonly inStorage: string;
+	readonly openStorage: string;
+	readonly buyAgain: string;
+
+	readonly unitPacks: string;
+	readonly packs: (count: number) => string;
+	readonly packsLeft: (count: string) => string;
+	readonly packUnits: string;
+	readonly packRest: string;
+	readonly packAny: string;
+	readonly offer: string;
+	readonly pickOne: string;
+	readonly pickFirst: string;
+	readonly surprise: string;
+
+	readonly nests: Readonly<Record<"dragons" | "monsters", { readonly title: string; readonly take: string; readonly hint: string }>>;
+	readonly nestStart: string;
+	readonly nestHint: string;
+	readonly nestEmpty: string;
+	readonly takeCare: string;
+	readonly finishesIn: string;
+
+	readonly mixer: string;
+	readonly mixerHint: string;
+	readonly chooseSouls: string;
+	readonly noSoul: string;
+	readonly startMixing: string;
+	readonly remaining: string;
+
 	readonly placement: string;
 	readonly placingNew: string;
 	readonly placingMove: string;
@@ -358,6 +414,65 @@ export const zhTW: Texts = {
 	unlocked: "已解鎖！",
 	ok: "好",
 
+	needsAnimals: "放動物進去才會生產食物",
+	breedHint: "放一對相同的動物進去，就會生寶寶",
+	catchHint: "派一個單位過去，就能抓到牠",
+	enlarge: "多一個位置",
+
+	goals: "目標",
+	goalInfo: "目標說明",
+	newGoal: "新任務！",
+	impossible: "這個版本還做不到",
+	progress: "進度",
+	reward: "獎勵",
+	complete: "直接完成",
+	goalDone: title => `任務「${title}」完成！`,
+	goalsDone: count => `${count} 個任務完成！`,
+	goalReward: reward => `獎勵 ${reward}`,
+
+	daily: "每日獎勵",
+	dailyText: "每天來玩，領取你的獎品！",
+	day: number => `第 ${number} 天`,
+	today: "今天",
+	tomorrow: "明天",
+	claimed: "已領取",
+	getPrize: "領取獎品",
+
+	rewards: { gold: "黃金", wood: "木材", stone: "石頭", food: "食物", cash: "現金", xp: "經驗值", mana: "魔力", potions: "藥水" },
+	congratulations: "恭喜！",
+	youWon: "你獲得了：",
+	inStorage: "獎品都在你的倉庫裡！",
+	openStorage: "打開倉庫",
+	buyAgain: "再買一次",
+
+	unitPacks: "單位包",
+	packs: count => `${count} 包`,
+	packsLeft: count => `還有 ${count} 包`,
+	packUnits: "裡面可能有：",
+	packRest: "否則是其他任何一種單位。",
+	packAny: "裡面可能是任何一種單位。",
+	offer: "特別優惠",
+	pickOne: "選一個：",
+	pickFirst: "請先選好",
+	surprise: "再加上其中一個：",
+
+	nests: {
+		dragons: { title: "龍的育成巢", take: "領取龍！", hint: "每次時間到就按「照顧」，養出強大的龍。" },
+		monsters: { title: "怪物育成巢", take: "領取怪物！", hint: "每次時間到就按「照顧」，養出強大的怪物。" },
+	},
+	nestStart: "開始，費用",
+	nestHint: "選下面的一個按鈕，就能得到蛋並開始。",
+	nestEmpty: "已經沒有需要照顧的蛋或寶寶了",
+	takeCare: "照顧",
+	finishesIn: "完成還需",
+
+	mixer: "靈魂混合器",
+	mixerHint: "選 2 個單位，混合他們的靈魂，召喚更強的第三個單位！",
+	chooseSouls: "選 2 個靈魂來混合！",
+	noSoul: "沒有靈魂！",
+	startMixing: "開始混合",
+	remaining: "剩餘時間：",
+
 	placement: "放置",
 	placingNew: "新建築",
 	placingMove: "搬移中",
@@ -374,9 +489,9 @@ export const zhTW: Texts = {
 		occupied: "這裡已經有別的東西了。",
 		outside: "這裡不是你的土地。",
 		notEnough: "資源不夠。",
-		notReady: "還不能收集，請再等一下。",
+		notReady: "時間還沒到，請再等一下。",
 		level: "你的等級還不夠。",
-		limit: "這種已達數量上限。",
+		limit: "已達數量上限。",
 		population: "人口已滿，請多蓋一些房屋。",
 		full: "已經滿了，沒有位置了。",
 		notAllowed: "不能這樣做。",
@@ -554,6 +669,65 @@ export const en: Texts = {
 	unlocked: "UNLOCKED!",
 	ok: "OK",
 
+	needsAnimals: "Put animals inside to produce food",
+	breedHint: "Put a pair of the same animal to make them breed",
+	catchHint: "Send a unit to catch it",
+	enlarge: "One more slot",
+
+	goals: "Goals",
+	goalInfo: "Goal INFO",
+	newGoal: "New Mission!",
+	impossible: "Not possible in this version yet",
+	progress: "Progress",
+	reward: "Reward",
+	complete: "COMPLETE",
+	goalDone: title => `MISSION ${title} COMPLETED!`,
+	goalsDone: count => `${count} MISSIONS COMPLETED!`,
+	goalReward: reward => `${reward} reward`,
+
+	daily: "Daily Bonus",
+	dailyText: "Play every day and reclaim your prize!",
+	day: number => `Day ${number}`,
+	today: "Today",
+	tomorrow: "Tomorrow",
+	claimed: "Claimed",
+	getPrize: "Get Prize",
+
+	rewards: { gold: "gold", wood: "wood", stone: "stone", food: "food", cash: "cash", xp: "XP", mana: "mana", potions: "potions" },
+	congratulations: "Congratulations!",
+	youWon: "You won:",
+	inStorage: "You will find your prizes in your storage!",
+	openStorage: "Open storage",
+	buyAgain: "Buy again",
+
+	unitPacks: "Unit Packs",
+	packs: count => count === 1 ? "1 Pack" : `${count} Packs`,
+	packsLeft: count => `${count} left`,
+	packUnits: "What can be inside:",
+	packRest: "Otherwise it is any other unit.",
+	packAny: "Any unit can be inside.",
+	offer: "Special Offer",
+	pickOne: "Choose one:",
+	pickFirst: "Choose first",
+	surprise: "And one of these:",
+
+	nests: {
+		dragons: { title: "Dragon Breeding Nest", take: "Get Dragon!", hint: "Press \"take care\" every time to get a powerful dragon." },
+		monsters: { title: "Monster Breeding Nest", take: "Get Monster!", hint: "Press \"take care\" every time to get a powerful monster." },
+	},
+	nestStart: "Start. Cost:",
+	nestHint: "To get eggs and start select a button below.",
+	nestEmpty: "NO MORE EGGS OR BABIES TO TAKE CARE",
+	takeCare: "Take care",
+	finishesIn: "Finishes in",
+
+	mixer: "SOUL MIXER",
+	mixerHint: "Choose wisely 2 units, mix their souls and summon a third, stronger unit!",
+	chooseSouls: "Choose 2 souls to mix'em up!",
+	noSoul: "No Soul!",
+	startMixing: "START MIXING",
+	remaining: "Remaining time:",
+
 	placement: "Placing",
 	placingNew: "New building",
 	placingMove: "Moving",
@@ -566,13 +740,13 @@ export const en: Texts = {
 	gained: (amount, resource) => `+${amount} ${resource}`,
 	and: ", ",
 	refusals: {
-		notFound: "This is not in your Empire any more.",
+		notFound: "This is not there any more.",
 		occupied: "There is something else in the way.",
 		outside: "This is not your land.",
 		notEnough: "You don't have enough resources!",
 		notReady: "Not ready yet!",
 		level: "Your level is too low.",
-		limit: "You can't have more of this kind.",
+		limit: "You can't have more of this.",
 		population: "You can't accommodate more population. Build more houses.",
 		full: "There is no more room.",
 		notAllowed: "This is not possible.",

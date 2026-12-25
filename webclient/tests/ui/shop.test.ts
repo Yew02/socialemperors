@@ -8,7 +8,7 @@ let t: ReturnType<typeof setup>, world: FakeWorld;
 const settle = () => new Promise(resolve => setTimeout(resolve));
 
 function start(loadCatalog: () => Promise<readonly CatalogEntry[]>) {
-	t = setup({ loadCatalog });
+	t = setup({ loadCatalog: async () => ({ entries: await loadCatalog(), packs: [], offers: [], kinds: {} }) });
 	world = fakeWorld();
 	t.ui.attach(world);
 	t.dispatch.mockImplementation(action => { if (action.type === "startBuilding") world.place({ kind: action.kind }); });

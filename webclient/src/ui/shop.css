@@ -64,7 +64,7 @@
 	.ui-wallet { inset-inline: 0; bottom: 100%; gap: 2px 10px; font-size: 13px; }
 	.ui .ui-shop .ui-close { right: 4px; }
 	.ui-tabs { left: 48px; right: 20px; justify-content: space-between; }
-	.ui .ui-tab { width: 16.6%; }
+	.ui .ui-tab { flex: 0 1 72px; width: auto; min-width: 0; }
 	.ui-tab .ui-icon { max-width: 100%; }
 	.ui-tab .ui-word { font-size: 8.5px; letter-spacing: -.3px; }
 	.ui-pills { left: 46px; right: 14px; gap: 0; }
