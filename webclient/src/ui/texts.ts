@@ -191,6 +191,16 @@ export interface Texts {
 	readonly goalsDone: (count: string) => string;
 	readonly goalReward: (reward: string) => string;
 
+	readonly quest: string;
+	readonly questCompleted: string;
+	readonly showPlace: string;
+	readonly nextQuest: (time: string) => string;
+	readonly questWaits: string;
+	readonly treasure: string;
+	readonly alarm: string;
+	readonly alarmText: string;
+	readonly help: string;
+
 	readonly daily: string;
 	readonly dailyText: string;
 	readonly day: (number: string) => string;
@@ -457,6 +467,16 @@ export const zhTW: Texts = {
 	goalDone: title => `任務「${title}」完成！`,
 	goalsDone: count => `${count} 個任務完成！`,
 	goalReward: reward => `獎勵 ${reward}`,
+
+	quest: "冒險任務",
+	questCompleted: "完成！",
+	showPlace: "前往地點",
+	nextQuest: time => `下一個任務：${time}`,
+	questWaits: "新任務已經準備好了，請重新開啟村莊。",
+	treasure: "你找到了寶藏！",
+	alarm: "警報！",
+	alarmText: "食人妖正在攻擊你！",
+	help: "救援！",
 
 	daily: "每日獎勵",
 	dailyText: "每天來玩，領取你的獎品！",
@@ -726,6 +746,16 @@ export const en: Texts = {
 	goalDone: title => `MISSION ${title} COMPLETED!`,
 	goalsDone: count => `${count} MISSIONS COMPLETED!`,
 	goalReward: reward => `${reward} reward`,
+
+	quest: "Quest",
+	questCompleted: "COMPLETED!",
+	showPlace: "Show me",
+	nextQuest: time => `Next quest in ${time}`,
+	questWaits: "A new quest is ready. Open the village again to begin.",
+	treasure: "You found the treasure!",
+	alarm: "ALERT!",
+	alarmText: "The Trolls are attacking you!",
+	help: "HELP!",
 
 	daily: "Daily Bonus",
 	dailyText: "Play every day and reclaim your prize!",

@@ -26,7 +26,7 @@ IMAGES = os.path.join(REPO, "assets", "images_new")
 FONTS = os.path.join(REPO, "assets", "fonts")
 OUT = os.path.join(REPO, "webclient", "src", "ui", "original")
 RENDER = os.path.join(REPO, "webclient", "src", "render", "original")
-FOR_RENDER = {"destination.webp"}	# the canvas draws it, not the user interface
+FOR_RENDER = {"destination.webp", "sign-key.webp", "sign-gem.webp"}	# the canvas draws it, not the user interface
 TOOLS = os.environ.get("SE_CONVERT_TOOLS", os.path.join(os.path.dirname(REPO), "convert-tools"))
 
 SCALE = 2
@@ -145,7 +145,9 @@ PARTS = """
 	menu-quests	GuiMC/bgBar/iconMenuWorld/questButton
 	menu-pvp	GuiMC/bgBar/iconMenuWorld/pvpButton
 	menu-tourney	GuiMC/bgBar/iconMenuWorld/tournamentButton
+	cursor-attack	CursorMC frame=4
 	cursor-pick	CursorMC frame=5
+	cursor-repair	CursorMC frame=6
 	cursor-collect	CursorMC frame=7
 	cursor-remove	CursorMC frame=9
 	cursor-pan	CursorMC frame=10
@@ -154,6 +156,11 @@ PARTS = """
 	cursor-catch	CursorMC frame=13
 	cursor-box	CursorMC frame=14
 	destination	CursorMC/#556
+
+	quest		GuiMC/bgBar/mcTrolls/cara
+	alarm		popUpMissionsMC/mcAvisoAttacking without=btnHelp
+	sign-key	IconResourcesMC frame=11
+	sign-gem	IconResourcesMC frame=9
 """
 # Pictures the Flash client loads: villagers at work, for the choice of the hours. They are small JPEGs already.
 PHOTOS = {f"{resource}-{n}.jpg": f"collect_{resource[0]}{n}.jpg" for resource in ("gold", "wood", "stone", "food") for n in range(4)}

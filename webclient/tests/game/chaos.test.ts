@@ -5,6 +5,13 @@ import type { Item } from "./helpers.ts";
 
 const KINDS: VillageData["kinds"] = { ...SMALL, [ARCHER]: kind(true, 2) };
 
+const TROLL = 50;
+const FIGHTS: VillageData["kinds"] = {
+	...KINDS, [SOLDIER]: { ...KINDS[SOLDIER]!, fights: "seeker", attack: 15, life: 60 }, [ARCHER]: { ...KINDS[ARCHER]!, fights: "seeker", attack: 15, life: 60, range: 5, projectile: "arrow" },
+	[WORKER]: { ...KINDS[WORKER]!, fights: "civilian", attack: 5, life: 30 }, [SHEEP]: { ...KINDS[SHEEP]!, fights: "civilian", attack: 1, life: 30 },
+	[TROLL]: kind(true, 1, { fights: "seeker", attack: 12, life: 60, sell: null }),
+};
+
 const PRICE = { resource: "gold", amount: 5 } as const;
 const GOAL: Goal = { id: 1, title: "", text: "", image: null, person: null, reward: null, done: 0, needed: 9, skip: null, watch: "zoom", possible: true };
 const ANYTIME: Action[] = [
@@ -25,16 +32,16 @@ function server(items: ItemData[], random: () => number) {
 	};
 	type Place = Pick<ItemData, "kind" | "x" | "y">;
 	const tiles = ({ kind, x, y }: Place) => {
-		const { width, height } = KINDS[kind]!;
+		const { width, height } = FIGHTS[kind]!;
 		return Array.from({ length: width * height }, (_, i) => `${x - i % width},${y - Math.floor(i / width)}`);
 	};
 	/** The checks of api/commands.py: buildings block everybody, units block buildings that did not stand there before. */
 	const check = (places: readonly Place[], before: readonly Place[]) => places.forEach((place, i) => {
 		const old = before[i] && tiles(before[i]);
 		for (const other of items) {
-			if (places.includes(other) || KINDS[place.kind]!.unit && KINDS[other.kind]!.unit) continue;
+			if (places.includes(other) || FIGHTS[place.kind]!.unit && FIGHTS[other.kind]!.unit) continue;
 			const shared = tiles(other).filter(tile => tiles(place).includes(tile));
-			const wrong = KINDS[other.kind]!.unit ? shared.filter(tile => !old?.includes(tile)) : shared;
+			const wrong = FIGHTS[other.kind]!.unit ? shared.filter(tile => !old?.includes(tile)) : shared;
 			expect(wrong, `${JSON.stringify(place)} is occupied by ${JSON.stringify(other)}`).toEqual([]);
 		}
 	});
@@ -90,6 +97,15 @@ function server(items: ItemData[], random: () => number) {
 			})];
 		}
 		if (["did", "claimDaily", "buyPack", "buyOffer", "nest", "skipGoal", "enlargeStorage"].includes(command.type)) return [];
+		if (command.type === "fight") {	// what the server does not know is ignored, but only a unit that is inside by now can be that
+			const known = [...command.killed.map(ref => [ref, false] as const), ...command.lost.map(ref => [ref, true] as const)].filter(([{ kind, x, y }, own]) => {
+				const index = items.findIndex(item => item.kind === kind && item.x === x && item.y === y && item.own === own && item.enemy !== own);
+				if (index < 0) expect(own).toBe(true);
+				else items.splice(index, 1);
+				return index >= 0;
+			});
+			return known.map(([item]) => ({ type: "removed", item }));
+		}
 		if (command.type === "leave") {
 			let left: readonly number[] = [];
 			const changed = change(command.item, old => {
@@ -146,7 +162,7 @@ function work({ id, kind, activity }: Thing, random: () => number): Action | und
 	return actions[Math.floor(random() * actions.length)]!;
 }
 
-test.each([...Array.from({ length: 6 }, (_, i) => [i + 1, 0] as const), ...Array.from({ length: 4 }, (_, i) => [i + 7, 0.25] as const)])("many actions at random (%d), part of the answers that are refusals: %d", async (seed, refusals) => {
+test.each([...Array.from({ length: 6 }, (_, i) => [i + 1, 0, 0] as const), ...Array.from({ length: 4 }, (_, i) => [i + 7, 0.25, 0] as const), ...Array.from({ length: 12 }, (_, i) => [i + 11, 0, 8] as const), [109, 0, 12] as const, [111, 0, 12] as const, [421, 0, 12] as const])("many actions at random (%d), part of the answers that are refusals: %d, enemies: %d", async (seed, refusals, enemies) => {
 	const random = seeded(seed * 7919), whole = (from: number, to: number) => from + Math.floor(random() * (to - from + 1));
 	const items: Item[] = [];
 	for (let i = 0; i < 25; i++) items.push([i % 5 ? SOLDIER : ARCHER, whole(40, 60), whole(40, 60)]);	// some on the same tile
@@ -162,11 +178,12 @@ test.each([...Array.from({ length: 6 }, (_, i) => [i + 1, 0] as const), ...Array
 		while (place[0] >= MILL && taken.has(`${place.slice(0, 3)}`)) place[1]++;
 		taken.add(`${place.slice(0, 3)}`);
 	}
-	const { world, commands, waiting, accept, refuse } = connected(items, { kinds: KINDS, storage: [{ kind: SOLDIER, count: 9, sell: null }], goals: [GOAL] }, { random });
+	for (let i = 0; i < enemies; i++) items.push([TROLL, whole(28, 40), whole(28, 40), 0, null, false, null, true]);
+	const { world, commands, waiting, accept, refuse } = connected(items, { kinds: enemies ? FIGHTS : KINDS, storage: [{ kind: SOLDIER, count: 9, sell: null }], goals: [GOAL] }, { random });
 	const known = items.map(item), execute = server(known, random);
 	const answer = async () => {
 		if (!waiting()) return;
-		if (random() < refusals) return refuse("occupied");
+		if (random() < refusals && commands.at(-1)!.type !== "fight") return refuse("occupied");	// the server accepts every fight
 		let changes;
 		try {
 			changes = execute(commands.at(-1)!);
@@ -195,7 +212,7 @@ test.each([...Array.from({ length: 6 }, (_, i) => [i + 1, 0] as const), ...Array
 			const jobs = all(world).filter(({ kind, own }) => (kind.unit ? kind.animal && !own : true) && ![HOUSE, FARM, WALL].includes(kind.id));
 			const target = jobs[whole(0, jobs.length - 1)];
 			if (random() < 0.5) world.dispatch({ type: "select", ids: ids.filter(id => world.things.get(id)!.kind.unit && random() < 0.2) });
-			const action = target && work(target, random);
+			const foe = all(world).find(({ enemy }) => enemy), action = foe && random() < 0.1 ? { type: "attack" as const, id: foe.id } : target && work(target, random);
 			if (action) world.dispatch(action);
 		}
 		for (let n = whole(0, 10); n > 0; n--) world.update(0.1);
@@ -211,9 +228,12 @@ test.each([...Array.from({ length: 6 }, (_, i) => [i + 1, 0] as const), ...Array
 	// Now both must agree, and nobody walks any more.
 	const busy = (things: readonly { activity: ItemData["activity"] }[]) => things.map(({ activity }) => JSON.stringify(activity)).sort();
 	expect(busy(all(world))).toEqual(busy(known));
+	if (enemies) expect(commands.some(({ type }) => type === "fight")).toBe(true);
+	const ownOnly = <T extends { enemy: boolean }>(things: readonly T[]) => things.filter(({ enemy }) => !enemy);	// enemies walk without the server
+	expect(all(world).length).toBe(known.length);
 	const list = (things: readonly { kind: number; x: number; y: number }[]) => things.map(({ kind, x, y }) => `${kind} ${x} ${y}`).sort();
-	expect(list(all(world).map(({ kind, x, y }) => ({ kind: kind.id, x, y })))).toEqual(list(known));
-	expect(all(world).every(thing => thing.animation === 0)).toBe(true);
+	expect(list(ownOnly(all(world)).map(({ kind, x, y }) => ({ kind: kind.id, x, y })))).toEqual(list(ownOnly(known)));
+	expect(ownOnly(all(world)).every(thing => thing.animation === 0 || enemies > 0 && thing.animation === 2)).toBe(true);
 	const types = new Set(commands.map(({ type }) => type));
 	for (const type of ["move", "enter", "train", "finishTraining", "capture"] as const) expect(types).toContain(type);
 }, 30000);

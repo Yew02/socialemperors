@@ -4,7 +4,7 @@ import type { Grid } from "./grid.ts";
 import type { Path } from "./path.ts";
 import type { Activity, AnimationId, Direction, ItemData, ItemRef, Kind, Orientation, Thing, Tile, Time } from "./types.ts";
 
-export const WALK: AnimationId = 1;
+export const WALK: AnimationId = 1, ATTACK: AnimationId = 2;
 const SPEED = 0.35;	// tiles per second for a velocity of 1
 const ROAM = 6;	// how far away the next target can be while wandering
 const LARGEST = 4;	// kinds used by addUnits
@@ -23,6 +23,8 @@ export class Building implements Thing {
 	orientation: Orientation;
 	ready: Time | null;
 	own: boolean;
+	enemy: boolean;
+	life: number;
 	activity: Activity | null;
 
 	constructor(readonly id: number, readonly kind: Kind, item: ItemData) {
@@ -32,6 +34,8 @@ export class Building implements Thing {
 		this.orientation = item.orientation;
 		this.ready = item.ready;
 		this.own = item.own;
+		this.enemy = item.enemy;
+		this.life = kind.life;
 		this.activity = item.activity;
 	}
 
@@ -50,6 +54,8 @@ export class Unit implements Thing {
 	orientation: Orientation;
 	ready: Time | null;
 	own: boolean;
+	enemy: boolean;
+	life: number;
 	activity: Activity | null;
 	wandering = false;
 
@@ -67,6 +73,8 @@ export class Unit implements Thing {
 		this.orientation = item.orientation;
 		this.ready = item.ready;
 		this.own = item.own;
+		this.enemy = item.enemy;
+		this.life = kind.life;
 		this.activity = item.activity;
 	}
 
@@ -93,6 +101,14 @@ export class Unit implements Thing {
 		this.#roaming = false;
 		this.x = x;
 		this.y = y;
+	}
+
+	/** Stops where it is, perhaps between two tiles. */
+	halt() { if (this.#path) this.#stop(); }
+
+	/** Turns to the middle of something. */
+	face({ x, y, kind }: Pick<Thing, "x" | "y" | "kind">) {
+		this.#look(x - (kind.width - 1) / 2 - this.x + (this.kind.width - 1) / 2, y - (kind.height - 1) / 2 - this.y + (this.kind.height - 1) / 2);
 	}
 
 	/** Does not disturb a unit that walks for the player. */
@@ -170,7 +186,10 @@ export class Unit implements Thing {
 	#aim(x: number, y: number) {
 		this.#targetX = x;
 		this.#targetY = y;
-		const dx = x - this.x, dy = y - this.y;
+		this.#look(x - this.x, y - this.y);
+	}
+
+	#look(dx: number, dy: number) {
 		if (dx === 0 && dy === 0) return;
 		const screenX = dx - dy, screenY = (dx + dy) / 2;
 		this.direction = Math.round(Math.atan2(Math.abs(screenX), -screenY) / Math.PI * 4) as Direction;

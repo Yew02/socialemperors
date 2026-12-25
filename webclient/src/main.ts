@@ -56,6 +56,7 @@ const ui = createUi(root, {
 	loadCatalog: () => api.catalog(),
 	thumbnail: image => api.thumbnail(image),
 	picture: name => api.picture(name),
+	look: (x, y) => renderer?.look(x, y),
 	onReload: () => location.reload(),
 	dispatch: action => world?.dispatch(action),
 	onSettings: value => { settings = value; apply(); },

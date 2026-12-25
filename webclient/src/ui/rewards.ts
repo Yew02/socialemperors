@@ -28,9 +28,10 @@ export function unitCard(windows: Windows, kind: Kind | null, count = 1, note = 
 
 export function openRewards(windows: Windows, { by, rewards }: Extract<GameEvent, { type: "got" }>, openStorage: () => void, again: Purchase | null) {
 	const kindOf: KindOf = id => windows.world()?.kind(id) ?? null;
-	const units = rewards.some(reward => "kind" in reward);
+	// the units of a treasure come to the map
+	const units = rewards.some(reward => "kind" in reward && (by !== "collect" || kindOf(reward.kind)?.unit === false));
 	windows.open({
-		title: by === "claimDaily" ? texts.daily : texts.congratulations,
+		title: by === "claimDaily" ? texts.daily : by === "collect" ? texts.treasure : texts.congratulations,
 		className: "ui-pack-window ui-opening",
 		content(signal, close) {
 			const step = Math.min(TURN_MS, ALL_MS / Math.max(1, rewards.length));

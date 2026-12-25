@@ -5,7 +5,7 @@ import type { Command, CommandResult, Kind, Orientation, Tile, WorldOptions } fr
 
 /** Everything that is only passed on. */
 export interface Order {
-	readonly type: Exclude<Command["type"], "move" | "build" | "placeStored" | "enter" | "capture">;
+	readonly type: Exclude<Command["type"], "move" | "fight" | "build" | "placeStored" | "enter" | "capture">;
 	/** null: it is not about something on the map */
 	readonly thing: Entity | null;
 	/** Fields of the command in addition to type and item. */
@@ -21,7 +21,9 @@ export type Job = Order
 	| { readonly type: "move"; readonly thing: Building; readonly x: Tile; readonly y: Tile; readonly orientation: Orientation }
 	| { readonly type: "build"; readonly kind: Kind; readonly stored: boolean; readonly x: Tile; readonly y: Tile; readonly orientation: Orientation }
 	/** Or to catch it, if it is an animal. */
-	| { readonly type: "enter"; target: Entity; units: readonly Unit[] };
+	| { readonly type: "enter"; target: Entity; units: readonly Unit[] }
+	/** They are not on the map any more, but the server does not know it yet. */
+	| { readonly type: "fight"; readonly killed: readonly Entity[]; readonly lost: readonly Entity[] };
 
 type Send = NonNullable<WorldOptions["send"]>;
 
@@ -97,6 +99,13 @@ export class CommandQueue {
 		}
 	}
 
+	/** Forgets orders to places where a building stands by now. */
+	dropBlocked(isBlocked: (unit: Unit, target: { readonly x: number; readonly y: number }) => boolean) {
+		for (const job of this.#waiting) {
+			if (job.type === "walk") for (const [unit, target] of job.targets) if (isBlocked(unit, target)) job.targets.delete(unit);
+		}
+	}
+
 	/** Forgets all orders that were not sent yet, because the unit does not take any now. */
 	dropOrders(unit: Unit) {
 		for (const job of this.#waiting) if (job.type === "walk") job.targets.delete(unit);
@@ -148,6 +157,8 @@ function commandFor(job: Job): Command | null {
 			return { type: "move", moves: [{ item: ref(job.thing), x: job.x, y: job.y, orientation: job.orientation }] };
 		case "build":
 			return { type: job.stored ? "placeStored" : "build", kind: job.kind.id, x: job.x, y: job.y, orientation: job.orientation };
+		case "fight":	// the answer to an earlier command can have changed how the server knows them
+			return { type: "fight", killed: job.killed.map(ref), lost: job.lost.map(ref) };
 		case "enter":
 			job.units = job.units.filter(unit => !unit.removed && unit.own).slice(0, freePlaces(job.target));
 			if (job.target.removed || !job.units.length) return null;

@@ -15,7 +15,8 @@ from api.rules import price
 
 MAX_ACTIVE = 15		# GoalsManager.MAX_ACTIVE_GOALS
 MAX_IMPOSSIBLE = 3
-WATCH = {"zoom": "zoom", "double_click": "doubleClick", "use_selection_tool": "box"}
+WATCH = {"zoom": "zoom", "double_click": "doubleClick", "use_selection_tool": "box",
+	"repair_building": "repair", "heal_units_with_healing_spring": "heal", "kill_tower_with_scorpion": "scorpion"}
 
 def _numbers(value):
 	return {int(number) for number in (value if type(value) is list else [value])}
@@ -98,6 +99,7 @@ _EVENTS = {	# type of the goal -> (event, steps)
 	"soulmixer_mix_unit": ("mixed", _always),
 	"dragons_nest_feed": ("fed", _always),
 	"player_stats_modified": ("spent", _always),
+	"killed_enemy": ("killed", lambda goal, amount, data: amount if -1 in goal.kinds or int(data["id"]) in goal.kinds else 0),	# only units
 	"market_trade": ("traded", lambda goal, amount, resource: abs(amount) if resource == goal.params["cost_type"] and (amount < 0) == goal.sells else 0),
 	**{kind: (watch, _always) for kind, watch in WATCH.items()},
 }

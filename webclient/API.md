@@ -32,7 +32,7 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | Command | Checks | Effect |
 |---|---|---|
 | `move` | every item exists; buildings: on own land and free; units: not inside a building | position and orientation |
-| `collect` | `ready` is reached; farms need wood | resources, xp, new `ready` |
+| `collect` | `ready` is reached; farms need wood | resources, xp, new `ready`. Activators and treasures of a quest on the map: see below |
 | `build` | in the shop, level, limit, price, own land, free (idle units block as well) | pays, adds the building, xp |
 | `sell` | exists and may be sold | removes it, 5% of the price unless it was paid with cash |
 | `enter` | the units and the target exist, a free place; workers for work | units are inside. Trees, stones, gold: `ready` is set, `collect` brings the resource and the workers come out |
@@ -49,6 +49,7 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | `trade` | market, price | prices change with every trade |
 | `enlargeStorage` | price, largest size | one more place in the building for units |
 | `capture` | `animal`, the unit is next to it | the animal is `own` |
+| `fight` | every item exists; `killed`: is an enemy, `lost`: is own, a unit | see below. An item that does not exist is skipped, not refused |
 | `claimDaily` | `daily.ready` | rewards in `got` |
 | `skipGoal` | an active goal, price | the goal is finished |
 | `did` | an active goal with this `watch` | counts for it, otherwise nothing happens |
@@ -94,6 +95,31 @@ Small picture of a kind for the user interface. 404 if there is none.
 - `skipGoal` is always refused: the game does not sell goals (`CAN_PAY_FOR_GOALS`).
 - The progress of goals is in `webGoals` of the save, Flash never sees it and keeps its own in memory.
 - The numbers in `accepts` are not in `kinds`, the lists can be long.
+
+## Fights
+
+The rules are in [FIGHTS.md](FIGHTS.md). The client calculates them, the server only does what comes out of it:
+
+- `fight`: for every killed unit 5 gold and `collect_xp`, buildings of enemies only disappear. A lost unit is removed and goes to the
+  graveyard like with `cmd_sell` and the reason KILL. Life is not saved, like in the Flash client. The answer never has `notFound`,
+  because the client can not take back a fight: what the server does not know (any more) is ignored.
+- `enemy` of an item: not `own`, and not neutral (race `n`). `Kind.projectile`, `fights` and so on come from `api/fights.py`.
+- `did` also takes `repair`, `heal` (healing spring) and `scorpion` (a tower was destroyed by a scorpion).
+
+## Quests on the map
+
+`api/quests.py`. The state is where the Flash client has it: `idCurrentTreasure`, `timestampLastTreasure` and `currentQuestVars` of the
+town, and its things are normal items. The Flash client never begins a quest by itself in this version and removes everything on the
+border when it loads a village. So `open` puts back what is not done yet; dead bosses stay dead. Only 7 and 13 have no variables and begin again.
+
+- `open` puts a quest on the map if the last one is over for 4 hours. Numbers without content (0-6, 8-12) are left out at once.
+- `status.quest.bosses`, `waves`, `says` and `damaged` tell the client what is special, the rules are in FIGHTS.md. `fight` ignores a boss whose
+  guards are still alive.
+- `status.quest` is null as long as there was none. Afterwards it is the last one, with `next`, which can be in the past.
+- An activator is `ready` (0) as soon as no enemy is within 7 tiles of it, a treasure when all activators are done and the boss is dead.
+  Before that `ready` is null. `collect` removes it (with the decorations around it); after the last activator the boss comes.
+- `collect` of the treasure finishes the quest: `got` has gold, xp and units, `status.quest.next` says when the next one comes.
+- A `fight` can make an activator or treasure `ready`: it is in `changes` then.
 
 ## Differences to the Flash client
 

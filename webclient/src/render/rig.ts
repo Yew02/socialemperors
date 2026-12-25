@@ -22,6 +22,7 @@ const VERTEX = `#version 300 es
 const fragment = (pages: number) => `#version 300 es
 	precision highp float;
 	in vec2 vUV; in vec4 vMultiply, vAdd; flat in ivec2 vPart; out vec4 color;
+	uniform float uAlpha;
 	uniform sampler2D ${Array.from({ length: pages }, (_, i) => `uPage${i}`).join(", ")};
 	void main() {
 		vec4 c;
@@ -39,6 +40,7 @@ const fragment = (pages: number) => `#version 300 es
 		else if (vPart.y == 4) color = vec4(clamp(2.0 * rgb - 1.0, 0.0, 1.0) * 0.33 * a, 0.0);	// overlay
 		else if (vPart.y == 5) color = vec4(clamp(2.0 * rgb - 1.0, 0.0, 1.0) * a, a * (2.0 * light - 1.0));	// hard light
 		else color = vec4(rgb * a, a);
+		color *= uAlpha;
 	}`;
 
 /** There are only programs for these numbers of pages, because every one takes time to compile. */

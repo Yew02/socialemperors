@@ -12,6 +12,8 @@ export interface Gestures {
 	box(left: number, top: number, right: number, bottom: number, modifiers: Modifiers): void;
 	/** Dragging draws a selection box without shift. */
 	boxing?(): boolean;
+	/** The map can not be moved, and nothing be clicked. */
+	locked?(): boolean;
 }
 
 export interface PointerInput extends Modifiers {
@@ -48,6 +50,7 @@ export class PointerTracker {
 
 	down(input: PointerInput) {
 		if (input.touch) this.hover = null;
+		if (this.#gestures.locked?.()) return;
 		if (this.#fingers.has(input.id)) return;	// a second button of the same mouse
 		if (this.#fingers.size && !input.touch) return;
 		this.#fingers.set(input.id, { x: input.x, y: input.y });
@@ -114,7 +117,14 @@ export class PointerTracker {
 
 	leave() { this.hover = null; }
 
+	/** Forgets what the player is just doing. Nothing is reported. */
+	stop() {
+		this.#fingers.clear();
+		this.#reset();
+	}
+
 	wheel(x: number, y: number, delta: number) {
+		if (this.#gestures.locked?.()) return;
 		this.#camera.zoomAt(x, y, Math.exp(-delta / WHEEL));
 		this.#anchor();	// a drag at the same time goes on from here
 	}

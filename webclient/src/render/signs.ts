@@ -3,20 +3,26 @@ import { CanvasSource, Container, Rectangle, Sprite, Text, Texture } from "pixi.
 import cash from "./original/cash.webp";
 import food from "./original/food.webp";
 import gold from "./original/gold.webp";
+import gem from "./original/sign-gem.webp";
 import helpers from "./original/helpers.webp";
+import key from "./original/sign-key.webp";
 import stone from "./original/stone.webp";
 import wood from "./original/wood.webp";
 import zz from "./original/zz.webp";
 import type { Price, Resource, Thing, Time } from "../game/types.ts";
 import type { ThingView } from "./thingView.ts";
 
-/** zz: somebody is there, but the player has not chosen for how long. helpers: has to be finished by them */
-type Sign = Resource | "zz" | "helpers";
-const FILES: Record<Sign, string> = { gold, wood, stone, food, cash, zz, helpers };
+/** zz: somebody is there, but the player has not chosen for how long. helpers: has to be finished by them. key, gem: from a quest */
+type Sign = Resource | "zz" | "helpers" | "key" | "gem";
+const FILES: Record<Sign, string> = { zz, gold, wood, stone, food, cash, helpers, key, gem };
+/** collect_type "al" and "ag" of the config: activators of quests, there is no resource in them. */
+const KEYS: ReadonlySet<number> = new Set([146, 210, 488, 491, 494, 497, 499, 1201, 1203, 1206, 1210]), GEMS: ReadonlySet<number> = new Set([88, 287]);
+const ITEM = 90, BUBBLE = 122;	// px in the file: largest side of a key or gem, and height without the tip
 const SCALE = 0.5;	// the files have twice the size
 const SMALLEST = 0.6;	// zoom from which they do not get smaller on the screen
 const LARGEST = 2;	// times their size
 const OVERLAP = 12;	// px the tip is inside of the picture, buildings have some space above them
+const RAISED = 11;	// px above the picture if there is a life bar
 const HEIGHT = 4, SPEED = 3;	// px and radians per second
 
 const RISE = 60;	// px
@@ -29,7 +35,7 @@ const BAR_SPACE = 14;	// px that a sign is higher if there is a bar below it
 
 /** The Flash client shows them in the same cases, only for helpers it has no sign. */
 export function signOf({ kind, ready, activity }: Pick<Thing, "kind" | "ready" | "activity">, time: Time): Sign | null {
-	if (ready !== null && ready <= time) return kind.collect?.resource ?? "gold";
+	if (ready !== null && ready <= time) return kind.collect?.resource ?? (KEYS.has(kind.id) ? "key" : GEMS.has(kind.id) ? "gem" : "gold");
 	if (activity?.helpers) return "helpers";
 	return activity?.hours && (activity.inside.length || !activity.capacity) ? "zz" : null;
 }
@@ -69,13 +75,23 @@ export class Signs {
 			return { name, image };
 		}));
 		if (this.#destroyed) return;
-		const canvas = document.createElement("canvas");
-		canvas.width = pictures.reduce((sum, { image }) => sum + image.width + 2, 0) + BAR_WIDTH * 2 + 12;
+		const canvas = document.createElement("canvas"), bubble = pictures[0]!.image;
+		canvas.width = pictures.reduce((sum, { name, image }) => sum + (name === "key" || name === "gem" ? bubble : image).width + 2, 0) + BAR_WIDTH * 2 + 12;
 		canvas.height = Math.max(...pictures.map(({ image }) => image.height)) + 2;
 		const context = canvas.getContext("2d")!;
 		const source = this.#source = new CanvasSource({ resource: canvas });
 		let x = 0;
 		for (const { name, image } of pictures) {
+			if (name === "key" || name === "gem") {	// in the bubble of zz, without its letters
+				const scale = ITEM / Math.max(image.width, image.height), width = image.width * scale, height = image.height * scale;
+				context.drawImage(bubble, x, 0);
+				context.fillStyle = "#fff";
+				context.fillRect(x + 16, 16, bubble.width - 32, BUBBLE - 32);
+				context.drawImage(image, x + (bubble.width - width) / 2, (BUBBLE - height) / 2, width, height);
+				this.#textures.set(name, new Texture({ source, frame: new Rectangle(x, 0, bubble.width, bubble.height) }));
+				x += bubble.width + 2;
+				continue;
+			}
 			context.drawImage(image, x, 0);
 			this.#textures.set(name, new Texture({ source, frame: new Rectangle(x, 0, image.width, image.height) }));
 			x += image.width + 2;
@@ -98,17 +114,17 @@ export class Signs {
 	}
 
 	/** For every building on the screen in every frame. */
-	show(id: number, view: ThingView, sign: Sign | null, progress: number | null, seconds: number, zoom: number) {
+	show(id: number, view: ThingView, sign: Sign | null, progress: number | null, seconds: number, zoom: number, raised = false) {
 		const sprite = this.#sprites.get(id), bar = this.#bars.get(id);
 		const top = sign || progress !== null ? view.top() : null, texture = sign && this.#textures.get(sign);
 		if (sprite) sprite.visible = false;
 		if (bar) bar.root.visible = false;
 		if (!top || !this.#source) return;
-		const scale = signScale(zoom);
+		const scale = signScale(zoom), above = raised ? top[1] - RAISED * scale : top[1] + OVERLAP;	// there is a life bar
 		if (progress !== null) {
 			const { root, fill } = bar ?? this.#addBar(id);
 			root.visible = true;
-			root.position.set(top[0], top[1] + OVERLAP);
+			root.position.set(top[0], above);
 			root.scale.set(scale);
 			fill.width = (BAR_WIDTH - BORDER * 2) * progress;
 		}
@@ -118,7 +134,7 @@ export class Signs {
 		shown.texture = texture;
 		shown.scale.set(SCALE * scale);
 		const move = this.#still.matches ? 0 : bobbing(seconds, id);
-		shown.position.set(top[0], top[1] + OVERLAP + move - (progress === null ? 0 : BAR_SPACE * scale));
+		shown.position.set(top[0], above + move - (progress === null ? 0 : BAR_SPACE * scale));
 	}
 
 	#add(id: number): Sprite {

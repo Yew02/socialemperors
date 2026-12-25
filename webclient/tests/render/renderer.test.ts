@@ -34,10 +34,10 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 async function setup() {
 	const things = new Map<number, Thing>(), listeners = new Set<(event: GameEvent) => void>();
 	const world: Writable<World> = {
-		size: 100, things, dispatch() {}, update() {}, time: () => 1000, selection: new Set(), placement: null, tool: "select",
+		size: 100, things, dispatch() {}, update() {}, time: () => 1000, selection: new Set(), placement: null, tool: "select", scene: null,
 		land: [{ x: 20, y: 20, width: 60, height: 60 }],
 		status: { player: null, readOnly: false, level: 1, xp: 0, levelStart: 0, nextLevel: null, resources: { gold: 0, wood: 0, stone: 0, food: 0, cash: 0 },
-			population: { used: 0, limit: 0 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null, goals: [], daily: null, dragons: null, monsters: null },
+			population: { used: 0, limit: 0 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null, goals: [], daily: null, dragons: null, monsters: null, quest: null },
 		kind: () => null,
 		listen(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 	};
@@ -55,7 +55,7 @@ async function setup() {
 	};
 	let last = 0;
 	const add = (image: string, x = 50, y = 50) => {
-		const thing: Writable<Thing> = { id: ++last, kind: kind(image, !BUILDINGS.includes(image)), x, y, orientation: 0, direction: 3, mirrored: false, animation: 0, ready: null, own: true, activity: null };
+		const thing: Writable<Thing> = { id: ++last, kind: kind(image, !BUILDINGS.includes(image)), enemy: false, life: 1, x, y, orientation: 0, direction: 3, mirrored: false, animation: 0, ready: null, own: true, activity: null };
 		things.set(thing.id, thing);
 		for (const listener of listeners) listener({ type: "added", thing });
 		return thing;
@@ -259,7 +259,7 @@ test("marks, signs, the placement and amounts are drawn and freed", async () => 
 	const without = await drawn();
 	world.selection = new Set([house.id, archer.id, 99]);
 	await run(1);	// makes the pictures of the marks
-	expect(await drawn()).toBe(without + 2);
+	expect(await drawn()).toBe(without + 4);	// a mark and the life of each
 	remove(archer);
 	send({ type: "collected", thing: house, gained: { resource: "gold", amount: 1500 } });
 	house.ready = 5000;
@@ -464,19 +464,137 @@ test("a wild animal gets a mark when the selected units can catch it", async () 
 	expect(await drawn()).toBe(before);	// nobody is selected
 	world.selection = new Set([archer.id]);
 	await run(1);
-	expect(await drawn()).toBe(before + 2);
+	expect(await drawn()).toBe(before + 3);	// the life of the archer too
 	sheep.x = 52;	// it walks away
 	await run(2);
 	expect((calls.at(-1)![1] as Pick).thing).toBeNull();
-	expect(await drawn()).toBe(before + 1);
+	expect(await drawn()).toBe(before + 2);
 	sheep.x = 56;
 	await run(1);
 	mouse(renderer, "pointermove", tileX(56, 50) + 41, tileY(56, 50) + 40);
 	await run(1);
-	expect(await drawn()).toBe(before + 2);
+	expect(await drawn()).toBe(before + 3);
 	sheep.own = true;	// caught
 	await run(1);
-	expect(await drawn()).toBe(before + 1);
+	expect(await drawn()).toBe(before + 2);
 	renderer.destroy();
 	expect(gl.errors).toEqual([]);
+});
+
+test("a fight: life bars, numbers, something that flies, fire, and those who fall", async () => {
+	const { renderer, world, run, add, gl, send, remove, count } = await setup(), drawn = drawnBy(gl, run);
+	renderer.look(50, 50, 1);
+	const archer = add("archer", 46, 50), enemy = add("archer", 54, 50), tower = add("tower", 52, 46);
+	enemy.own = false;
+	enemy.enemy = true;
+	enemy.kind = { ...enemy.kind, life: 100 };
+	enemy.life = 100;
+	await run();
+	const before = await drawn(), first = count();
+	enemy.life = 40;
+	expect(await drawn()).toBe(before + 2);	// the bar with a red part
+	send({ type: "life", thing: enemy, amount: -60, critical: true });
+	send({ type: "life", thing: enemy, amount: -60, critical: false });	// too soon for another number
+	expect(await drawn()).toBe(before + 2 + 3);	// -60
+	await run(25);
+	expect(await drawn()).toBe(before + 2);
+
+	send({ type: "attack", from: archer, to: enemy, projectile: "arrow", seconds: 0.5 });
+	await run(3);	// the page is loaded
+	expect(await drawn()).toBe(before + 3);
+	send({ type: "attack", from: archer, to: enemy, projectile: null, seconds: 0 });
+	send({ type: "attack", from: archer, to: enemy, projectile: "p.unheard", seconds: 0.2 });
+	await run(10);
+	expect(await drawn()).toBe(before + 2);
+
+	tower.life = 0.5;
+	expect(await drawn()).toBe(before + 2 + 3);	// bar and fire
+	tower.life = 1;
+	expect(await drawn()).toBe(before + 2);
+
+	remove(enemy);
+	send({ type: "died", thing: enemy });
+	expect(world.things.has(enemy.id)).toBe(false);
+	expect(await drawn()).toBe(before);	// it lies there, without a bar
+	await run(60);	// 3 seconds
+	expect(await drawn()).toBe(before);
+	await run(50);
+	expect(await drawn()).toBe(before - 1);
+
+	send({ type: "died", thing: tower });	// before "removed"
+	remove(tower);
+	expect(await drawn()).toBe(before - 1);
+	await run(25);
+	expect(await drawn()).toBe(before - 2);
+	remove(archer);	// goes into a building
+	await run(1);
+	expect(await drawn()).toBe(before - 3);
+	expect(count().arrays).toBeLessThanOrEqual(first.arrays + 3);
+
+	const last = add("archer", 50, 52);
+	await run();
+	send({ type: "died", thing: last });
+	send({ type: "attack", from: archer, to: last, projectile: "rock", seconds: 1 });	// both are gone
+	await run(1);
+	renderer.destroy();
+	expect(gl.errors).toEqual([]);
+});
+
+test("a thousand things and two hundred that fight are drawn quickly", async () => {
+	const { renderer, run, add, send, gl } = await setup();
+	renderer.look(50, 50, 0.5);
+	const units = Array.from({ length: 200 }, (_, i) => add("archer", 40 + i % 20, 40 + Math.floor(i / 20)));
+	for (let i = 0; i < 800; i++) add("house", 20 + i % 30, 20 + Math.floor(i / 30));
+	await run(60);
+	units.forEach((unit, i) => { unit.life = 0.5; unit.animation = 2; unit.enemy = i % 2 > 0; unit.own = i % 2 === 0; });
+	const begin = performance.now();
+	for (let frame = 0; frame < 60; frame++) {
+		for (let i = frame % 10; i < 200; i += 10) {
+			send({ type: "attack", from: units[i]!, to: units[199 - i]!, projectile: "arrow", seconds: 0.4 });
+			send({ type: "life", thing: units[i]!, amount: -5, critical: false });
+		}
+		await run(1);
+	}
+	process.stderr.write(`${((performance.now() - begin) / 60).toFixed(2)} ms per frame\n`);
+	renderer.destroy();
+	expect(gl.errors).toEqual([]);
+});
+
+test("a scene: the camera goes there and back, and who fades away does not fall down", async () => {
+	const { renderer, world, run, add, gl, send, remove } = await setup(), calls = record(renderer), drawn = drawnBy(gl, run);
+	renderer.look(50, 50, 1);
+	const boss = add("archer", 53, 50), other = add("archer", 47, 50);
+	boss.own = other.own = false;
+	boss.enemy = other.enemy = true;
+	boss.kind = { ...boss.kind, id: 77 };
+	await run();
+	const before = await drawn(), errors = gl.errors;
+	world.status = { ...world.status, quest: { id: 1, title: "", text: "", step: 0, steps: 1, place: null, next: null, bosses: [{ kind: 77, behavior: "surrenders" }], waves: [], says: null, damaged: [] } };
+	expect(await drawn()).toBe(before + 1);	// the glow needs a picture of its own
+	const under = () => {
+		mouse(renderer, "pointerdown", tileX(50, 50), tileY(50, 50));
+		mouse(renderer, "pointerup", tileX(50, 50), tileY(50, 50));
+		return calls.findLast(([name]) => name !== "hover")?.[1] as Pick | undefined;
+	};
+	expect(under()).toMatchObject({ x: 50, y: 50 });
+	const clicks = () => calls.filter(([name]) => name !== "hover").length, clicked = clicks();
+	world.scene = { x: 53, y: 50, thing: boss, says: "I will be back!\nYou will see", arrive: 1, delay: 0.5, fade: 1, leave: 3, end: 5 };
+	send({ type: "scene" });
+	await run(30);	// 1.45 s
+	expect(await drawn()).toBeGreaterThan(before + 1);	// bubble and bars
+	under();
+	mouse(renderer, "wheel", tileX(50, 50), tileY(50, 50), { deltaY: 500 });
+	expect(clicks()).toBe(clicked);
+	await run(23);	// it is gone
+	remove(boss);
+	send({ type: "died", thing: boss });
+	await run(1);
+	expect(renderer.stats().things).toBeGreaterThan(0);
+	await run(48);
+	world.scene = null;
+	send({ type: "scene" });
+	expect(await drawn()).toBe(before - 1);
+	expect(under()).toMatchObject({ x: 50, y: 50 });	// the camera is where it was
+	renderer.destroy();
+	expect(errors).toEqual([]);
 });

@@ -3,15 +3,16 @@ import math
 import random
 
 from engine import (add_map_currency, building_activate, map_pop_unit_short, player_push_queue_unit, register_bought_unit,
-	warehouse_add)
+	try_push_graveyard, warehouse_add)
 from constants import Constant
 from get_game_config import get_game_config, get_item_from_id
 
-from api import buildings, describe, rules
+from api import buildings, describe, quests, rules
 from api.orders import (Refused, add, are_neighbors, changed, check_price, check_unit, find, find_building, give, let_out, pay, places_near, ref_key,
 	remove)
 from api.village import MAX_QUEUE, item_ref
 
+GOLD_PER_KILL = 5	# as in engine.map_kill_item
 _REGENERATING = {rules.STONE: Constant.ID_BUILDING_REGEN_STONE, rules.GOLD: Constant.ID_BUILDING_REGEN_GOLD}
 
 # work -----------------------------------------------------------------------------------------------------------------
@@ -126,6 +127,8 @@ def collect(village, command):
 	"""Not engine.building_collect: it does not check the time, trusts the number of workers, rounds in a different way,
 	and the Flash client sends more commands after it (for animals, trees and the choice of hours)."""
 	item, data = find(village, command["item"])
+	if rules.subcat(data) in quests.THINGS and not rules.is_unit(data):
+		return quests.collect(village, item, data)
 	working = village.working(item, data)
 	if working is None:
 		raise Refused("notAllowed")
@@ -158,6 +161,44 @@ def _finish_harvest(village, item, data):
 		changes.append(add(village, regenerating, int(item[1]), int(item[2]), 1))
 	out = village.end_harvest(item)
 	return changes + [{"type": "added", "item": describe.item_data(village, unit, get_item_from_id(unit[0]))} for unit in out]
+
+# fights ---------------------------------------------------------------------------------------------------------------
+
+def fight(village, command):
+	"""The client calculated it. Those who are not there (any more) are skipped, it can not take back a fight."""
+	return quests.fight(village, lambda: _remove_dead(village, command))
+
+def _remove_dead(village, command):
+	"""IsoFightingElement.kill and checkPutToGraveyard"""
+	available, dead = {}, []
+	for item, data in village.items():
+		available.setdefault(item_ref(item), []).append((item, data))
+
+	def take(refs, fits):
+		for ref in refs:
+			here = available.get(ref_key(ref), [])
+			found = next((entry for entry in here if fits(*entry)), None)
+			if found:
+				here.remove(found)
+				yield found
+
+	killed = list(take(command["killed"], lambda item, data: quests.is_enemy(village, item, data)))
+	safe = quests.safe(village, [item for item, _ in killed])
+	for item, data in killed:
+		if id(item) in safe:
+			continue
+		dead.append(item)
+		if rules.is_unit(data):
+			add_map_currency(village.town, "coins", GOLD_PER_KILL)
+			add_map_currency(village.town, "xp", rules.number(data, "collect_xp"))
+			village.note("killed", 1, data)
+	for item, data in take(command["lost"], lambda item, data: rules.is_unit(data) and village.is_own(item, data)):
+		dead.append(item)
+		if not rules.is_animal(data) and rules.subcat(data) != Constant.SUBCATFUNC_UNIT_PEASANT:
+			try_push_graveyard(village.save, int(data["id"]))
+	gone = {id(item) for item in dead}
+	village.town["items"][:] = [item for item in village.town["items"] if id(item) not in gone]
+	return [{"type": "removed", "item": describe.item_ref(item)} for item in dead]
 
 # helpers --------------------------------------------------------------------------------------------------------------
 

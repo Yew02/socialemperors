@@ -1,13 +1,14 @@
 import { expect, test } from "vitest";
-import type { Action, Kind, Placement, Thing, Tool } from "../src/game/types.ts";
+import type { Action, Kind, Placement, Scene, Thing, Tool } from "../src/game/types.ts";
 import { createPointerHandler, keyAction } from "../src/input.ts";
 
 const kind = (unit: boolean, more: Partial<Kind> = {}): Kind => ({
 	id: unit ? 1 : 10, name: "", image: "", unit, width: 1, height: 1, orientations: 1, velocity: 0, life: 1, attack: 0, sell: null, collect: null,
+	defense: 0, range: 1, interval: 1, fights: null, siege: false, freezes: 0, projectile: null,
 	accepts: null, trains: null, upgrade: null, worker: false, animal: false, home: false, harvest: false, window: null, ...more,
 });
 const thing = (id: number, ofKind: Kind, more: Partial<Thing> = {}): Thing => ({
-	id, kind: ofKind, x: 0, y: 0, orientation: 0, direction: 0, mirrored: false, animation: 0, ready: null, activity: null, own: true, ...more,
+	id, kind: ofKind, enemy: false, life: ofKind.life, x: 0, y: 0, orientation: 0, direction: 0, mirrored: false, animation: 0, ready: null, activity: null, own: true, ...more,
 });
 
 const UNIT = 1, HOUSE = 2, READY = 3, READY_NOW = 4, NOT_READY = 5, GONE = 99;
@@ -34,6 +35,7 @@ function setup({ selection = [], placement = null, tool = "select" }: { selectio
 		selection: new Set(selection),
 		placement,
 		tool,
+		scene: null as Scene | null,
 		time: () => 100,
 		dispatch: (action: Action) => { actions.push(action); },
 	};
@@ -310,4 +312,90 @@ test.each<[number, number | null, string]>([
 	handler.refresh();	// the mouse was not there yet
 	handler.hover(at(id));
 	expect(cursors).toEqual([cursor]);
+});
+
+// ---- fights ----
+
+const KNIGHT = 30, HEALER = 31, TROLL = 32, ENEMY_TOWER = 33, HURT = 34, HURT_MINE = 35, HURT_ENEMY = 36, BUSY = 37, HURT_TREE = 38;
+const FIGHTERS = [
+	thing(KNIGHT, kind(true, { id: 30, attack: 5, fights: "seeker" })), thing(HEALER, kind(true, { id: 31, attack: 5, fights: "healer" })),
+	thing(TROLL, kind(true, { id: 32 }), { own: false, enemy: true }), thing(ENEMY_TOWER, kind(false, { id: 33 }), { own: false, enemy: true }),
+	thing(HURT, kind(false, { life: 10 }), { life: 4 }), thing(HURT_MINE, kind(false, { life: 10, accepts: "workers" }), { life: 4 }),
+	thing(HURT_ENEMY, kind(false, { life: 10 }), { life: 4, own: false, enemy: true }),
+	thing(BUSY, kind(false, { life: 10 }), { life: 4, own: false, activity: { inside: [], capacity: 0, hours: null, amount: null, started: null, helpers: null, training: null, mix: null } }),
+	thing(HURT_TREE, kind(false, { life: 10, harvest: true }), { life: 4, own: false }),
+];
+function battle(selection: number[]) {
+	const result = setup({ selection });
+	for (const one of FIGHTERS) result.world.things.set(one.id, one);
+	return result;
+}
+
+test.each<[string, number[], number, Action["type"], string]>([
+	["fighters attack an enemy", [KNIGHT], TROLL, "attack", "attack"],
+	["one of several is enough", [HEALER, HOUSE, KNIGHT], ENEMY_TOWER, "attack", "attack"],
+	["healers do not attack", [HEALER], TROLL, "select", ""],
+	["units without an attack do not", [UNIT], TROLL, "select", ""],
+	["nobody is selected", [], TROLL, "select", ""],
+	["villagers repair", [WORKER], HURT, "repair", "repair"],
+	["repairing comes before going inside", [WORKER], HURT_MINE, "repair", "repair"],
+	["villagers go into what is not hurt", [WORKER], MINE, "enter", "enter"],
+	["a building where somebody is trained", [WORKER], BUSY, "repair", "repair"],
+	["knights do not repair", [KNIGHT], HURT, "select", ""],
+	["nobody repairs for the enemy", [WORKER], HURT_ENEMY, "select", ""],
+	["trees are not repaired", [WORKER], HURT_TREE, "enter", "pick"],
+])("%s", (_, selection, target, type, cursor) => {
+	const { handler, actions, cursors } = battle(selection);
+	handler.hover(at(target));
+	expect(cursors.at(-1)).toBe(cursor);
+	handler.click(at(target), NONE);
+	expect(actions).toEqual([type === "select" ? { type, ids: [target], add: false } : { type, id: target }]);
+	if (type === "select") return;
+	handler.alternate(at(target), NONE);
+	expect(actions.at(-1)).toEqual({ type, id: target });
+});
+
+test("a box does not select enemies", () => {
+	const { handler, actions } = battle([]);
+	handler.box([TROLL, KNIGHT, ENEMY_TOWER], NONE);
+	expect(actions).toEqual([{ type: "select", ids: [KNIGHT], add: false }, { type: "did", watch: "box" }]);
+	actions.length = 0;
+	handler.box([TROLL], NONE);
+	expect(actions).toEqual([{ type: "select", ids: [], add: false }]);
+});
+
+test("a treasure is collected, even with fighters selected", () => {
+	const { handler, actions, world } = battle([KNIGHT]);
+	world.things.set(40, thing(40, kind(false), { own: false, ready: 0 }));
+	handler.click(at(40), NONE);
+	expect(actions).toEqual([{ type: "collect", id: 40 }]);
+});
+
+test("the mouse changes when the thing under it is repaired", () => {
+	const { handler, cursors, world } = battle([WORKER]);
+	handler.hover(at(HURT));
+	world.things.set(HURT, thing(HURT, kind(false, { life: 10 })));
+	handler.changed(HOUSE);
+	expect(cursors).toEqual(["repair"]);
+	handler.changed(HURT);
+	expect(cursors).toEqual(["repair", ""]);
+});
+
+test("nothing can be done with the mouse while the camera shows something", () => {
+	const { handler, actions, cursors, world } = battle([KNIGHT]);
+	world.scene = { x: 1, y: 1, thing: FIGHTERS[0]!, says: null, arrive: 1, delay: 1, fade: 1, leave: 4, end: 6 };
+	for (const id of [null, TROLL, READY, HOUSE]) {
+		handler.hover(at(id));
+		handler.click(at(id), NONE);
+		handler.alternate(at(id), NONE);
+	}
+	handler.box([KNIGHT], NONE);
+	world.placement = PLACEMENT;
+	handler.hover(at(null));
+	handler.click(at(null), NONE);
+	expect(actions).toEqual([]);
+	expect(new Set(cursors)).toEqual(new Set([""]));
+	world.scene = world.placement = null;
+	handler.click(at(TROLL), NONE);
+	expect(actions).toEqual([{ type: "attack", id: TROLL }]);
 });

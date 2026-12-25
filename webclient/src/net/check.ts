@@ -13,9 +13,11 @@ const RESOURCES: readonly Resource[] = ["gold", "wood", "stone", "food", "cash"]
 const CATEGORIES: readonly CatalogEntry["category"][] = ["houses", "resources", "village", "army", "defense", "decorations", "other"];
 const REWARDS: readonly string[] = [...RESOURCES, "xp", "mana", "potions"];
 const ACCEPTS = ["workers", "units"];
+const FIGHTS = ["seeker", "civilian", "tower", "healer"];
 const WINDOWS: readonly Kind["window"][] = ["market", "unitStorage", "dragons", "monsters", "mixer"];
-const WATCHES: readonly Watch[] = ["zoom", "doubleClick", "box"];
+const WATCHES: readonly Watch[] = ["zoom", "doubleClick", "box", "repair", "heal", "scorpion"];
 /** Without "offline": only the client says that. */
+const BEHAVIORS = ["flees", "surrenders", "guarded"];
 const REFUSALS: readonly Refusal[] = ["notFound", "population", "full", "occupied", "outside", "notEnough", "notReady", "level", "limit", "notAllowed", "takenOver", "readOnly"];
 
 type Fields = Record<string, unknown>;
@@ -93,8 +95,10 @@ const checkChance = numbersIn(["kind", "chance"]);
 function checkKind(kind: unknown, field: string): asserts kind is Fields {
 	if (!isObject(kind)) wrong(field, "an object");
 	checkTexts(kind, field, ["name", "image"]);
-	checkFlags(kind, field, ["unit", "worker", "animal", "home", "harvest"]);
-	checkNumbers(kind, field, ["width", "height", "orientations", "velocity", "life", "attack"]);
+	checkFlags(kind, field, ["unit", "worker", "animal", "home", "harvest", "siege"]);
+	checkNumbers(kind, field, ["width", "height", "orientations", "velocity", "life", "attack", "defense", "range", "interval", "freezes"]);
+	if (kind.fights !== null && !isOneOf(FIGHTS, kind.fights)) wrong(`${field}.fights`, "a way to fight or null");
+	if (kind.projectile !== null) checkText(kind.projectile, `${field}.projectile`);
 	checkPriceOrNull(kind.sell, `${field}.sell`);
 	if (kind.collect !== null) {
 		checkPrice(kind.collect, `${field}.collect`);
@@ -169,7 +173,7 @@ function checkItem(item: unknown, field: string) {
 	checkRef(item, field);
 	checkNumbers(item, field, ["orientation"]);
 	checkNullable(item, field, ["ready"]);
-	checkFlags(item, field, ["own"]);
+	checkFlags(item, field, ["own", "enemy"]);
 	if (item.activity !== null) checkActivity(item.activity, `${field}.activity`);
 }
 
@@ -188,6 +192,26 @@ function checkGoal(goal: unknown, field: string) {
 	checkPriceOrNull(goal.skip, `${field}.skip`);
 	if (goal.watch !== null && !isOneOf(WATCHES, goal.watch)) wrong(`${field}.watch`, "something to watch or null");
 	checkFlags(goal, field, ["possible"]);
+}
+
+function checkQuest(quest: unknown, field: string) {
+	if (!isObject(quest)) wrong(field, "an object");
+	checkNumbers(quest, field, ["id", "step", "steps"]);
+	checkTexts(quest, field, ["title", "text"]);
+	checkNullable(quest, field, ["next"]);
+	if (quest.place !== null) numbersIn(["x", "y"])(quest.place, `${field}.place`);
+	if (quest.says !== null) checkTexts(quest, field, ["says"]);
+	checkList(quest.damaged, `${field}.damaged`, checkNumber);
+	checkList(quest.bosses, `${field}.bosses`, (boss, name) => {
+		if (!isObject(boss)) wrong(name, "an object");
+		checkNumbers(boss, name, ["kind"]);
+		if (boss.behavior !== null && !isOneOf(BEHAVIORS, boss.behavior)) wrong(`${name}.behavior`, "a behavior or null");
+	});
+	checkList(quest.waves, `${field}.waves`, (wave, name) => {
+		if (!isObject(wave)) wrong(name, "an object");
+		checkList(wave.kinds, `${name}.kinds`, checkNumber);
+		numbersIn(["kind", "x", "y"])(wave.door, `${name}.door`);
+	});
 }
 
 function checkNest(nest: unknown, field: string) {
@@ -243,6 +267,7 @@ function checkStatus(status: Fields, path: string) {
 		checkNullable(market, `${prefix}market`, ["left", "until"]);
 	}
 	checkList(status.goals, `${prefix}goals`, checkGoal);
+	if (status.quest !== null) checkQuest(status.quest, `${prefix}quest`);
 	if (daily !== null) {
 		if (!isObject(daily)) wrong(`${prefix}daily`, "an object");
 		checkList(daily.days, `${prefix}daily.days`, checkRewards);

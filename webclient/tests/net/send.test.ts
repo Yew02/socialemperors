@@ -9,9 +9,9 @@ const DONE: CommandResult = {
 	levels: [{ level: 8, name: "Baron", reward: { resource: "cash", amount: 1 }, unlocked: [1, 5] }, { level: 9, name: "Count", reward: null, unlocked: [] }],
 	goals: [GOAL], got: [{ resource: "potions", amount: 1 }, { kind: 1, count: 2 }],
 	changes: [
-		{ type: "added", item: { kind: 5, x: 1, y: 1, orientation: 0, ready: null, own: true, activity: null } },
+		{ type: "added", item: { kind: 5, x: 1, y: 1, orientation: 0, ready: null, own: true, enemy: false, activity: null } },
 		{ type: "removed", item: { kind: 1, x: 2, y: 2 } },
-		{ type: "changed", from: { kind: 1, x: 3, y: 3 }, item: { kind: 1, x: 4, y: 4, orientation: 1, ready: 1100, own: true, activity: ACTIVITY } },
+		{ type: "changed", from: { kind: 1, x: 3, y: 3 }, item: { kind: 1, x: 4, y: 4, orientation: 1, ready: 1100, own: true, enemy: false, activity: ACTIVITY } },
 	],
 };
 const OFFLINE = { ok: false, time: null, reason: "offline" };

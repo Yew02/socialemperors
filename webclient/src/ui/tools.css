@@ -39,6 +39,8 @@ canvas[data-cursor="remove"] { cursor: not-allowed; cursor: image-set(url("./ori
 canvas[data-cursor="box"] { cursor: crosshair; cursor: image-set(url("./original/cursor-box.webp") 2x) 13 10, crosshair; }
 canvas[data-cursor="axe"] { cursor: pointer; cursor: image-set(url("./original/cursor-axe.webp") 2x) 4 5, pointer; }
 canvas[data-cursor="pick"] { cursor: pointer; cursor: image-set(url("./original/cursor-pick.webp") 2x) 2 19, pointer; }
+canvas[data-cursor="attack"] { cursor: crosshair; cursor: image-set(url("./original/cursor-attack.webp") 2x) 1 1, crosshair; }
+canvas[data-cursor="repair"] { cursor: pointer; cursor: image-set(url("./original/cursor-repair.webp") 2x) 1 12, pointer; }
 canvas[data-cursor="enter"] { cursor: pointer; cursor: image-set(url("./original/cursor-enter.webp") 2x) 0 23, pointer; }
 canvas[data-cursor="catch"] { cursor: pointer; cursor: image-set(url("./original/cursor-catch.webp") 2x) 4 21, pointer; }
 canvas[data-panning] { cursor: grabbing; cursor: image-set(url("./original/cursor-pan.webp") 2x) 24 18, grabbing; }

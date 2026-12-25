@@ -30,6 +30,8 @@ export interface UiOptions {
 	readonly thumbnail: (image: string) => string;
 	/** Pictures of goals, packs and people. */
 	readonly picture: (name: string) => string;
+	/** Moves the camera to a tile. */
+	readonly look?: (x: number, y: number) => void;
 	/** Open the village again, after takenOver or offline. */
 	readonly onReload: () => void;
 	readonly storage?: Pick<Storage, "getItem" | "setItem">;	// default: localStorage

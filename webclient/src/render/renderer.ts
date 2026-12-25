@@ -2,6 +2,9 @@
 import { Application, Container, Graphics } from "pixi.js";
 import { Camera, inside } from "./camera.ts";
 import { FrameStats } from "./frameStats.ts";
+import { LifeBars, Numbers, showFire } from "./damage.ts";
+import { Effects } from "./effects.ts";
+import { Fallen } from "./fallen.ts";
 import { cardName, defaultBudget } from "./graphicsCard.ts";
 import { createGround, drawFootprints, drawForeignLand } from "./ground.ts";
 import { Destination } from "./destination.ts";
@@ -14,11 +17,14 @@ import { pickFront } from "./picking.ts";
 import { PixiGpu } from "./pixiGpu.ts";
 import { LEFT_BEHIND, PlacementView } from "./placementView.ts";
 import { connectPointer, PointerTracker } from "./pointer.ts";
+import { createGlow } from "./glow.ts";
 import { Previews } from "./previews.ts";
+import { Projectiles } from "./projectiles.ts";
+import { ScenePlayer } from "./scene.ts";
 import { progressOf, signOf, Signs } from "./signs.ts";
 import { ThingView } from "./thingView.ts";
 import type { WebGLRenderer } from "pixi.js";
-import type { Thing } from "../game/types.ts";
+import type { GameEvent, Thing } from "../game/types.ts";
 import type { StillOrMoving } from "./thingView.ts";
 import type { CreateRenderer, Modifiers, Pick, PointerHandler, RenderStats } from "./types.ts";
 
@@ -28,6 +34,9 @@ const UNIT_HEIGHT = 25;	// px above the ground where the middle of a unit is, fo
 const SMALL_BUDGET = 450e6;	// bytes for normal pictures while the small ones are used
 const RELEASED = 20e6;	// bytes per frame at most
 const SECOND = 1000;
+const ATTACK = 2;	// animation
+const LARGE_BOSS = 1.2;	// CQuestNeptunoCleopatra
+const SHOT = 0.75, HIT = 0.5;	// of the height of the picture: DIST_ALTURA_TIRO and verticalOffset of ProjectileDefinition
 const LONGEST_FRAME = 100;	// ms, animations do not jump after the tab was in the background
 
 export const createRenderer: CreateRenderer = async (world, assets, parent) => {
@@ -51,27 +60,36 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 
 	const root = new Container(), foreign = new Graphics(), footprints = new Graphics(), layer = new Container(), boxGraphics = new Graphics();
 	const marks = new Marks(renderer), placement = new PlacementView(), signs = new Signs(), destination = new Destination();
+	const effects = new Effects(), projectiles = new Projectiles(effects), bars = new LifeBars(), numbers = new Numbers();
 	footprints.visible = false;
 	layer.sortableChildren = true;
-	root.addChild(createGround(world.size), foreign, footprints, placement.ground, marks.root, layer, placement.root, signs.root, destination.root);
+	root.addChild(createGround(world.size), foreign, footprints, placement.ground, marks.root, layer, projectiles.root, bars.root, placement.root, signs.root, numbers.root, destination.root);
 	stage.addChild(root, boxGraphics);
 	destination.load().catch((error: unknown) => console.warn("The arrow where units go can not be shown", error));
 	signs.load().catch((error: unknown) => console.warn("The signs above buildings can not be shown", error));
 
 	const views = new Map<number, ThingView>();
+	const fallen = new Fallen();
+	const everyView = (use: (view: ThingView) => void) => {
+		for (const view of views.values()) for (let one: ThingView | null = view; one; one = one.previous) use(one);
+		fallen.views.forEach(use);
+	};
 	const gpu = new PixiGpu(renderer);
 	const library = new Library(assets, gpu, defaultBudget(card), animation => {
-		for (const view of views.values()) for (let one: ThingView | null = view; one; one = one.previous) if (one.shown === animation) one.clear();
+		everyView(view => { if (view.shown === animation) view.clear(); });
 		if (placement.view?.shown === animation) placement.view.clear();
 	});
 	const forget = (gone: ReadonlySet<StillOrMoving>) => {
-		for (const view of views.values()) for (let one: ThingView | null = view; one; one = one.previous) if (one.miniature && gone.has(one.miniature)) one.clearMiniature();
+		everyView(view => { if (view.miniature && gone.has(view.miniature)) view.clearMiniature(); });
 		if (placement.view?.miniature && gone.has(placement.view.miniature)) placement.view.clearMiniature();
 	};
 	const miniatures = new Miniatures(renderer, app.renderer.resolution, miniature => forget(new Set([miniature])));
 	const previews = new Previews(assets, gpu, forget);
 	const camera = new Camera();
 	camera.look(START, START, app.screen.width, app.screen.height);
+	const scene = new ScenePlayer(camera);
+	root.addChild(scene.root);
+	stage.addChild(scene.bars);
 
 	let handler: PointerHandler | null = null;
 	/** (x, y) on the screen. */
@@ -88,6 +106,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			const units = [...views.values()].filter(view => view.unit && inside(area, view.x, view.y - UNIT_HEIGHT));
 			handler?.box(units.map(view => view.thing.id), modifiersOf(modifiers));
 		},
+		locked: () => world.scene !== null,
 		boxing: () => world.tool === "box",
 	});
 	const stopControl = connectPointer(canvas, tracker);
@@ -105,14 +124,14 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		hoveredThing = under.thing;
 		handler.hover(under);
 	};
-	/** A wild animal under the mouse that the selected units can catch. */
-	const wildAnimal = (): number | null => {
+	/** A wild animal or an enemy under the mouse, for the selected units. */
+	const prey = (): number | null => {
 		const at = tracker.hover, view = at && hoveredThing !== null ? views.get(hoveredThing) : undefined;
-		if (!at || !view?.thing.kind.animal || view.thing.own) return null;
+		if (!at || !view || world.scene || view.thing.own || !view.thing.enemy && !view.thing.kind.animal) return null;
 		if (!view.hit(camera.worldX(at.x), camera.worldY(at.y))) hovered.x = NaN;	// it walks away: look again what is there
 		for (const id of world.selection) {
 			const thing = world.things.get(id);
-			if (thing?.own && thing.kind.unit) return view.thing.id;
+			if (thing?.own && thing.kind.unit && (!view.thing.enemy || thing.kind.attack > 0 && thing.kind.fights !== "healer")) return view.thing.id;
 		}
 		return null;
 	};
@@ -142,10 +161,23 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	};
 
 	const removed = new Map<string, ThingView>();	// buildings, since the last frame
+	const gone = new Map<number, ThingView>();	// units, the same: "died" can come after "removed"
+	let quest: typeof world.status.quest = null, glow: ReturnType<typeof createGlow> | null = null;
+	const markBoss = (view: ThingView) => {
+		const { kind, enemy } = view.thing, boss = enemy && quest?.next === null ? quest.bosses.find(one => one.kind === kind.id) : undefined;
+		view.size = boss?.behavior === "surrenders" ? LARGE_BOSS : 1;
+		if (boss || view.glows) view.glow(boss ? glow ??= createGlow() : null);
+	};
+	const markBosses = () => {
+		if (quest === world.status.quest) return;
+		quest = world.status.quest;
+		for (const view of views.values()) markBoss(view);
+	};
 	let footprintsChanged = true, destroyed = false, atlases = 0;
 	const add = (thing: Thing) => {
 		const view = new ThingView(thing, library.atlas(thing.kind.image, thing.kind.unit));
 		if (view.atlas.users++ === 0) atlases++;
+		markBoss(view);
 		views.set(thing.id, view);
 		if (!thing.kind.unit) {
 			const place = `${thing.x} ${thing.y}`;
@@ -161,7 +193,13 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		if (--view.atlas.users === 0) atlases--;
 		views.delete(thing.id);
 		signs.remove(thing.id);
-		if (thing.kind.unit) view.destroy();
+		bars.hide(view);
+		numbers.forget(thing.id);
+		if (world.scene?.thing.id === thing.id) {	// it faded away already
+			view.glow(null);
+			view.destroy();
+		}
+		else if (thing.kind.unit) gone.set(thing.id, view);
 		else {
 			removed.get(`${thing.x} ${thing.y}`)?.destroy();
 			removed.set(`${thing.x} ${thing.y}`, view);
@@ -169,10 +207,34 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		if (!thing.kind.unit) footprintsChanged = true;
 	};
 	for (const thing of world.things.values()) add(thing);
+	const seen = (view: ThingView) => inside(camera.visible, view.x, view.y);
+	const died = (thing: Thing) => {
+		const place = `${thing.x} ${thing.y}`, view = views.get(thing.id) ?? gone.get(thing.id) ?? removed.get(place);
+		if (view?.thing.id !== thing.id) return;
+		remove(thing);	// if "removed" comes later
+		if (world.scene?.thing.id === thing.id) return;
+		if (view.glows) view.glow(null);
+		gone.delete(thing.id);
+		if (removed.get(place) === view) removed.delete(place);
+		if (seen(view)) fallen.add(view);
+		else view.destroy();
+	};
+	const attack = ({ from, to, projectile, seconds }: Extract<GameEvent, { type: "attack" }>) => {
+		const attacker = views.get(from.id), target = views.get(to.id);
+		if (!attacker || !target) return;
+		if (attacker.unit) attacker.playOnce(ATTACK);
+		if (projectile === null || !seen(attacker) && !seen(target)) return;
+		projectiles.shoot(projectile, seconds, attacker.x, attacker.y - attacker.height() * SHOT, target.x, target.y - target.height() * HIT);
+	};
 	const stopListening = world.listen(event => {
 		if (event.type === "added") add(event.thing);
 		else if (event.type === "removed") remove(event.thing);
 		else if (event.type === "sent") destination.show(event.x, event.y);
+		else if (event.type === "attack") attack(event);
+		else if (event.type === "life") {
+			const view = views.get(event.thing.id) ?? gone.get(event.thing.id);
+			if (view && seen(view)) numbers.add(event.thing, event.amount, event.critical, view.x, view.y);
+		} else if (event.type === "died") died(event.thing);
 		else if (event.type === "collected") {
 			const view = views.get(event.thing.id);
 			if (view) signs.collected(view, event.gained, camera.zoom);
@@ -227,8 +289,10 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		applyBudget();
 		for (const view of removed.values()) view.destroy();
 		removed.clear();
+		for (const view of gone.values()) view.destroy();
+		gone.clear();
 		visible = 0;
-		const time = world.time(), moved = world.placement?.thing?.id;
+		const time = world.time(), moved = world.placement?.thing?.id, { selection } = world;
 		library.begin();
 		for (const view of views.values()) {
 			const { thing, atlas } = view, { data } = atlas, distance = camera.distance(view.x, view.y);
@@ -236,7 +300,9 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			const number = thing.kind.unit ? thing.animation : lookOf(thing, data?.kind === "frames" ? data.variants?.length ?? 0 : 0, time);
 			if (inside(camera.visible, view.x, view.y)) {
 				visible++;
+				if (thing.kind.unit) view.keepOnce(number);
 				show(view, number, distance);
+				const bar = bars.show(view, selection.size > 0 && selection.has(thing.id), camera.zoom);
 				const { previous } = view;
 				if (previous) {
 					if (view.root.visible || atlas.state === "failed") {
@@ -244,13 +310,19 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 						previous.destroy();
 					} else if (previous.shown) library.choose(previous.atlas, previous.shown.layout.number, previous.shown, distance);
 				}
-				if (thing.kind.unit) continue;
+				if (thing.kind.unit) {
+					view.root.alpha = 1;	// a scene can be over before it has faded away
+					if (thing.life < thing.kind.life && !small) fallen.prepare(view, library, distance);
+					continue;
+				}
+				showFire(view, effects, seconds);
 				view.root.alpha = thing.id === moved ? LEFT_BEHIND : 1;
 				if (thing.id === moved) signs.hide(thing.id);
-				else signs.show(thing.id, view, signOf(thing, time), progressOf(thing, time), seconds, camera.zoom);
+				else signs.show(thing.id, view, signOf(thing, time), progressOf(thing, time), seconds, camera.zoom, bar);
 				continue;
 			}
 			view.hide();
+			if (view.bar) bars.hide(view);
 			view.previous?.destroy();
 			view.previous = null;
 			if (!thing.kind.unit) signs.hide(thing.id);
@@ -261,10 +333,14 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 				if (!atlas.data) previews.prepare(atlas.name, distance);
 			} else library.far(atlas, number);
 		}
+		fallen.update(seconds, view => inside(camera.visible, view.x, view.y), (view, number) => {
+			view.move();
+			show(view, number, camera.distance(view.x, view.y));
+		});
 		placement.update(world.placement, library, previews, seconds);
 		library.paused = previews.pending();
 		library.end();
-		marks.update(world.selection, views, wildAnimal());
+		marks.update(world.selection, views, prey());
 	};
 
 	return {
@@ -275,14 +351,24 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			if (destroyed || gl.isContextLost()) return;
 			const begun = performance.now(), elapsed = last === null ? 0 : now - last;
 			seconds += Math.min(Math.max(elapsed, 0), LONGEST_FRAME) / 1000;
+			markBosses();
+			scene.update(world.scene, Math.min(Math.max(elapsed, 0), LONGEST_FRAME) / 1000, app.screen.width, app.screen.height, () => tracker.stop());
 			hover();
 			gpu.update();
 			library.upload();
 			previews.update();
 			miniatures.draw();
 			drawThings();
-			signs.update(Math.min(Math.max(elapsed, 0), LONGEST_FRAME) / 1000);
-			destination.update(Math.min(Math.max(elapsed, 0), LONGEST_FRAME) / 1000, camera.zoom);
+			if (world.scene) {
+				const { id } = world.scene.thing, view = views.get(id);
+				scene.show(view);
+				if (view) bars.hide(view);
+			}
+			const step = Math.min(Math.max(elapsed, 0), LONGEST_FRAME) / 1000;
+			signs.update(step);
+			projectiles.update(step);
+			numbers.update(step, camera.zoom);
+			destination.update(step, camera.zoom);
 			drawBox();
 			drawLand();
 			if (footprintsChanged && footprints.visible) {
@@ -308,7 +394,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			handler = value;
 			hovered.x = NaN;	// tell the new one where the mouse is
 		},
-		look(x, y, zoom) { camera.look(x, y, app.screen.width, app.screen.height, zoom); },
+		look(x, y, zoom) { if (!world.scene) camera.look(x, y, app.screen.width, app.screen.height, zoom); },
 
 		destroy() {
 			if (destroyed) return;
@@ -319,6 +405,14 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			placement.clear();
 			marks.clear();
 			signs.destroy();
+			fallen.destroy();
+			scene.destroy();
+			for (const view of views.values()) if (view.glows) view.glow(null);
+			glow?.destroy();
+			projectiles.destroy();
+			numbers.destroy();
+			for (const view of views.values()) view.fire?.destroy();
+			effects.destroy();
 			destination.destroy();
 			miniatures.destroy();
 			previews.destroy();

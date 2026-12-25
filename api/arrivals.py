@@ -10,7 +10,7 @@ from engine import add_store_item, map_add_item
 from get_game_config import get_game_config, get_item_from_id
 from version import check_animals
 
-from api import rules
+from api import quests, rules
 
 _TREES = (Constant.ID_BUILDING_TREE_1, Constant.ID_BUILDING_TREE_2, Constant.ID_BUILDING_TREE_3)
 _STONES = (Constant.ID_BUILDING_STONE_1, Constant.ID_BUILDING_STONE_2, Constant.ID_BUILDING_STONE_3, Constant.ID_BUILDING_STONE_4)
@@ -43,7 +43,8 @@ class _Places:
 			for tile_x in range(x - rules.number(data, "width") + 1 - margin, x + 1 + margin):
 				for tile_y in range(y - rules.number(data, "height") + 1 - margin, y + 1 + margin):
 					self.free.discard((tile_x, tile_y))
-		self.pieces = [number for number in range(1, 26) if number not in owned]
+		busy = owned | quests.land(village)
+		self.pieces = [number for number in range(1, 26) if number not in busy]
 		self.border = [number for number in self.pieces if number not in rules.INNER_LAND]
 
 	def group(self, count, pieces):
@@ -90,12 +91,17 @@ def _add_animals(village, places):
 			_add(village, places.group(1, places.pieces), lambda: kind)
 			today[subcat] = today.get(subcat, 0) + 1
 
+def _enemy_kinds(village):
+	return [kind for level, units in _ENEMIES["t" if village.race == "t" else "h"] if village.town["level"] >= level for kind in units]
+
 def _add_enemies(village, places):
 	size = _CLUSTER_SIZE.get(village.race)
 	if size is None:
 		return
-	present = sum(rules.is_unit(data) and not rules.is_animal(data) and not village.is_own(item, data) for item, data in village.items())
-	kinds = [kind for level, units in _ENEMIES[village.race] if village.town["level"] >= level for kind in units]
+	busy = quests.land(village)
+	present = sum(rules.is_unit(data) and not rules.is_animal(data) and not village.is_own(item, data)
+		and rules.land_number(int(item[1]), int(item[2])) not in busy for item, data in village.items())
+	kinds = _enemy_kinds(village)
 	for _ in range(max(_CLUSTERS - present // size, 0)):
 		_add(village, places.group(random.randint(size - size // 4, size), places.border), lambda: random.choice(kinds))
 
@@ -108,6 +114,7 @@ def give_mixer(village):
 		add_store_item(village.town, rules.MIXER)
 
 def arrive(village):
+	quests.arrive(village, lambda: random.choice(_enemy_kinds(village)))	# first, because it cleans its land
 	places = _Places(village)
 	_add_resources(village, places)
 	_add_animals(village, places)

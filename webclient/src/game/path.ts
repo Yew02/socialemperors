@@ -7,6 +7,7 @@ export interface Point { readonly x: number; readonly y: number }
 export type Path = readonly number[];
 
 const STRAIGHT = 10, DIAGONAL = 14;
+const ROUNDS = 6;	// searches until units share a place around a target
 const INSIDE = 30;	// per tile inside of buildings, so that units take a short way out
 
 const clamp = (value: number) => Math.min(SIZE - 1, Math.max(0, Math.round(value)));
@@ -124,6 +125,44 @@ export class Pathfinder {
 		const left = units.map((_, i) => i).filter(i => !paths[i]);
 		if (left.length) this.spread(left.map(i => units[i]!), building).forEach((path, n) => { paths[left[n]!] = path; });
 		return paths;
+	}
+
+	/**
+	 * Ways to places from which something is in range, nobody to one of the `taken` ones. The new places are taken as well.
+	 * null: there is no way.
+	 */
+	surround(units: readonly Footprint[], target: Footprint, range: number, taken: Set<number>): (Path | null)[] {
+		const paths: (Path | null)[] = units.map(() => null), starts = units.map(tileOf);
+		for (const group of bySize(units.map((_, i) => i), units)) {
+			let places = this.#inRange(target, units[group[0]!]!.kind, range), left = group;
+			for (let round = 0; left.length && places.length && round < ROUNDS; round++) {
+				const free = places.filter(place => !taken.has(place));
+				if (free.length) places = free;	// if there is nothing else, they share
+				this.#search(places, true, left.map(i => starts[i]!), 0);
+				const reached = left.filter(i => this.#done[starts[i]!]).sort((a, b) => this.#cost[starts[a]!]! - this.#cost[starts[b]!]!);
+				const used = new Set<number>(), last = round === ROUNDS - 1 || !free.length;
+				for (const i of reached) {
+					const path = this.#follow(starts[i]!), end = path.at(-1)!;
+					if (used.has(end) && !last) continue;
+					used.add(end);
+					paths[i] = path;
+				}
+				for (const end of used) taken.add(end);
+				left = reached.filter(i => !paths[i]);	// nobody else can get there
+			}
+		}
+		return paths;
+	}
+
+	#inRange({ x, y, kind }: Footprint, size: Footprint["kind"], range: number): number[] {
+		const left = x - kind.width + 1 - range, right = x + size.width - 1 + range, places: number[] = [];
+		for (let row = y - kind.height + 1 - range; row <= y + size.height - 1 + range; row++) {
+			for (let column = left; column <= right; column++) {
+				const inside = column > left + range - 1 && column < right - range + 1 && row > y - kind.height && row < y + size.height;
+				if (!inside && this.grid.hasRoom(size, column, row)) places.push(tileAt(column, row));
+			}
+		}
+		return places;
 	}
 
 	/** Where something of this size touches the building. */

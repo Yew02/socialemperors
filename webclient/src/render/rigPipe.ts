@@ -16,7 +16,7 @@ class RigPipe implements RenderPipe<RigMesh> {
 	static readonly extension = { type: [ExtensionType.WebGLPipes], name: PIPE } as const;
 	readonly #renderer: WebGLRenderer;
 	readonly #state = State.for2d();
-	readonly #uniforms = new UniformGroup({ uTransformMatrix: { value: new Matrix(), type: "mat3x3<f32>" } });
+	readonly #uniforms = new UniformGroup({ uTransformMatrix: { value: new Matrix(), type: "mat3x3<f32>" }, uAlpha: { value: 1, type: "f32" } });
 	readonly #group = new BindGroup({ 0: this.#uniforms });
 
 	constructor(renderer: WebGLRenderer) { this.#renderer = renderer; }
@@ -32,6 +32,7 @@ class RigPipe implements RenderPipe<RigMesh> {
 	execute(mesh: RigMesh) {
 		if (!mesh.isRenderable) return;
 		this.#uniforms.uniforms.uTransformMatrix = mesh.groupTransform;
+		this.#uniforms.uniforms.uAlpha = mesh.groupAlpha;
 		this.#uniforms.update();
 		const { geometry, shader } = mesh;
 		if (!shader) return;

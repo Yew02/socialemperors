@@ -5,6 +5,7 @@ import "./windows.css";
 import "./tools.css";
 import "./goals.css";
 import "./rewards.css";
+import "./quest.css";
 import { createDeveloperPanel, decimals } from "./developer.ts";
 import { createDialogs } from "./dialog.ts";
 import { openDaily } from "./daily.ts";
@@ -16,6 +17,7 @@ import { createNews } from "./news.ts";
 import { createNotices } from "./notices.ts";
 import { createPlacementBar } from "./placement.ts";
 import { choosePlayer } from "./players.ts";
+import { createQuest } from "./quest.ts";
 import { createResourceBar } from "./resources.ts";
 import { openRewards } from "./rewards.ts";
 import { createSelectionPanel } from "./selection.ts";
@@ -29,6 +31,7 @@ import type { CreateUi, Message } from "./types.ts";
 
 const NAMES = 5;	// missing pictures in a message
 const LOADED_MS = 5000;
+const LIFE_MS = 100;	// between two changes of the life in the panel
 
 // What the canvas or its parent could react to. Not pointerup and pointermove: a drag that
 // started on the canvas may end above the panel.
@@ -100,8 +103,9 @@ export const createUi: CreateUi = (parent, options) => {
 	const placement = createPlacementBar(thumbnail, kind => prices.get(kind.id), dispatch, signal);
 	const notices = createNotices(dialogs, over, options.onReload);
 	const tools = createTools(windows, { build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows) }, signal);
+	const quest = createQuest(windows, options, signal);
 	// The scroll at the bottom
-	const dock = element("div", "ui-dock", selection.panel, placement.panel, tools.root);
+	const dock = element("div", "ui-dock", selection.panel, placement.panel, tools.root, quest.root);
 	dock.hidden = true;
 	bottom.append(status, notices.box, dock);
 
@@ -122,6 +126,7 @@ export const createUi: CreateUi = (parent, options) => {
 		dock.hidden = false;
 		badge.hidden = !status.readOnly;
 		goals.update();
+		quest.update();
 	}
 	/** The lower part of the screen. */
 	function showBottom(game: World) {
@@ -134,8 +139,14 @@ export const createUi: CreateUi = (parent, options) => {
 		if (game.placement && !before) placement.panel.focus();
 		else if (!tools.root.hidden && (!active.isConnected || active.closest("[hidden]"))) tools.build.focus();
 	}
+	let lifeTimer: ReturnType<typeof setTimeout> | undefined;
 	function hear(game: World, event: GameEvent) {
-		if (event.type === "added") return;	// can not be selected yet, and there can be many
+		if (event.type === "added" || event.type === "attack" || event.type === "died") return;	// not in the panel, and there can be many
+		if (event.type === "life") {
+			if (lifeTimer === undefined && game.selection.has(event.thing.id)) lifeTimer = setTimeout(() => { lifeTimer = undefined; selection.show(); }, LIFE_MS);
+			return;
+		}
+		if (event.type === "alarm") return quest.alarm(event.x, event.y);
 		if (event.type === "status") showStatus(game);
 		if (event.type === "collected") notices.collect(event.gained);
 		if (event.type === "refused") {
@@ -161,6 +172,9 @@ export const createUi: CreateUi = (parent, options) => {
 		stopListening?.();
 		stopListening = null;
 		world = null;
+		clearTimeout(lifeTimer);
+		lifeTimer = undefined;
+		quest.stop();
 		news.stop();
 		windows.close();
 		goals.stop();
@@ -175,6 +189,7 @@ export const createUi: CreateUi = (parent, options) => {
 		if (!loaded || !world || offered === world) return;
 		offered = world;
 		news.add(() => openDaily(windows));
+		news.add(quest.introduce);
 	}
 
 	let timer: ReturnType<typeof setTimeout> | undefined;

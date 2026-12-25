@@ -66,7 +66,7 @@ export class FrameClip implements Clip {
 
 	offset(state: number) { return this.#offsets[state] ??= buildingOffset(this.#base[state], this.#scale); }
 
-	top(state: number) { return this.#tops[state] ??= pictureTop(this.#base[state], this.#scale); }
+	top(state: number) { return this.#tops[state] ??= pictureTop(this.#base[state] ?? this.states[state], this.#scale); }
 
 	hits(state: number, number: number, x: number, y: number): boolean {
 		const frame = this.states[state]?.[number];

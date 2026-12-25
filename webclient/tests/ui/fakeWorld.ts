@@ -8,6 +8,7 @@ export const EVIL = '<img src=x onerror="alert(1)">';
 
 export const kind = (part: Partial<Kind> = {}): Kind => ({
 	id: 1, name: "Mill I", image: "mill", unit: false, width: 2, height: 3, orientations: 2, velocity: 0, life: 1200, attack: 0,
+	defense: 0, range: 1, interval: 1, fights: null, siege: false, freezes: 0, projectile: null,
 	sell: { resource: "wood", amount: 5 }, collect: { resource: "food", amount: 250, seconds: 21600 },
 	accepts: null, trains: null, upgrade: null, worker: false, harvest: false, animal: false, home: false, window: null, ...part,
 });
@@ -23,7 +24,7 @@ export const STATUS: Status = {
 	player: { id: "7", name: "Arthur" }, readOnly: false, level: 12, xp: 1500, levelStart: 0, nextLevel: 6000,
 	resources: { gold: 1234567, wood: 200, stone: 30, food: 4000, cash: 5 },
 	population: { used: 8, limit: 20 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null,
-	goals: [], daily: null, dragons: null, monsters: null,
+	goals: [], daily: null, dragons: null, monsters: null, quest: null,
 };
 
 /** The parts of a World that are only read can be written here. */
@@ -45,14 +46,14 @@ export function fakeWorld(status: Partial<Status> = {}): FakeWorld {
 	const kinds = new Map([kind(), knight, villager].map(one => [one.id, one]));
 	return {
 		kinds, kind: id => kinds.get(id) ?? null,
-		size: 100, land: [], status: { ...STATUS, ...status }, things, selection: new Set(), placement: null, tool: "select", listeners,
+		size: 100, land: [], status: { ...STATUS, ...status }, things, selection: new Set(), placement: null, tool: "select", scene: null, listeners,
 		time: () => Date.now() / 1000,
 		dispatch: () => { throw new Error("the ui must use options.dispatch"); },
 		update() {},
 		listen(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
 		emit(event) { for (const listener of [...listeners]) listener(event); },
 		put(id, kind, ready = null, own = true) {
-			const thing: Thing = { id, kind, ready, own, activity: null, x: 5, y: 5, orientation: 0, direction: 0, mirrored: false, animation: 0 };
+			const thing: Thing = { id, kind, ready, own, enemy: false, life: kind.life, activity: null, x: 5, y: 5, orientation: 0, direction: 0, mirrored: false, animation: 0 };
 			things.set(id, thing);
 			return thing;
 		},

@@ -1,7 +1,7 @@
 """Describes a village in the format of the web client, see webclient/API.md. Changes nothing."""
 from get_game_config import get_game_config, get_item_from_id
 
-from api import daily, goals, nests, packs, rules
+from api import daily, fights, goals, nests, packs, quests, rules
 from api.rules import price
 from api.village import MARKET_RESET, MAX_QUEUE, MAX_TRADES
 
@@ -20,6 +20,7 @@ def kind(data, race):
 		"velocity": rules.number(data, "velocity"),
 		"life": rules.number(data, "life"),
 		"attack": rules.number(data, "attack"),
+		**fights.fields(data),
 		"sell": sell and price(*sell),
 		"collect": made and {**price(made[0], made[1]), "seconds": made[2]},
 		"accepts": rules.accepts(data, race),
@@ -81,8 +82,9 @@ def item_data(village, item, data):
 		**item_ref(item),
 		# the initial village has fields with orientation 2, Flash shows the last picture for them
 		"orientation": min(max(0, int(item[3])), rules.orientations(data) - 1),
-		"ready": working and working[0],
+		"ready": working[0] if working else quests.ready(village, item, data),
 		"own": village.is_own(item, data) and village.queue(item) is None,
+		"enemy": quests.is_enemy(village, item, data),
 		"activity": _activity(village, item, data, working),
 	}
 
@@ -168,6 +170,7 @@ def status(village, counts=None):
 		"daily": daily.describe(village.save),
 		"dragons": nests.describe(village, "dragons"),
 		"monsters": nests.describe(village, "monsters"),
+		"quest": quests.describe(village),
 	}
 
 def _trainable(village):

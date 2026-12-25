@@ -31,6 +31,7 @@ _COMMANDS = {
 	"cancelTraining": (units.cancel_training, {"item": dict}),
 	"finishTraining": (units.finish_training, {"item": dict}),
 	"speedUp": (units.speed_up, {"item": dict}),
+	"fight": (units.fight, {"killed": list, "lost": list}),
 	"capture": (units.capture, {"unit": dict, "target": dict}),
 	"mix": (units.mix, {"item": dict}),
 	"enlargeStorage": (buildings.enlarge_storage, {}),
@@ -78,12 +79,14 @@ def check_format(command):
 		elif expected is dict:
 			_check_ref(command[name])
 		elif expected is list:
-			if not 0 < len(command[name]) <= MAX_ITEMS:
+			if len(command[name]) > MAX_ITEMS or not command[name] and command["type"] != "fight":
 				raise ValueError(f"wrong number of {name}")
 			for entry in command[name]:
 				if name == "moves":
 					_check(entry, {"item": dict, "x": int, "y": int, "orientation": int})
 				_check_ref(entry["item"] if name == "moves" else entry)
+	if command["type"] == "fight" and not command["killed"] and not command["lost"]:
+		raise ValueError("nobody died")
 	if command["type"] == "nest" and (command["do"] == "activate" or "resource" in command):
 		_check(command, {"resource": str})
 

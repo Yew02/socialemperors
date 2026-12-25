@@ -6,8 +6,10 @@ import type { Kind } from "../game/types.ts";
 import type { ThingView } from "./thingView.ts";
 
 type Color = readonly [number, number, number];
-const COLORS: Record<"own" | "other", { readonly side: Color; readonly middle: Color }> = {
+type Side = "own" | "enemy" | "other";
+const COLORS: Record<Side, { readonly side: Color; readonly middle: Color }> = {
 	own: { side: [255, 218, 0], middle: [240, 172, 0] },
+	enemy: { side: [255, 40, 0], middle: [190, 14, 0] },	// PeanaEnemyMC
 	other: { side: [235, 235, 235], middle: [170, 170, 170] },
 };
 const WIDTH = 8;	// px, of the band
@@ -43,8 +45,8 @@ export function outline(kind: Pick<Kind, "unit" | "width" | "height">): [number,
 	return result;
 }
 
-function draw(kind: Kind, own: boolean): Graphics {
-	const points = outline(kind), { side, middle } = COLORS[own ? "own" : "other"], graphics = new Graphics();
+function draw(kind: Kind, whose: Side): Graphics {
+	const points = outline(kind), { side, middle } = COLORS[whose], graphics = new Graphics();
 	const highest = Math.max(...points.map(point => Math.abs(point[1])));
 	points.forEach((from, i) => {
 		const to = points[(i + 1) % points.length]!, part = Math.abs(from[1] + to[1]) / 2 / highest;
@@ -75,24 +77,24 @@ export class Marks {
 		for (const id of hovered === null || selection.has(hovered) ? selection : [...selection, hovered]) {
 			const view = views.get(id);
 			if (!view) continue;
-			const { kind, own } = view.thing;
+			const { kind, own, enemy } = view.thing;
 			let sprite = this.#sprites.get(id);
 			if (!sprite) {
 				this.#sprites.set(id, sprite = this.root.addChild(new Sprite()));
 				sprite.anchor.set(0.5);
 			}
 			sprite.alpha = selection.has(id) ? 1 : HOVERED;
-			sprite.texture = this.#texture(kind, own);
+			sprite.texture = this.#texture(kind, own ? "own" : enemy ? "enemy" : "other");
 			const back = kind.unit ? 0 : 1;	// a building is drawn from its front tile, the footprint has its middle further back
 			sprite.position.set(view.x - TILE * (kind.width - kind.height) / 2 * back, view.y - TILE / 4 * (kind.width + kind.height - 2) * back);
 		}
 	}
 
-	#texture(kind: Kind, own: boolean): Texture {
-		const key = `${kind.unit} ${kind.width} ${kind.height} ${own}`;
+	#texture(kind: Kind, whose: Side): Texture {
+		const key = `${kind.unit} ${kind.width} ${kind.height} ${whose}`;
 		let texture = this.#textures.get(key);
 		if (!texture) {
-			const graphics = draw(kind, own);
+			const graphics = draw(kind, whose);
 			this.#textures.set(key, texture = this.#renderer.generateTexture({ target: graphics, resolution: RESOLUTION, antialias: true }));
 			graphics.destroy();
 		}

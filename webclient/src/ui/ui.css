@@ -149,6 +149,7 @@
 .ui-portrait::after { content: ""; position: absolute; inset: 0; background: url("./original/portrait.webp") 0 0 / 100% 100%; pointer-events: none; }
 .ui-portrait .ui-thumb { width: 100%; height: 100%; background: #ccc; }
 .ui-life { position: absolute; z-index: 1; inset: auto 4px -5px; padding-top: 1px; background: url("./original/life.webp") 0 0 / 100% 8px no-repeat; font-size: 14px; line-height: 20px; text-align: center; }
+.ui-lost { position: absolute; z-index: -1; right: 1px; top: 1px; max-width: calc(100% - 2px); height: 6px; background: #cc0000; }
 .ui-thumb { display: grid; place-items: center; overflow: hidden; }
 .ui-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .ui-thumb .ui-icon { width: 80%; object-fit: contain; }

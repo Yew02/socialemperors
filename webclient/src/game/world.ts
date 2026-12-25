@@ -1,7 +1,9 @@
 // The village: what is there, what the player does with it, and what the server says about it.
+import { Bosses } from "./bosses.ts";
 import { exchange, findThings } from "./changes.ts";
 import { CommandQueue } from "./commands.ts";
 import { equal } from "./equal.ts";
+import { damage, Fights } from "./fight.ts";
 import { Errands, freePlaces } from "./errands.ts";
 import { Grid, SIZE, tileX, tileY } from "./grid.ts";
 import { Pathfinder } from "./path.ts";
@@ -22,13 +24,15 @@ type Failure = Extract<CommandResult, { ok: false }>;
 
 const REHEARSALS = 20;
 /** After these nothing can be done until the village is opened again. */
+/** Not during a scene. */
+const ORDERS: readonly Action["type"][] = ["walk", "attack", "repair", "enter", "callWorker", "capture"];
 const FINAL: readonly Refusal[] = ["takenOver", "readOnly", "offline"];
 /** These can be clicked quickly several times. */
 const REPEATED: readonly Order["type"][] = ["train", "hire", "trade", "cancelTraining"];
 const MOST_REPEATED = 10;
 /** The player sees what came out of these. */
-const SURPRISES = ["buyPack", "buyOffer", "nest", "claimDaily"] as const;
-const COLLECT_DID = 1;	// seconds
+const SURPRISES = ["buyPack", "buyOffer", "nest", "claimDaily", "collect"] as const;
+const COLLECT_DID = 1, COLLECT_DEAD = 1;	// seconds
 
 export const createWorld: CreateWorld = (village, { random = Math.random, now = () => Date.now() / 1000, send } = {}) => {
 	const grid = new Grid(village.land), finder = new Pathfinder(grid);
@@ -42,6 +46,10 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	const { time: opened, items, kinds: known, ...first } = village;
 	const did = new Map<Watch, number>();	// how often, not sent yet
 	let didFor = 0;	// seconds since the first of them
+	const dead = new Set<Entity>();	// the server does not know it yet
+	const killed: Entity[] = [], lost: Entity[] = [];	// not sent yet
+	let deadFor = 0;	// seconds since the first of them
+	const resting = new Set<Unit>();	// after a fight, the server has them somewhere else
 	let status: Status = first;
 	let clock = opened - now();	// server clock - local clock
 	let nextId = 1;
@@ -92,8 +100,13 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			grid.add(thing);
 			built = true;
 		}
+		if (!kind.unit && !thing.own && status.quest?.damaged.includes(kind.id)) {	// CQuestChinosDragon.loadQuestElements
+			const blow = { attack: Math.floor(kind.life / 2) + 1, defense: 0, siege: false, unit: false };
+			thing.life = Math.max(1, kind.life - damage(blow, kind, random).amount);
+		}
 		things.set(thing.id, thing);
 		training.watch(thing);
+		fights.add(thing);
 		events.push({ type: "added", thing });
 		return thing;
 	}
@@ -102,6 +115,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		thing.removed = true;
 		things.delete(thing.id);
 		training.forget(thing);
+		fights.remove(thing);
 		if (thing instanceof Unit) {
 			units.splice(units.indexOf(thing), 1);
 			errands.release(thing);
@@ -161,7 +175,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 	/** Units that are not on the way to where the server has them go there, unless they have a newer order. */
 	function goBack(group: Iterable<Unit>) {
-		const lost = [...new Set(group)].filter(unit => !unit.removed && !unit.wandering && !queue!.hasOrder(unit)
+		const lost = [...new Set(group)].filter(unit => !unit.removed && !unit.wandering && !fights.isFighting(unit) && !queue!.hasOrder(unit)
 			&& (unit.endX !== unit.server!.x || unit.endY !== unit.server!.y));
 		finder.routes(lost, lost.map(unit => unit.server!)).forEach((path, i) => {
 			const unit = lost[i]!;
@@ -179,12 +193,14 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			const { x, y } = queue ? queue.placeOf(unit) : unit.server;
 			yield { kind: unit.kind, x, y };
 		}
+		for (const { kind, server } of dead) if (kind.unit) yield { kind, x: server!.x, y: server!.y };	// the server does not know it yet
 	}
 
 	/** After a building was put in the way of units, or where they shall stand. */
 	function avoidBuildings() {
 		const hasRoom = ({ kind, endX, endY }: Unit) => grid.hasRoom(kind, endX, endY);
 		const stuck = units.filter(unit => unit.obstructed(grid) || !unit.wandering && queue!.hasOrder(unit) && !hasRoom(unit));
+		queue!.dropBlocked(({ kind }, { x, y }) => !grid.hasRoom(kind, x, y));	// those who fight or flee now settle again later
 		if (!stuck.length) return;
 		const targets = stuck.map(({ endX, endY }) => ({ x: endX, y: endY }));
 		const lost: number[] = [];
@@ -193,6 +209,91 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			else lost.push(i);
 		});
 		if (lost.length) walk(lost.map(i => stuck[i]!), targets[lost[0]!]!);
+	}
+
+	// ---- fights ----
+
+	const bosses = new Bosses({
+		things,
+		quest: () => status.quest,
+		changed() { events.push({ type: "scene" }); },
+		remove(thing) {
+			if (thing.kind.unit) return died(thing);
+			dead.add(thing);	// a door: the server opens it when it hears of the dead
+			remove(thing);
+		},
+	});
+
+	function died(thing: Entity) {
+		if (thing.server) {
+			dead.add(thing);
+			(thing.enemy ? killed : lost).push(thing);
+		}
+		remove(thing);
+		events.push({ type: "died", thing });
+		bosses.look();
+	}
+
+	const fights = new Fights({
+		things, finder, random,
+		emit: event => { events.push(event); },
+		isOurs: thing => isOurs(thing),
+		hasWork: unit => errands.has(unit) || !!queue?.has(job => job.type === "enter" && job.units.includes(unit)),
+		died, bosses,
+		settled: unit => { resting.add(unit); },
+		did: noteDid,
+	});
+
+	/** Tells the server about the dead, all of a second together. */
+	function sendDead(seconds: number) {
+		if (!killed.length && !lost.length) return;
+		deadFor += seconds;
+		if (deadFor < COLLECT_DEAD || queue!.has(job => job.type === "fight")) return;
+		deadFor = 0;
+		queue!.add({ type: "fight", killed: killed.splice(0), lost: lost.splice(0) });
+	}
+
+	const forgetDead = (job: Extract<Job, { type: "fight" }>) => { for (const thing of [...job.killed, ...job.lost]) dead.delete(thing); };
+
+	/** Units stay where they stand after a fight, on a whole tile. */
+	function settle() {
+		if (!resting.size) return;
+		const group: Unit[] = [], targets: Point[] = [], large: Unit[] = [];
+		for (const unit of resting) {
+			if (unit.removed || !unit.server || !unit.own || unit.wandering || unit.walking || unit.kind.velocity <= 0) continue;
+			const x = Math.round(unit.x), y = Math.round(unit.y), known = queue!.placeOf(unit);
+			if (known.x === x && known.y === y && unit.x === x && unit.y === y) continue;
+			if (!grid.hasRoom(unit.kind, x, y)) {	// large units walk through gaps where they can not stay
+				large.push(unit);
+				continue;
+			}
+			group.push(unit);
+			targets.push({ x, y });
+		}
+		resting.clear();
+		if (group.length) follow(group, finder.routes(group, targets));
+		for (const unit of large) follow([unit], finder.spread([unit], unit));
+	}
+
+	/** The selected units that can do it get this order. */
+	function sendToFight(target: Entity, can: (unit: Unit) => boolean, begin: (group: readonly Unit[]) => void) {
+		const group = units.filter(unit => selection.has(unit.id) && unit.own && can(unit));
+		if (!group.length) return;
+		for (const unit of group) release(unit);
+		begin(group);
+		placing.refresh();
+	}
+
+	function attack(target: Entity) {
+		const reason = refusal();
+		if (reason || !target.enemy || target.life <= 0) return refuse(reason ?? "notAllowed");
+		sendToFight(target, ({ kind }) => kind.attack > 0 && kind.fights !== "healer" && kind.fights !== null, group => fights.attack(group, target));
+	}
+
+	function repair(target: Entity) {
+		const reason = refusal();
+		if (reason || !(target instanceof Building) || !isOurs(target) || target.life >= target.kind.life) return refuse(reason ?? "notAllowed");
+		sendToFight(target, ({ kind }) => kind.worker, group => fights.repair(group, target));
 	}
 
 	// ---- work ----
@@ -267,7 +368,10 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 	function sendInside(target: Entity, group: readonly (readonly [Unit, Path | null])[]) {
 		const chosen = group.map(([unit]) => unit);
-		for (const unit of chosen) release(unit);
+		for (const unit of chosen) {
+			release(unit);
+			fights.release(unit, true);
+		}
 		follow(chosen, group.map(([, path]) => path));
 		if (queue) errands.add(target, chosen);
 		placing.refresh();
@@ -293,7 +397,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		if (!thing?.server) return;
 		const { kind } = thing, isReady = () => thing.ready !== null && thing.ready <= time();
 		const allowed = {
-			collect: thing.own || kind.harvest,
+			collect: thing.own || kind.harvest || !kind.collect && isReady(),	// treasures belong to nobody
 			sell: thing.own && kind.sell,
 			store: thing.own,
 			train: isOurs(thing) && kind.trains !== null,
@@ -303,7 +407,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		if (!allowed) return refuse(refusal() ?? "notAllowed");
 		switch (action.type) {
 			case "collect":
-				if (kind.collect && isReady()) order("collect", thing, {}, {}, isReady);
+				if ((kind.collect || !thing.own) && isReady()) order("collect", thing, {}, {}, isReady);
 				break;
 			case "leave":
 				order("leave", thing, { kind: action.kind });
@@ -330,6 +434,10 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	}
 
 	const isWatched = (watch: Watch) => status.goals.some(goal => goal.watch === watch && goal.done < goal.needed);
+
+	function noteDid(watch: Watch) {
+		if (queue && !closed && isWatched(watch)) did.set(watch, (did.get(watch) ?? 0) + 1);
+	}
 
 	/** Tells the server what only the client can see, not every single time. */
 	function sendDid(seconds: number) {
@@ -378,6 +486,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			confirmed = null;
 			placing.wait(false);
 		}
+		for (const job of jobs) if (job.type === "fight") forgetDead(job);
 		const moved = jobs.flatMap(job => job.type === "walk" ? [...job.targets.keys()] : []);
 		for (const unit of moved) if (!queue!.hasOrder(unit)) release(unit);
 		goBack(moved);
@@ -391,6 +500,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		if (!equal(before, status)) {
 			events.push({ type: "status" });
 			training.retry();
+			bosses.look();
 			if (!equal(before.land, status.land)) grid.setLand(status.land);
 		}
 		if (result.goals.length) events.push({ type: "goals", goals: result.goals });
@@ -401,6 +511,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 		built = false;
 		apply(result.changes, job);
+		if (job.type === "fight") forgetDead(job);
 		if (job.type === "finishTraining") training.finished(job.thing!);
 		if (job.type === "enter" && job.target.kind.animal) bringHome(job.target);
 		if (job.type === "walk") {
@@ -417,18 +528,21 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		if (placing.current?.stored && !placing.current.waiting && !isStored(placing.current.kind)) placing.end();
 		if (built) avoidBuildings();
 		placing.refresh();
-		if (job.type === "collect") {
-			const { resource } = job.thing!.kind.collect!;	// its amount is only for one worker and one hour
+		if (job.type === "collect" && job.thing!.kind.collect) {
+			const { resource } = job.thing!.kind.collect;	// its amount is only for one worker and one hour
 			const amount = status.resources[resource] - before.resources[resource];
 			events.push({ type: "collected", thing: job.thing!, gained: { resource, amount } });
 		}
 	}
 
 	function apply(changes: readonly Change[], job: Job) {
-		const found = findThings(changes, things.values(), job);
+		const found = findThings(changes, [...things.values(), ...dead], job);
 		changes.forEach((change, i) => {
 			const thing = found[i];
-			if (change.type === "removed") {
+			if (thing && dead.has(thing)) {
+				if (change.type === "removed") dead.delete(thing);
+				else thing.server = change.item;
+			} else if (change.type === "removed") {
 				if (thing) remove(thing);
 			} else if (!thing) {
 				add(change.item);
@@ -443,12 +557,13 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	function update(thing: Entity, item: ItemData, job: Job) {
 		const { x, y, orientation, ready, own, activity } = item, isBuilding = thing instanceof Building;
 		const moved = isBuilding && (thing.x !== x || thing.y !== y);
-		if (moved || thing.ready !== ready || thing.own !== own || thing.orientation !== orientation || !equal(thing.activity, activity)) {
+		if (moved || thing.ready !== ready || thing.own !== own || thing.enemy !== item.enemy || thing.orientation !== orientation || !equal(thing.activity, activity)) {
 			events.push({ type: "changed", thing });
 		}
 		thing.server = item;
 		thing.ready = ready;
 		thing.own = own;
+		thing.enemy = item.enemy;
 		thing.activity = activity;
 		thing.orientation = orientation;
 		training.watch(thing);
@@ -459,7 +574,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			}
 			if (job.type === "enter" && job.target === thing) return;	// just caught: it walks home, see bringHome
 			const ordered = job.type === "walk" && job.targets.has(thing) || queue!.hasOrder(thing);
-			if (!ordered && !thing.wandering && (thing.endX !== x || thing.endY !== y)) thing.place(x, y);
+			if (!ordered && !thing.wandering && !thing.enemy && !fights.isFighting(thing) && (thing.endX !== x || thing.endY !== y)) thing.place(x, y);
 			return;
 		}
 		if (!moved) return;
@@ -504,6 +619,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	}
 
 	function act(action: Action) {
+		if (bosses.scene && ORDERS.includes(action.type)) return;
 		switch (action.type) {
 			case "select":
 				setSelection(select(selection, action.ids, action.add ?? false, things));
@@ -514,7 +630,10 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 					refuse(closed);
 					group = group.filter(unit => !unit.server);
 				}
-				for (const unit of group) release(unit);
+				for (const unit of group) {
+					release(unit);
+					fights.release(unit, true);
+				}
 				if (group.length) {
 					walk(group, action);
 					events.push({ type: "sent", x: action.x, y: action.y });
@@ -548,6 +667,11 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				else refuse(refusal() ?? "notAllowed");
 				break;
 			}
+			case "attack": case "repair": {
+				const target = things.get(action.id);
+				if (target) (action.type === "attack" ? attack : repair)(target);
+				break;
+			}
 			case "enlargeStorage": case "claimDaily":
 				order(action.type, null);
 				break;
@@ -564,7 +688,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				order("nest", null, { nest: action.nest, do: action.do, ...(action.resource && { resource: action.resource }) });
 				break;
 			case "did":
-				if (queue && !closed && isWatched(action.watch)) did.set(action.watch, (did.get(action.watch) ?? 0) + 1);
+				noteDid(action.watch);
 				break;
 			case "buyLand":
 				order("buyLand", null, { id: action.land, resource: action.resource }, action.land);
@@ -619,7 +743,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				if (!largest.length) return;
 				for (let i = 0; i < action.count; i++) {
 					const kind = largest[i % largest.length]!.id;
-					add({ kind, x: 38 + random() * 24, y: 38 + random() * 24, orientation: 0, ready: null, own: true, activity: null }, false);
+					add({ kind, x: 38 + random() * 24, y: 38 + random() * 24, orientation: 0, ready: null, own: true, enemy: false, activity: null }, false);
 				}
 				break;
 			}
@@ -642,6 +766,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		selection,
 		get placement() { return placing.current; },
 		get tool() { return tool; },
+		get scene() { return bosses.scene; },
 		time,
 
 		dispatch(action) {
@@ -651,10 +776,17 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		},
 
 		update(seconds) {
-			for (const unit of units) unit.update(seconds, random, grid);
-			if (!queue || closed) return;
+			bosses.update(seconds);
+			const isPaused = !!bosses.scene;
+			if (!isPaused) for (const unit of units) if (!fights.isFrozen(unit)) unit.update(seconds, random, grid);
+			if (!queue || closed) return sendEvents();
 			training.update(time(), now(), finishTraining);
-			errands.update(seconds, arrived);
+			if (!isPaused) {
+				errands.update(seconds, arrived);
+				fights.update(seconds);
+				settle();
+				sendDead(seconds);
+			}
 			sendDid(seconds);
 			queue.next();
 			sendEvents();
@@ -675,7 +807,7 @@ function rehearse(finder: Pathfinder) {
 	if (rehearsed) return;
 	rehearsed = true;
 	const kind = { id: 0, unit: true, width: 1, height: 1, velocity: 1 } as Kind;
-	const group = Array.from({ length: 50 }, (_, i) => new Unit(0, kind, { kind: 0, x: i * 2, y: i * 37 % SIZE, orientation: 0, ready: null, own: true, activity: null }, false));
+	const group = Array.from({ length: 50 }, (_, i) => new Unit(0, kind, { kind: 0, x: i * 2, y: i * 37 % SIZE, orientation: 0, ready: null, own: true, enemy: false, activity: null }, false));
 	for (let i = 0; i < REHEARSALS; i++) {
 		finder.spread(group, { x: i * 7 % SIZE, y: i * 41 % SIZE }).forEach((path, n) => { if (path) group[n]!.walk(path, finder.grid); });
 	}

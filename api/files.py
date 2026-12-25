@@ -41,10 +41,11 @@ def thumbnail(image):
 _pictures = {}	# name -> folder
 
 def picture(name):
-	"""Of goals, people, packs and daily rewards. Only names that are in the config."""
+	"""Of goals, people, packs, daily rewards and quests. Only names that are known."""
 	if not _pictures:
 		config = get_game_config()
 		_pictures.update({str(goal[key]): _GOALS for goal in config["goals"] for key in ("image", "characters")})
+		_pictures.update({name: _GOALS for name in os.listdir(_GOALS) if name.startswith("quest_") and name.endswith(".jpg")})
 		_pictures.update({str(pack["img"]): _PACKS for pack in config["unit_packs"]})
 		_pictures.update({str(day["img"]): _DAILY for day in config["daily_bonus"]})
 	if name not in _pictures:

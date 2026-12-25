@@ -42,9 +42,17 @@ export function createSelectionPanel(windows: Windows) {
 	}
 
 	/** The picture with the life below it. */
-	function portrait(kind: Kind) {
-		return element("div", "ui-portrait", thumbnail(kind),
-			element("span", "ui-life", element("span", "ui-hidden", `${texts.life} `), texts.number(kind.life)));
+	function portrait(kind: Kind, thing: () => Thing): Part {
+		const lost = element("span", "ui-lost"), value = element("span", "ui-life-value");
+		return {
+			nodes: [element("div", "ui-portrait", thumbnail(kind),
+				element("span", "ui-life", lost, element("span", "ui-hidden", `${texts.life} `), value))],
+			update() {
+				const life = Math.max(0, thing().life), all = kind.life, hurt = life < all;
+				setText(value, hurt ? `${texts.number(Math.ceil(life))}/${texts.number(all)}` : texts.number(all));
+				lost.style.width = hurt ? `${(1 - life / all) * 100}%` : "0";
+			},
+		};
 	}
 
 	function toolsPart({ id, thing, signal, orders }: PartContext): Part {
@@ -90,12 +98,12 @@ export function createSelectionPanel(windows: Windows) {
 		}
 		if (kind.accepts && kind.window !== "unitStorage") beside.push(placesPart(context));
 		if (kind.harvest && orders) beside.push(harvestPart(context));
-		const tools = toolsPart(context);
+		const tools = toolsPart(context), picture = portrait(kind, context.thing);
 		info.append(...parts.flatMap(({ nodes }) => nodes));
-		const all = [...parts, ...beside, tools];
+		const all = [...parts, ...beside, tools, picture];
 		return {
 			key,
-			nodes: [element("h2", "ui-title", kind.name), portrait(kind),
+			nodes: [element("h2", "ui-title", kind.name), ...picture.nodes,
 				element("div", "ui-middle-part", info, ...beside.flatMap(({ nodes }) => nodes)), ...tools.nodes],
 			update() {
 				const delays = all.map(({ update }) => update()).filter(delay => typeof delay === "number");

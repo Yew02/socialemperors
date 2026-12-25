@@ -18,7 +18,7 @@ TOWN_HALL, FIELD, SHEEP_RANCH, GOLD_MINE, HOUSE, TREE, SOLDIER, PEASANT, SHEEP =
 WONDER, TEMPLE, TOWER, CASTLE, STONE_MINE, ROUND_TABLE = 52, 229, 29, 28, 16, 389
 SHEEP_RANCH_2, NURSERY, STABLE, FORTRESS, MIXER, DRAGONS, MONSTERS = 190, 226, 227, 469, 1529, 1233, 1255
 COW, HORSE, ARCHER, RIDER = 504, 571, 516, 572
-BARRACKS, HEALERS, HEALER, WAREHOUSE, MARKET = 44, 24, 502, 1284, 23
+BARRACKS, HEALERS, HEALER, WAREHOUSE, MARKET, TROLL = 44, 24, 502, 1284, 23, 525
 
 def setUpModule():
 	global server, sessions, storage, files, arrivals, packs, get_item_from_id, get_game_config, _tmp, _cwd, _loaded
@@ -139,9 +139,9 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual((village["readOnly"], village["time"], village["level"], village["xp"]), (False, self.time, 20, 5000))
 		self.assertEqual(village["land"], [{"x": 40, "y": 40, "width": 20, "height": 20}, {"x": 60, "y": 40, "width": 20, "height": 20}])
 		self.assertEqual(village["items"], [
-			{"kind": TOWN_HALL, "x": 45, "y": 45, "orientation": 0, "ready": None, "own": True, "activity": self.activity()},
-			{"kind": GOLD_MINE, "x": 50, "y": 50, "orientation": 0, "ready": 1300, "own": True, "activity": self.activity(inside=[PEASANT], capacity=2, amount=50 * 2, started=1000)},
-			{"kind": FIELD, "x": 55, "y": 55, "orientation": 1, "ready": None, "own": True, "activity": self.activity(capacity=1)}])
+			{"kind": TOWN_HALL, "x": 45, "y": 45, "orientation": 0, "ready": None, "own": True, "enemy": False, "activity": self.activity()},
+			{"kind": GOLD_MINE, "x": 50, "y": 50, "orientation": 0, "ready": 1300, "own": True, "enemy": False, "activity": self.activity(inside=[PEASANT], capacity=2, amount=50 * 2, started=1000)},
+			{"kind": FIELD, "x": 55, "y": 55, "orientation": 1, "ready": None, "own": True, "enemy": False, "activity": self.activity(capacity=1)}])
 		self.assertEqual(village["kinds"][str(GOLD_MINE)]["collect"], {"resource": "gold", "amount": 200, "seconds": 3600})
 		self.assertIsNone(village["kinds"][str(TOWN_HALL)]["sell"])
 		self.assertEqual(village["resources"], {"gold": 100000, "wood": 100000, "stone": 100000, "food": 100000, "cash": 100})
@@ -184,7 +184,7 @@ class ApiTest(unittest.TestCase):
 		result = self.done(self.move((GOLD_MINE, 50, 50, 51, 50, 1), (SOLDIER, 41, 41, 10, 10, 4)))	# onto its own tiles
 		self.assertEqual((mine, soldier), ([GOLD_MINE, 51, 50, 1, 77, 0, [PEASANT], {}], [SOLDIER, 10, 10, 4, 0, 0, [], {}]))
 		self.assertEqual(result["changes"][1], {"type": "changed", "from": {"kind": SOLDIER, "x": 41, "y": 41},
-			"item": {"kind": SOLDIER, "x": 10, "y": 10, "orientation": 4, "ready": None, "own": True, "activity": None}})
+			"item": {"kind": SOLDIER, "x": 10, "y": 10, "orientation": 4, "ready": None, "own": True, "enemy": False, "activity": None}})
 		self.assertEqual(result["kinds"], {})
 
 	def test_move_two_of_the_same(self):
@@ -288,7 +288,7 @@ class ApiTest(unittest.TestCase):
 		result = self.done(self.build(HOUSE, 50, 50, 1))
 		self.assertEqual(self.town["items"][-1], [HOUSE, 50, 50, 1, self.time, 0, [], {}])
 		self.assertEqual((self.town["wood"], self.town["xp"]), (100000 - int(data["cost"]), 5000 + int(data["xp"])))
-		self.assertEqual(result["changes"], [{"type": "added", "item": {"kind": HOUSE, "x": 50, "y": 50, "orientation": 1, "ready": None, "own": True, "activity": None}}])
+		self.assertEqual(result["changes"], [{"type": "added", "item": {"kind": HOUSE, "x": 50, "y": 50, "orientation": 1, "ready": None, "own": True, "enemy": False, "activity": None}}])
 		self.assertEqual(result["kinds"][str(HOUSE)]["name"], data["name"])
 		self.assertEqual(self.town["level"], 20)
 
@@ -404,7 +404,7 @@ class ApiTest(unittest.TestCase):
 		result = self.done(self.enter((TREE, 58, 58), (PEASANT, 41, 41)))
 		self.assertEqual(result["changes"], [{"type": "removed", "item": {"kind": PEASANT, "x": 41, "y": 41}},
 			{"type": "changed", "from": {"kind": TREE, "x": 58, "y": 58}, "item": {"kind": TREE, "x": 58, "y": 58, "orientation": 0,
-				"ready": self.time + 4, "own": False, "activity": self.activity(inside=[PEASANT], capacity=4, amount=20, started=self.time)}}])
+				"ready": self.time + 4, "own": False, "enemy": False, "activity": self.activity(inside=[PEASANT], capacity=4, amount=20, started=self.time)}}])
 		self.assertEqual([item[6] for item in self.town["items"]], [[]] * 9)	# Flash would lose them there
 		self.assertEqual(result["status"]["population"]["used"], 6 + 2)
 		self.refused(self.move((PEASANT, 41, 41, 42, 42, 0)), "notFound")
@@ -830,6 +830,7 @@ class ApiTest(unittest.TestCase):
 		return sum(item[0] in kinds for item in self.town["items"])
 
 	def test_arrivals(self):
+		self.town.update(timestampLastTreasure=self.time)	# no quest now
 		for x in range(42, 60, 2):
 			self.put(SOLDIER, x, 40)	# at the edge of the own land
 			self.put(HOUSE, x, 59)
@@ -865,6 +866,7 @@ class ApiTest(unittest.TestCase):
 		self.assertTrue(all(not item["own"] for item in village["items"] if item["kind"] == SHEEP))
 
 	def test_arrivals_fill_up(self):
+		self.town.update(timestampLastTreasure=self.time)	# no quest now
 		self.town["level"] = 5
 		self.come()
 		self.assertEqual((self.number_of(HORSE), self.number_of(527)), (0, 0))	# need a higher level
@@ -883,6 +885,7 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual(self.number_of(SHEEP), 1)	# not more than 20 together
 
 	def test_free_mixer(self):
+		self.town.update(timestampLastTreasure=self.time)	# no quest now
 		self.town["level"] = 7
 		self.come()
 		self.assertNotIn(str(MIXER), self.town["store"])
@@ -1184,11 +1187,307 @@ class ApiTest(unittest.TestCase):
 		for goal in goals._goals():
 			types.setdefault(goals._is_possible(goal, "h"), set()).add(goal.type)
 			goals._done(village, goal, counts)
-			for name, details in {"trained": (get_item_from_id(SOLDIER), BARRACKS), "traded": ("w",), "spent": ()}.items():
+			for name, details in {"trained": (get_item_from_id(SOLDIER), BARRACKS), "traded": ("w",), "spent": (),
+					"killed": (get_item_from_id(525),)}.items():
 				if goals._EVENTS.get(goal.type, (None,))[0] == name:
 					goals._EVENTS[goal.type][1](goal, 1, *details)
 		self.assertTrue(types[True] <= {*goals._STATES, *goals._EVENTS})
-		self.assertIn("killed_enemy", types[False])
+		self.assertIn("killed_enemy", types[True])
+		self.assertIn("attack_player", types[False])
+
+	# fights -----------------------------------------------------------------------------------------------------------
+	def fight(self, killed=(), lost=()):
+		return {"type": "fight", **{name: [{"kind": kind, "x": x, "y": y} for kind, x, y in refs] for name, refs in (("killed", killed), ("lost", lost))}}
+
+	def test_how_kinds_fight(self):
+		from api import describe
+		def fields(kind, *names):
+			data = describe.kind(get_item_from_id(kind), "h")
+			return tuple(data[name] for name in names)
+		self.assertEqual(fields(SOLDIER, "defense", "range", "interval", "fights", "projectile"), (1, 1, 35 / 30, "seeker", None))
+		self.assertEqual(fields(ARCHER, "range", "fights", "projectile", "siege", "freezes"), (5, "seeker", "arrow", False, 0))
+		self.assertEqual(fields(520, "fights", "projectile", "siege"), ("seeker", "largeArrow", True))
+		self.assertEqual([fields(kind, "fights", "projectile") for kind in (PEASANT, SHEEP, HEALER, 197, TREE, HOUSE, TOWN_HALL)],
+			[("civilian", None), (None, None), ("healer", None), ("healer", None), (None, None), (None, None), (None, None)])
+		self.assertEqual([fields(kind, "fights", "projectile", "freezes") for kind in (139, CASTLE, 384, 214)],
+			[("tower", "arrow", 0), ("tower", "cannonBall", 0), ("tower", "snow", 4), ("tower", "lightning", 0)])
+		self.assertEqual([fields(kind, "projectile")[0] for kind in (538, 545, 652, 530, 633)], [None, None, "fireBall", "axes", "royalArrow"])
+		for data in get_game_config()["items"]:	# all can be described
+			kind = describe.kind(data, "h")
+			self.assertTrue(kind["interval"] > 0 or not kind["fights"], data["id"])
+
+	def test_fight(self):
+		self.put(TROLL, 10, 10)
+		self.put(TROLL, 10, 10)
+		self.put(307, 15, 15)	# a house of trolls
+		for x in (41, 41, 42):
+			self.put(SOLDIER, x, 41)
+		self.put(PEASANT, 43, 41)
+		self.put(SHEEP, 44, 41)
+		self.put(SHEEP, 5, 5)
+		village = self.open()
+		self.assertEqual([item["enemy"] for item in village["items"]], [False, True, True, True] + [False] * 6)
+		graveyard = self.save["privateState"]["resurrectableUnits"] = []
+		coins, xp = self.town["coins"], self.town["xp"]
+		result = self.done(self.fight([(TROLL, 10, 10), (TROLL, 10, 10), (TROLL, 10, 10), (307, 15, 15), (SHEEP, 5, 5), (SOLDIER, 42, 41), (TREE, 0, 0)],
+			[(SOLDIER, 41, 41), (PEASANT, 43, 41), (SHEEP, 44, 41), (TOWN_HALL, 45, 45), (99999, 1, 1), (TROLL, 10, 10)]))
+		self.assertEqual([(change["type"], change["item"]["kind"]) for change in result["changes"]],
+			[("removed", kind) for kind in (TROLL, TROLL, 307, SOLDIER, PEASANT, SHEEP)])
+		self.assertEqual([item[:3] for item in self.town["items"]], [[TOWN_HALL, 45, 45], [SOLDIER, 41, 41], [SOLDIER, 42, 41], [SHEEP, 5, 5]])
+		self.assertEqual((self.town["coins"], self.town["xp"]), (coins + 10, xp + 2 * int(get_item_from_id(TROLL)["collect_xp"])))
+		self.assertEqual(graveyard, [SOLDIER])
+		self.assertEqual(self.done(self.fight([(TROLL, 10, 10)]))["changes"], [])
+		self.assertEqual(self.post(self.fight()).status_code, 400)
+		self.assertEqual(self.post({"type": "fight", "killed": [{"kind": TROLL}], "lost": []}).status_code, 400)
+		self.assertEqual(self.post({"type": "fight", "killed": [{"kind": TROLL, "x": 1, "y": 1}] * 5001, "lost": []}).status_code, 400)
+		self.assertEqual(self.post({"type": "fight", "killed": []}).status_code, 400)
+
+	def test_goals_of_fights(self):
+		goals = self.with_goals(19, 76, 101, 136, 208)	# 3 enemies, 5 of a kind, repair, scorpion, healing spring
+		self.assertEqual([(goals[number]["possible"], goals[number]["watch"]) for number in (19, 76, 101, 136, 208)],
+			[(True, None), (True, None), (True, "repair"), (True, "scorpion"), (True, "heal")])
+		for x in range(3):
+			self.put(TROLL if x else 526, x, 3)
+		self.put(307, 15, 15)
+		result = self.done(self.fight([(526, 0, 3), (TROLL, 1, 3), (307, 15, 15)]))
+		self.assertEqual({goal["id"]: goal["done"] for goal in result["status"]["goals"]}, {19: 2, 76: 1, 101: 0, 136: 0, 208: 0})
+		self.assertEqual([goal["id"] for goal in self.done(self.fight([(TROLL, 2, 3)]))["goals"]], [19])
+		for number, watch in ((101, "repair"), (136, "scorpion"), (208, "heal")):
+			self.assertEqual([goal["id"] for goal in self.done({"type": "did", "watch": watch, "count": 1})["goals"]], [number])
+
+	# quests on the map ------------------------------------------------------------------------------------------------
+	def quest(self, number, **state):
+		self.town.update(idCurrentTreasure=number, timestampLastTreasure=self.time - 4 * 3600, currentQuestVars={}, **state)
+		return self.come()
+
+	def refs(self):
+		return sorted(tuple(item[:3]) for item in self.town["items"])
+
+	def units_near(self, x, y):
+		"""Enemies who guard an activator"""
+		return [tuple(item[:3]) for item in self.town["items"] if -7 <= item[1] - x <= 6 and -7 <= item[2] - y <= 6
+			and get_item_from_id(item[0])["type"] == "u" and get_item_from_id(item[0])["race"] in "et"]
+
+	def progress(self, result):
+		quest = (result.get("status") or result)["quest"]
+		return quest["id"], quest["step"], quest["steps"]
+
+	def test_no_quest(self):
+		self.assertIsNone(self.open()["quest"])
+		for kind in (210, 211):
+			self.put(kind, 11, 11)
+			self.refused(self.on(kind, 11, 11, "collect"), "notAllowed")
+
+	def test_skipped_quests(self):
+		coins = self.town["coins"]
+		village = self.quest(0)
+		self.assertEqual((self.progress(village), village["quest"]["next"]), ((7, 0, 4), None))	# the first one that can be played
+		self.assertEqual((self.town["idCurrentTreasure"], self.town["timestampLastTreasure"], self.town["coins"]), (7, self.time - 4 * 3600, coins))
+		self.time += 60
+		self.assertEqual(self.progress(self.come()), (7, 0, 4))
+		# setCorrectQuest: 9 and 11 are for nobody, trolls play only two
+		for number, race, expected in ((8, "h", 13), (9, "h", 13), (0, "t", 13), (15, "t", 13), (20, "t", 13)):
+			self.town["race"] = race
+			self.quest(number)
+			self.assertEqual(self.town["idCurrentTreasure"], expected, (number, race))
+		self.town.update(timestampLastTreasure=self.time, idCurrentTreasure=4)	# finished by something else
+		self.assertIsNone(self.come()["quest"])
+
+	def test_old_quest(self):
+		self.town["level"] = 30
+		self.put(SOLDIER, 5, 30)	# on the border: must not get lost
+		self.put(TREE, 5, 31)
+		village = self.quest(7)
+		self.assertEqual(self.progress(village), (7, 0, 4))
+		self.assertEqual((village["quest"]["title"], village["quest"]["next"], village["quest"]["place"]), ("Mill in flames!", None, {"x": 11, "y": 11}))
+		soldier = next(item for item in self.town["items"] if item[0] == SOLDIER)
+		self.assertTrue(40 <= soldier[1] <= 50 and 40 <= soldier[2] <= 50, soldier)
+		self.assertTrue({(210, 11, 11), (210, 11, 91), (210, 91, 91), (211, 90, 10)} <= set(self.refs()))
+		self.assertEqual(self.town["currentQuestVars"], {})
+		before = self.refs()
+		self.come()
+		wells = (210, 211, 9, 104, 114)
+		self.assertEqual([ref for ref in self.refs() if ref[0] in wells], [ref for ref in before if ref[0] in wells])
+		self.assertEqual({item["kind"]: item["enemy"] for item in village["items"] if item["kind"] in wells}, dict.fromkeys(wells, False))
+		self.refused(self.on(211, 90, 10, "collect"), "notReady")
+		for step, (x, y) in enumerate(((11, 11), (11, 91), (91, 91)), 1):
+			self.refused(self.on(210, x, y, "collect"), "notReady")
+			result = self.done(self.fight(self.units_near(x, y)))
+			self.assertEqual([(change["item"]["kind"], change["item"]["ready"]) for change in result["changes"] if change["type"] == "changed"], [(210, 0)])
+			xp = self.town["xp"]
+			result = self.done(self.on(210, x, y, "collect"))
+			self.assertEqual((self.progress(result), self.town["xp"]), ((7, step, 4), xp + 20))
+			self.come()
+			self.assertEqual(self.number_of(210), 3 - step)	# what is done does not come back
+		self.assertEqual([(change["type"], change["item"]["kind"]) for change in result["changes"]], [("removed", 210), ("changed", 211)])
+		result = self.done(self.on(211, 90, 10, "collect"))
+		self.assertEqual((result["got"], result["changes"]), ([], [{"type": "removed", "item": {"kind": 211, "x": 90, "y": 10}}]))	# level 30
+		self.assertEqual((result["status"]["quest"]["title"], result["status"]["quest"]["next"]), ("WELLS UNDER CONTROL!", self.time + 4 * 3600))
+		self.assertEqual((self.town["idCurrentTreasure"], self.town["timestampLastTreasure"], self.progress(result)), (8, self.time, (7, 4, 4)))
+		self.come()
+		self.assertEqual(self.number_of(210, 211), 0)
+
+	def test_quest_of_the_statues(self):
+		self.quest(13)
+		for x, y in ((5, 7), (5, 87), (85, 7)):
+			self.done(self.fight(self.units_near(x, y) or [(TREE, 1, 1)]))
+			result = self.done(self.on(258, x, y, "collect"))
+		bosses = [(change["item"]["kind"], change["item"]["x"], change["item"]["y"]) for change in result["changes"] if change["type"] == "added"]
+		self.assertEqual(bosses, [(558, 92, 90), (559, 92, 89), (558, 92, 88), (559, 92, 87), (558, 92, 86)])
+		self.assertEqual(self.progress(result), (13, 3, 9))
+		self.refused(self.on(259, 88, 89, "collect"), "notReady")
+		self.assertEqual(self.progress(self.done(self.fight(bosses[:2]))), (13, 5, 9))
+		self.come()
+		self.assertEqual(len([ref for ref in self.refs() if ref in bosses]), 3)
+		result = self.done(self.fight(bosses[2:]))
+		self.assertEqual([change["item"]["ready"] for change in result["changes"] if change["type"] == "changed"], [0])
+		result = self.done(self.on(259, 88, 89, "collect"))
+		self.assertEqual([(change["type"], change["item"]["kind"], change["item"]["x"], change["item"]["y"]) for change in result["changes"]],
+			[("removed", 259, 88, 89), ("added", 563, 88, 89), ("added", 563, 89, 89)])
+
+	def test_quest_with_boss(self):
+		"""3 gems, a mummy and its sarcophagus"""
+		village = self.quest(21)
+		self.assertEqual((self.progress(village), self.number_of(614), self.town["currentQuestVars"]), ((21, 0, 5), 1, {"spawned": True}))
+		boss = next((kind, place % 100, place // 100) for kind, place in self.quests()[21]["boss"])
+		activators = ((11, 91), (91, 91), (91, 11))
+		for step, (x, y) in enumerate(activators, 1):
+			self.assertNotIn(boss, self.refs())
+			self.done(self.fight(self.units_near(x, y) or [(TREE, 1, 1)]))
+			xp = self.town["xp"]
+			result = self.done(self.on(498, x, y, "collect"))
+			self.assertEqual((self.progress(result), self.town["xp"]), ((21, step, 5), xp))
+		self.assertEqual(sorted(self.town["currentQuestVars"]["activators"]), ["1", "2", "3"])
+		self.assertEqual([change["item"]["enemy"] for change in result["changes"] if change["type"] == "added"], [True])
+		self.come()
+		self.assertEqual(self.refs().count(boss), 1)
+		self.refused(self.on(499, 10, 10, "collect"), "notReady")
+		self.assertEqual(self.progress(self.done(self.fight([boss]))), (21, 4, 5))
+		self.assertEqual(self.town["currentQuestVars"]["boss"], [0])
+		self.come()
+		self.assertNotIn(boss, self.refs())
+		self.assertEqual(self.number_of(614), 1)
+		result = self.done(self.on(499, 10, 10, "collect"))
+		self.assertEqual(result["got"], [{"resource": "gold", "amount": 550}, {"resource": "xp", "amount": 80}])
+		self.assertEqual((self.town["idCurrentTreasure"], self.town["currentQuestVars"]), (22, {}))
+		self.refused(self.on(499, 10, 10, "collect"), "notFound")
+
+	def quests(self):
+		from api.map_quests import QUESTS
+		return QUESTS
+
+	def test_quest_with_waves(self):
+		"""Neptune and Cleopatra"""
+		village = self.quest(24)
+		self.assertEqual(self.progress(village), (24, 0, 2))
+		self.assertEqual({item["enemy"] for item in village["items"] if item["kind"] in (37, 425, 1204)}, {False})
+		self.assertEqual(village["quest"]["bosses"], [{"kind": 678, "behavior": "surrenders"}])
+		self.assertEqual([wave["kinds"] for wave in village["quest"]["waves"]], [[679], [680]])
+		first, second = ([ref for ref in self.refs() if ref[0] == kind] for kind in (679, 680))
+		boss = (678, 3, 6)
+		self.assertTrue(boss in self.refs() and first and second)
+		self.assertEqual(self.done(self.fight(first[1:]))["changes"][len(first) - 1:], [])
+		self.assertEqual(self.done(self.fight(first[:1]))["changes"][1:], [{"type": "removed", "item": {"kind": 37, "x": 8, "y": 15}}])
+		result = self.done(self.fight(second))
+		self.assertEqual(result["changes"][len(second):], [{"type": "removed", "item": {"kind": 37, "x": 10, "y": 7}}])
+		self.assertEqual(result["status"]["quest"]["place"], {"x": 3, "y": 6})
+		self.come()
+		self.assertEqual(self.number_of(37, 679, 680), 0)
+		self.done(self.fight([boss]))
+		result = self.done(self.on(1204, 4, 4, "collect"))
+		self.assertEqual([reward for reward in result["got"] if "kind" in reward], [{"kind": 613, "count": 1}] * 2)
+		self.assertEqual([change["item"]["kind"] for change in result["changes"]], [1204, 613, 613])
+
+	def test_boss_that_flees(self):
+		village = self.quest(23)
+		quest = village["quest"]
+		self.assertEqual((quest["bosses"], quest["waves"], quest["damaged"]), ([{"kind": 671, "behavior": "flees"}], [], [240, 242, 245]))
+		self.assertTrue(quest["says"].startswith("YOU WON'T DEFEAT ME!"))
+		for ref in [ref for ref in self.refs() if ref[0] == 1203]:
+			self.done(self.fight(self.units_near(*ref[1:])))
+			result = self.done(self.on(*ref, "collect"))
+		self.assertEqual([change["item"]["kind"] for change in result["changes"] if change["type"] == "added"], [671])
+		self.refused(self.on(1202, *next(ref for ref in self.refs() if ref[0] == 1202)[1:], "collect"), "notReady")
+		result = self.done(self.fight([(671, 90, 14)]))
+		self.assertEqual((self.progress(result), result["status"]["quest"]["bosses"]), ((23, 4, 5), []))
+		result = self.done(self.on(1202, *next(ref for ref in self.refs() if ref[0] == 1202)[1:], "collect"))
+		self.assertEqual([reward for reward in result["got"] if "kind" in reward], [{"kind": 577, "count": 1}] * 2)
+		quest = result["status"]["quest"]
+		self.assertEqual((quest["bosses"], quest["waves"], quest["says"], quest["damaged"]), ([], [], None, []))
+
+	def test_quests_without_treasure(self):
+		self.assertEqual(self.progress(self.quest(25)), (25, 0, 1))
+		wave = [ref for ref in self.refs() if ref[0] in (675, 676, 677)]
+		quest = self.open()["quest"]
+		self.assertEqual((quest["bosses"], quest["waves"]),
+			([{"kind": 681, "behavior": "guarded"}], [{"kinds": [675, 676, 677], "door": {"kind": 37, "x": 11, "y": 87}}]))
+		gold = self.town["coins"]
+		self.assertEqual(self.done(self.fight([(681, 10, 92)]))["changes"], [])	# nothing can hurt it now
+		self.assertEqual((self.number_of(681), self.town["coins"]), (1, gold))
+		self.assertEqual(len(self.done(self.fight([wave.pop(), (681, 10, 92)]))["changes"]), 1)
+		result = self.done(self.fight(wave))
+		self.assertEqual(result["status"]["quest"]["waves"], [])
+		self.assertEqual(result["changes"][len(wave):], [{"type": "removed", "item": {"kind": 37, "x": 11, "y": 87}}])
+		result = self.done(self.fight([(681, 10, 92)]))
+		self.assertEqual([change["item"]["kind"] for change in result["changes"]], [681, 628, 628])
+		self.assertEqual((self.town["idCurrentTreasure"], result["got"][0], self.progress(result)), (26, {"resource": "gold", "amount": 550}, (25, 1, 1)))
+
+		self.assertEqual(self.progress(self.quest(26)), (26, 0, 4))
+		for ref in [ref for ref in self.refs() if ref[0] == 1206]:
+			self.done(self.fight(self.units_near(*ref[1:]) or [(TREE, 1, 1)]))
+			result = self.done(self.on(*ref, "collect"))
+		self.assertEqual((self.town["idCurrentTreasure"], self.town["store"].get("274")), (27, 1))	# a building
+		self.assertIn({"kind": 274, "count": 1}, result["got"])
+
+	def test_quest_that_flash_began(self):
+		"""Flash removes everything from the border when it loads the map, only the variables stay."""
+		self.put(SOLDIER, 5, 5)
+		self.town.update(idCurrentTreasure=21, timestampLastTreasure=self.time - 5 * 3600, currentQuestVars={"spawned": True, "activators": ["1", "3"]})
+		village = self.come()
+		self.assertEqual((self.progress(village), self.number_of(498, 499), self.number_of(614)), ((21, 2, 5), 2, 0))
+		self.assertEqual([item[1:3] for item in self.town["items"] if item[0] == 498], [[91, 91]])
+		self.assertEqual(self.number_of(SOLDIER), 1)
+		before = [item[:3] for item in self.town["items"] if item[0] != SOLDIER]
+		self.come(3)
+		self.assertEqual([item[:3] for item in self.town["items"] if item[0] != SOLDIER][:len(before)], before)
+		# the boss is dead, but the treasure was not taken
+		self.town["currentQuestVars"].update(activators=["1", "2", "3"], boss=[0])
+		self.town["items"][:] = [item for item in self.town["items"] if item[1] >= 20]
+		village = self.come()
+		self.assertEqual(self.progress(village), (21, 4, 5))
+		self.assertEqual([item["ready"] for item in village["items"] if item["kind"] == 499], [0])
+		# it was taken, but Flash was closed before the end
+		self.town["currentQuestVars"]["treasure"] = [0]
+		self.come()
+		self.assertEqual((self.town["idCurrentTreasure"], self.town["currentQuestVars"]), (22, {}))
+
+	def test_all_quests(self):
+		"""Everything is on the map once, the texts exist and it can be finished."""
+		for number, quest in self.quests().items():
+			if "tiles" not in quest:
+				continue
+			self.town["items"][:] = self.town["items"][:1]
+			self.time += 5 * 3600
+			village = self.quest(number)
+			for step in range(20):
+				if self.town["idCurrentTreasure"] != number:
+					break
+				self.assertTrue(village["quest"]["place"], number)
+				enemies = [(item["kind"], item["x"], item["y"]) for item in village["items"] if item["enemy"]]
+				self.done(self.fight(enemies or [(TREE, 1, 1)]))
+				ready = [item for item in self.open()["items"] if item["ready"] == 0]
+				if ready:
+					self.done(self.on(ready[0]["kind"], ready[0]["x"], ready[0]["y"], "collect"))
+				village = self.come()
+			self.assertEqual(self.town["idCurrentTreasure"], (number + 1) % 30)
+			self.assertEqual(village["quest"]["step"], village["quest"]["steps"])
+
+	def test_random_enemies_and_quests(self):
+		"""They come as well, but not to the land of the quest."""
+		village = self.quest(28)
+		corner = lambda item: not (20 <= item["x"] < 80 or 20 <= item["y"] < 80)
+		self.assertTrue(18 <= sum(item["enemy"] and not corner(item) for item in village["items"]) <= 24)
+		self.assertEqual({item["kind"] for item in village["items"] if corner(item)}, {kind for _, things in self.quests()[28]["tiles"].values() for kind in things})
 
 	# packs and offers -------------------------------------------------------------------------------------------------
 	def test_packs(self):

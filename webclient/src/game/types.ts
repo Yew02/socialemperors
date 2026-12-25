@@ -37,7 +37,22 @@ export interface Kind {
 	/** Tiles per second = velocity * 0.35 */
 	readonly velocity: number;
 	readonly life: number;
+	/** 0: does not fight */
 	readonly attack: number;
+	readonly defense: number;
+	/** Tiles. 1: only next to it */
+	readonly range: number;
+	/** Seconds between two attacks */
+	readonly interval: number;
+	/** How it fights, the rules are in webclient/FIGHTS.md. seeker: a unit that looks for enemies by itself; civilian: villagers
+	 *  and animals, they run away and only attack when they are told to; tower: a building that attacks; healer: heals own units instead; null: does not fight */
+	readonly fights: "seeker" | "civilian" | "tower" | "healer" | null;
+	/** Siege engine: weak against units, and they are strong against it. */
+	readonly siege: boolean;
+	/** Freezes what it hits for so many seconds, 0: does not */
+	readonly freezes: number;
+	/** What flies to the target, a name in render/projectiles. null: strikes directly */
+	readonly projectile: string | null;
 	/** What the player gets for selling it, null: can not be sold */
 	readonly sell: Price | null;
 	/** What it produces, null: nothing */
@@ -94,12 +109,16 @@ export interface Thing {
 	readonly activity: Activity | null;
 	/** The player can give orders to it. false: belongs to an enemy or nobody, or is busy. */
 	readonly own: boolean;
+	/** Can be attacked, and attacks the player. Neither own nor enemy: neutral. */
+	readonly enemy: boolean;
+	/** 0 to kind.life. Only this client knows it: everything has its full life after a reload. */
+	readonly life: number;
 }
 
 // ---- server ----
 
 export interface ItemRef { readonly kind: number; readonly x: Tile; readonly y: Tile }
-export interface ItemData extends ItemRef { readonly orientation: Orientation; readonly ready: Time | null; readonly own: boolean; readonly activity: Activity | null }
+export interface ItemData extends ItemRef { readonly orientation: Orientation; readonly ready: Time | null; readonly own: boolean; readonly enemy: boolean; readonly activity: Activity | null }
 
 export interface Status {
 	readonly player: { readonly id: string; readonly name: string } | null;
@@ -131,6 +150,48 @@ export interface Status {
 	/** null: there is no such building */
 	readonly dragons: Nest | null;
 	readonly monsters: Nest | null;
+	readonly quest: Quest | null;
+}
+
+/** A quest on the map of the village. Its activators and its treasure are items: they can be collected when they are `ready`. */
+export interface Quest {
+	readonly id: number;
+	readonly title: string;
+	readonly text: string;
+	/** Activators and bosses that are done, of `steps`. The treasure is the last step. */
+	readonly step: number;
+	readonly steps: number;
+	/** The middle of what has to be done next, for the camera. null: nothing is there */
+	readonly place: { readonly x: Tile; readonly y: Tile } | null;
+	/** It is over, the next one comes then (when the village is opened again). null: this one goes on */
+	readonly next: Time | null;
+	/** Bosses that are alive or still to come. flees, surrenders: it goes away when it has less than 10% of its life;
+	 *  guarded: nothing can hurt it as long as there is a wave. null: like everybody else */
+	readonly bosses: readonly { readonly kind: number; readonly behavior: "flees" | "surrenders" | "guarded" | null }[];
+	/** Enemies of these kinds, and the door that opens when all of them are dead. In this order, only those that are left. */
+	readonly waves: readonly { readonly kinds: readonly number[]; readonly door: ItemRef }[];
+	/** What a boss says when it flees. */
+	readonly says: string | null;
+	/** Buildings of these kinds that are not own have only half of their life at the beginning. */
+	readonly damaged: readonly number[];
+}
+
+/**
+ * The camera shows something and everything on the map stands still: it moves there within `arrive` seconds, `thing` disappears slowly
+ * (from `arrive` + `delay` on, for `fade` seconds), the camera stays until `leave`. The way back takes as long as the way there, then the
+ * black bars go away, and the game goes on at `end`. The world removes the thing.
+ */
+export interface Scene {
+	readonly x: number;
+	readonly y: number;
+	readonly thing: Thing;
+	/** A speech bubble of the thing, as soon as the camera is there */
+	readonly says: string | null;
+	readonly arrive: number;
+	readonly delay: number;
+	readonly fade: number;
+	readonly leave: number;
+	readonly end: number;
 }
 
 export interface Goal {
@@ -150,7 +211,7 @@ export interface Goal {
 	/** false: needs something this client can not do yet, like fights. */
 	readonly possible: boolean;
 }
-export type Watch = "zoom" | "doubleClick" | "box";
+export type Watch = "zoom" | "doubleClick" | "box" | "repair" | "heal" | "scorpion";
 
 /** Eggs are looked after step by step until a dragon (or monster) hatches. */
 export interface Nest {
@@ -252,6 +313,8 @@ export type Command =
 	/** A unit of the player stands next to a wild animal. */
 	| { readonly type: "capture"; readonly unit: ItemRef; readonly target: ItemRef }
 	| { readonly type: "claimDaily" }
+	/** Who died since the last one. The client calculates the fights, the server only checks that they existed. */
+	| { readonly type: "fight"; readonly killed: readonly ItemRef[]; readonly lost: readonly ItemRef[] }
 	| { readonly type: "skipGoal"; readonly id: number }
 	/** For goals with `watch`. */
 	| { readonly type: "did"; readonly watch: Watch; readonly count: number }
@@ -318,6 +381,10 @@ export type Action =
 	| { readonly type: "enlargeStorage" | "claimDaily" }
 	/** The nearest selected unit walks to a wild animal and catches it. */
 	| { readonly type: "capture"; readonly id: number }
+	/** Selected units attack an enemy. Healers do nothing. */
+	| { readonly type: "attack"; readonly id: number }
+	/** Selected villagers repair an own building. */
+	| { readonly type: "repair"; readonly id: number }
 	| { readonly type: "mix"; readonly id: number }
 	| { readonly type: "skipGoal"; readonly goal: number }
 	/** Only sent to the server if there is a goal for it. */
@@ -347,8 +414,18 @@ export type GameEvent =
 	| { readonly type: "levelUp"; readonly levels: readonly LevelUp[] }
 	/** Finished, their rewards are in the resources already. */
 	| { readonly type: "goals"; readonly goals: readonly Goal[] }
-	/** From packs, offers, nests and the daily reward. by: the action */
-	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "claimDaily"; readonly rewards: readonly Reward[] }
+	/** From packs, offers, nests, the daily reward and the treasure of a quest ("collect"). by: the action */
+	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "claimDaily" | "collect"; readonly rewards: readonly Reward[] }
+	/** `from` attacks: its picture is in Thing.animation. With a projectile, `seconds` until it arrives where the target is now. */
+	| { readonly type: "attack"; readonly from: Thing; readonly to: Thing; readonly projectile: string | null; readonly seconds: number }
+	/** amount < 0: damage, > 0: healed or repaired. The life of a guarded boss stays the same. */
+	| { readonly type: "life"; readonly thing: Thing; readonly amount: number; readonly critical: boolean }
+	/** It is not in `things` any more ("removed" comes too), but its picture can fall down. */
+	| { readonly type: "died"; readonly thing: Thing }
+	/** World.scene is another one now, or null. */
+	| { readonly type: "scene" }
+	/** Something of the player is attacked, at most every 30 seconds. */
+	| { readonly type: "alarm"; readonly x: Tile; readonly y: Tile }
 	| { readonly type: "selection" }
 	| { readonly type: "tool" }
 	| { readonly type: "askToSell"; readonly thing: Thing }
@@ -370,6 +447,8 @@ export interface World {
 	readonly selection: ReadonlySet<number>;
 	readonly placement: Placement | null;
 	readonly tool: Tool;
+	/** null: the game goes on. Orders to units are ignored during a scene. */
+	readonly scene: Scene | null;
 	/** Server clock, goes on between answers. */
 	time(): Time;
 	dispatch(action: Action): void;

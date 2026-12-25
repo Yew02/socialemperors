@@ -24,6 +24,7 @@ import move from "./original/move.webp";
 import people from "./original/people.webp";
 import place from "./original/place.webp";
 import pointer from "./original/pointer.webp";
+import quest from "./original/quest.webp";
 import remove from "./original/remove.webp";
 import rotate from "./original/rotate.webp";
 import speed from "./original/speed.webp";
@@ -48,7 +49,7 @@ import type { Resource, Reward } from "../game/types.ts";
 const PICTURES = {
 	gold, wood, stone, food, cash, attack, speed, timer, move, rotate, remove, tick, unit,
 	people, place, worker, store, upgrade, buildings, decorations, defense, army, storage, wonders, packs,
-	bonus, done, pointer, collect, mouse, pvp, quests, tourney, sign, gift,
+	bonus, done, pointer, collect, mouse, pvp, quests, tourney, sign, gift, quest,
 } satisfies Record<Resource, string> & Record<string, string>;
 
 export type Icon = keyof typeof PICTURES;

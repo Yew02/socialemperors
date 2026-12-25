@@ -8,7 +8,7 @@ type Answer = Response | Error | Promise<Response>;
 export interface Call { readonly url: string; readonly init: RequestInit | undefined; readonly body: any }
 
 export const KIND: Omit<Kind, "id"> = {
-	name: "House", image: "casa1", unit: false, width: 3, height: 3, orientations: 2, velocity: 0, life: 100, attack: 0,
+	name: "House", image: "casa1", unit: false, width: 3, height: 3, orientations: 2, velocity: 0, life: 100, attack: 0, defense: 1, range: 0, interval: 1, fights: "tower", siege: false, freezes: 0, projectile: "arrow",
 	sell: { resource: "gold", amount: 5 }, collect: { resource: "gold", amount: 10, seconds: 60 },
 	accepts: "workers", trains: 1, upgrade: { kind: 1, name: "Big house", price: { resource: "gold", amount: 9 }, level: 2 },
 	worker: false, animal: false, home: false, harvest: false, window: "market",
@@ -35,6 +35,8 @@ export const STATUS: Omit<Status, "player" | "readOnly"> = {
 	market: { amount: 100, offers: [{ resource: "wood", buy: 120, sell: 80 }], left: 5, until: 2000 },
 	goals: [GOAL],
 	daily: { days: [[{ resource: "xp", amount: 5 }], [{ resource: "cash", amount: 1 }, { kind: 1, count: 2 }]], today: 1, ready: true },
+	quest: { id: 7, title: "Burning mill", text: "Help!", step: 1, steps: 4, place: { x: 10, y: 10 }, next: null,
+		bosses: [{ kind: 1, behavior: "flees" }, { kind: 1, behavior: null }], waves: [{ kinds: [1], door: { kind: 1, x: 3, y: 4 } }], says: "Ha!", damaged: [1] },
 	dragons: NEST,
 	monsters: structuredClone(NEST),	// change() keeps shared objects shared
 };
@@ -43,7 +45,7 @@ export const VILLAGE: VillageData = {
 	player: { id: "p1", name: "Ana" },
 	readOnly: false,
 	time: 1000,
-	items: [{ kind: 1, x: 10, y: 20, orientation: 0, ready: 1060, own: true, activity: ACTIVITY }, { kind: 99, x: 5, y: 5, orientation: 1, ready: null, own: true, activity: null }],	// 99 is not in kinds
+	items: [{ kind: 1, x: 10, y: 20, orientation: 0, ready: 1060, own: true, enemy: false, activity: ACTIVITY }, { kind: 99, x: 5, y: 5, orientation: 1, ready: null, own: true, enemy: false, activity: null }],	// 99 is not in kinds
 	kinds: { 1: KIND },
 };
 export const OPENED = { session: "s1", village: VILLAGE };
