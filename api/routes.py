@@ -8,10 +8,11 @@ from flask import Blueprint, request
 
 import sessions
 import storage
+from daily_bonus import daily_bonus_process
 from engine import timestamp_now
 from get_game_config import config_refresh
 
-from api import commands, control, describe, files
+from api import arrivals, commands, control, describe, files
 from api.village import Village
 
 MAX_BODY = 1024 * 1024
@@ -37,6 +38,10 @@ def atlas(path):
 @web.route("/api/thumbs/<image>.jpg")
 def thumbnail(image):
 	return files.thumbnail(image)
+
+@web.route("/api/pictures/<name>")
+def picture(name):
+	return files.picture(name)
 
 # api ------------------------------------------------------------------------------------------------------------------
 
@@ -88,7 +93,7 @@ def catalog():
 		if save is None:
 			return _NO_VILLAGE
 		config_refresh(timestamp_now())	# what is in the shop changes every few days
-		return describe.catalog(save)
+		return describe.catalog(save, timestamp_now())
 
 @web.route("/api/open", methods=["POST"])
 def open_village():
@@ -108,7 +113,10 @@ def _open(save):
 	village = Village(save, timestamp_now(), neighbors=_neighbors(save))
 	before = pickle.dumps(save)
 	try:
-		if commands.regenerate(village):
+		daily_bonus_process(save, village.now)
+		commands.regenerate(village)
+		arrivals.arrive(village)
+		if save != pickle.loads(before):
 			sessions.save_session(save["playerInfo"]["pid"])
 	except Exception:
 		_restore(save, before)

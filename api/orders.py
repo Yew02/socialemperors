@@ -1,7 +1,7 @@
 """What the commands have in common. Every command does all its checks first, then changes the save."""
 from itertools import islice
 
-from engine import map_add_item, register_bought_unit
+from engine import add_mana, add_map_currency, add_potions, add_store_item, map_add_item, register_bought_unit
 from get_game_config import get_item_from_id
 
 from api import describe, rules
@@ -20,6 +20,12 @@ def find(village, ref):
 		if item_ref(item) == ref_key(ref):
 			return item, data
 	raise Refused("notFound")
+
+def are_neighbors(item, data, other, other_data):
+	"""Side by side or diagonal, with everything they cover"""
+	return all(int(one[axis]) - rules.number(one_data, size) <= int(two[axis])
+		for axis, size in ((1, "width"), (2, "height"))
+		for one, one_data, two in ((item, data, other), (other, other_data, item)))
 
 def find_building(village, ref):
 	"""One that the player can use: not a unit, and it does not wait for helpers."""
@@ -46,6 +52,8 @@ def pay(village, costs):
 	for resource, amount in costs.items():
 		if resource == "c":
 			village.save["playerInfo"]["cash"] -= amount
+			if amount > 0:
+				village.note("spent", amount)
 		else:
 			village.town[_IN_MAP[resource]] -= amount
 
@@ -104,6 +112,24 @@ def check_unit(village, unit):
 		raise Refused("limit")
 	if not village.has_room_for(unit):
 		raise Refused("population")
+
+# rewards --------------------------------------------------------------------------------------------------------------
+
+def reward(village, rewards):
+	"""Gives them. See Reward in types.ts"""
+	for entry in rewards:
+		if "kind" in entry:
+			add_store_item(village.town, entry["kind"], entry["count"])
+			register_bought_unit(village.save, entry["kind"])
+		elif entry["resource"] == "xp":
+			add_map_currency(village.town, "xp", entry["amount"])
+		elif entry["resource"] == "mana":
+			add_mana(village.save, entry["amount"])
+		elif entry["resource"] == "potions":
+			add_potions(village.save, entry["amount"])
+		else:
+			give(village, TYPES[entry["resource"]], entry["amount"])
+	village.got += rewards
 
 # changes --------------------------------------------------------------------------------------------------------------
 

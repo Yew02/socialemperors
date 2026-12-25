@@ -30,6 +30,12 @@ class Village:
 		self.race = self.town["race"]
 		self.harvests = copy.deepcopy(harvests or {})
 		self._harvesting = self._find_harvesting()
+		self.events = []	# what a command did, for the goals
+		self.got = []		# rewards of the command
+
+	def note(self, *event):
+		"""(name, how many, details), see goals.py"""
+		self.events.append(event)
 
 	def _find_harvesting(self):
 		wanted, found = [ref for harvest in self.harvests.values() for ref in harvest["workers"]], []
@@ -216,12 +222,20 @@ class Village:
 			costs["f"] = costs.get("f", 0) + FOOD_PER_COST * cost
 		return costs
 
-	def training_seconds(self, unit):
-		return rules.number(unit, "training_time")
+	def training_seconds(self, unit, in_mixer=False):
+		return in_mixer and rules.number(unit, "sm_training_time") or rules.number(unit, "training_time")
 
-	def speed_up_price(self, queue):
+	def queue_seconds(self, item, queue):
+		"""For one of them"""
+		return self.training_seconds(get_item_from_id(queue["unit"]), int(item[0]) == rules.MIXER)
+
+	def can_mix(self, item, data):
+		return (int(item[0]) == rules.MIXER and self.is_own(item, data) and not self.is_unfinished(item)
+			and self.queue(item) is None and len(self.inside(item)) == 2)
+
+	def speed_up_price(self, item, queue):
 		"""BuildingQueueData.speedUp: all of them are ready then."""
-		left = int(queue["ts"]) + int(queue["amount"]) * self.training_seconds(get_item_from_id(queue["unit"])) - self.now
+		left = int(queue["ts"]) + int(queue["amount"]) * self.queue_seconds(item, queue) - self.now
 		return math.ceil(max(0, left) / 3600) * SPEEDUP_COST_PER_HOUR
 
 	# land, storage and market -----------------------------------------------------------------------------------------

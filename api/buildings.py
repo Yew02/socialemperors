@@ -53,6 +53,8 @@ def move(village, command):
 		before = describe.item_ref(item)
 		item[1:4] = wanted["x"], wanted["y"], wanted["orientation"]
 		changes.append(changed(village, item, data, before))
+		if not rules.is_unit(data):
+			village.note("moved", 1, data)
 	return changes
 
 def build(village, command):
@@ -136,6 +138,7 @@ def store(village, command):
 		raise Refused("notAllowed")
 	changes = _take_away(village, item)
 	add_store_item(village.town, int(item[0]))
+	village.note("stored", 1, data)
 	if int(item[0]) == rules.WAREHOUSE:
 		warehouse_reset(village.town)	# the units go to the storage as well, Base.storeItem
 	return changes
@@ -187,6 +190,18 @@ def take_unit(village, command):
 		del units[str(command["kind"])]
 	return [*changes, changed(village, item, get_item_from_id(item[0]))]
 
+def enlarge_storage(village, command):
+	warehouse = village.warehouse()
+	if warehouse is None:
+		raise Refused("notAllowed")
+	if warehouse[2] >= rules.max_warehouse():
+		raise Refused("limit")
+	costs = {"c": rules.enlarge_price()}
+	check_price(village, costs)
+	pay(village, costs)
+	village.town["warehouseAditionalCapacitySingle"] = warehouse[2] + 1
+	return [changed(village, warehouse[0], get_item_from_id(rules.WAREHOUSE))]
+
 # market ---------------------------------------------------------------------------------------------------------------
 
 def trade(village, command):
@@ -208,4 +223,5 @@ def trade(village, command):
 	give(village, *((resource, amount) if command["buy"] else ("g", sell_for)))
 	add_resource_trades(town["resourcesTraded"], resource, 1 if command["buy"] else -1)
 	town["numTradesDone"] = done + 1
+	village.note("traded", amount if command["buy"] else -amount, resource)
 	return []

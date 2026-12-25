@@ -5,7 +5,7 @@ from constants import Constant
 from engine import add_mana, add_store_item, give_levelup_reward
 from get_game_config import get_game_config, get_item_from_id
 
-from api import buildings, describe, rules, units
+from api import arrivals, bonuses, buildings, describe, goals, rules, units
 from api.orders import Refused, add, remove
 
 MAX_ITEMS = 5000	# in the list of a command
@@ -31,6 +31,20 @@ _COMMANDS = {
 	"cancelTraining": (units.cancel_training, {"item": dict}),
 	"finishTraining": (units.finish_training, {"item": dict}),
 	"speedUp": (units.speed_up, {"item": dict}),
+	"capture": (units.capture, {"unit": dict, "target": dict}),
+	"mix": (units.mix, {"item": dict}),
+	"enlargeStorage": (buildings.enlarge_storage, {}),
+	"claimDaily": (bonuses.claim_daily, {}),
+	"skipGoal": (bonuses.skip_goal, {"id": int}),
+	"did": (bonuses.did, {"watch": str, "count": int}),
+	"buyPack": (bonuses.buy_pack, {"id": int, "count": int}),
+	"buyOffer": (bonuses.buy_offer, {"id": int, "picks": list}),
+	"nest": (bonuses.nest, {"nest": str, "do": str}),
+}
+_CHOICES = {
+	("did", "watch"): set(goals.WATCH.values()),
+	("nest", "nest"): {"dragons", "monsters"},
+	("nest", "do"): {"activate", "step", "skip", "take"},
 }
 
 # format ---------------------------------------------------------------------------------------------------------------
@@ -54,7 +68,14 @@ def check_format(command):
 	fields = _COMMANDS[command["type"]][1]
 	_check(command, fields)
 	for name, expected in fields.items():
-		if expected is dict:
+		if command[name] not in _CHOICES.get((command["type"], name), (command[name],)):
+			raise ValueError(f"wrong {name}")
+		if name == "count" and not 0 < command["count"] <= MAX_ITEMS:
+			raise ValueError("wrong count")
+		if name == "picks":
+			if len(command["picks"]) > MAX_ITEMS or any(type(pick) is not int for pick in command["picks"]):
+				raise ValueError("wrong picks")
+		elif expected is dict:
 			_check_ref(command[name])
 		elif expected is list:
 			if not 0 < len(command[name]) <= MAX_ITEMS:
@@ -63,6 +84,8 @@ def check_format(command):
 				if name == "moves":
 					_check(entry, {"item": dict, "x": int, "y": int, "orientation": int})
 				_check_ref(entry["item"] if name == "moves" else entry)
+	if command["type"] == "nest" and (command["do"] == "activate" or "resource" in command):
+		_check(command, {"resource": str})
 
 # what happens by itself -----------------------------------------------------------------------------------------------
 
@@ -74,7 +97,7 @@ def regenerate(village):
 		for item in [item for item, _ in village.items() if item[0] == kind]:
 			if data and village.now >= int(item[4]) + rules.number(data, "activation"):
 				changes += [remove(village, item), add(village, first + random.randrange(4), int(item[1]), int(item[2]), 1)]
-	return changes
+	return changes + units.breed(village)
 
 def _level_up(village):
 	"""PlayerStatus.checkForLevelUp and op.cmd_rt_level_up. One after the other, every level has its reward."""
@@ -105,8 +128,12 @@ def run(village, command, known_kinds=()):
 	"""Answers with everything of a CommandResult but `ok` and `time`. Raises Refused if the command is not possible."""
 	changes = _COMMANDS[command["type"]][0](village, command) + regenerate(village)
 	village.make_way()
+	finished, counts = goals.update(village)
 	levels = _level_up(village)
-	status = describe.status(village)
+	if levels:
+		arrivals.give_mixer(village)
+	status = describe.status(village, counts)
 	numbers = describe.named_kinds(status, [change["item"] for change in changes if change["type"] != "removed"])
 	numbers.update(kind for level in levels for kind in level["unlocked"])
-	return {"status": status, "changes": changes, "levels": levels, "kinds": describe.kinds(numbers, village.race, known_kinds)}
+	numbers |= describe.rewarded_kinds(village.got)
+	return {"status": status, "changes": changes, "levels": levels, "goals": finished, "got": village.got, "kinds": describe.kinds(numbers, village.race, known_kinds)}

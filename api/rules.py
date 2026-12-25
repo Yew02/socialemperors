@@ -4,6 +4,7 @@ methods of it. Nothing here changes a save, and nothing knows about Flask or ses
 
 An item in a save is [id, x, y, orientation, timestamp, level, units inside, attributes].
 """
+import functools
 import math
 
 from constants import Constant
@@ -22,9 +23,23 @@ TOWER = Constant.SUBCATFUNC_BUILDING_TOWER
 HOUSE = Constant.SUBCATFUNC_BUILDING_HOUSE
 TOWN_HALL = Constant.SUBCATFUNC_BUILDING_TOWNHALL
 WAREHOUSE = Constant.ID_BUILDING_UNIT_WAREHOUSE
+DRAGONS, MONSTERS, MIXER = Constant.ID_BUILDING_DRAGON_NEST, Constant.ID_BUILDING_MONSTERS_NEST, Constant.ID_BUILDING_SOUL_MIXER
+NURSERY, STABLE, FORTRESS = Constant.ID_BUILDING_HATCHERY, Constant.ID_BUILDING_STABLE_TRAINING, Constant.ID_BUILDING_FORTRESS_1
 TREE, STONE, GOLD = Constant.SUBCATFUNC_RESOURCE_TREE, Constant.SUBCATFUNC_RESOURCE_STONE, Constant.SUBCATFUNC_RESOURCE_GOLD
 HARVEST = {TREE, STONE, GOLD}
 _WORKPLACES = {Constant.SUBCATFUNC_BUILDING_MILL, FARM, Constant.SUBCATFUNC_BUILDING_MINE}
+COW, SHEEP, HORSE, BOAR = (Constant.SUBCATFUNC_UNIT_COW, Constant.SUBCATFUNC_UNIT_SHEEP, Constant.SUBCATFUNC_UNIT_HORSE,
+	Constant.SUBCATFUNC_UNIT_BOAR)
+ANIMALS = {COW, SHEEP, HORSE, BOAR}
+_HOMES = {	# IsoUnit.CanGetInside
+	Constant.ID_BUILDING_RANCH_COW: COW, Constant.ID_BUILDING_RANCH_COW_2: COW, Constant.ID_BUILDING_RANCH_COW_3: COW,
+	Constant.ID_BUILDING_RANCH_SHEEP: SHEEP, Constant.ID_BUILDING_RANCH_SHEEP_2: SHEEP, Constant.ID_BUILDING_RANCH_SHEEP_3: SHEEP,
+	Constant.ID_BUILDING_TROLL_RANCH_BOAR_1: BOAR, Constant.ID_BUILDING_TROLL_RANCH_BOAR_2: BOAR, Constant.ID_BUILDING_TROLL_RANCH_BOAR_3: BOAR,
+	STABLE: HORSE,
+}
+# IsoUnit.updateMove: who takes a horse out of the stable, and what they are then
+RIDERS = {getattr(Constant, "ID_UNIT_" + walking): getattr(Constant, "ID_UNIT_" + riding) for number in range(1, 5)
+	for walking, riding in ((f"ARCHER_{number}", f"ARCHER{number}_MOUNTED"), (f"FOOTMAN_{number}", f"MOUNTED_{number}"))}
 INNER_LAND = (7, 8, 9, 12, 13, 14, 17, 18, 19)	# Base.prepareAvailableGrid
 
 # PopupMarket.<init>: how much of a resource every trade is about
@@ -70,6 +85,16 @@ TOWERS_PER_LAND = 10
 # BuildingWindow: only for "gold members", which templates/play.html turns off
 _VIP = _ids("DIAMOND_CASTLE DRAGONKILLER_CASTLE")
 _SHOP_CATEGORIES = {1, 2, 3, 4, 5, 12}
+
+def price(resource, amount):
+	"""As the web client gets it"""
+	return {"resource": resource, "amount": amount}
+
+def enlarge_price():
+	return int(get_game_config()["globals"]["WAREHOUSE_CAPACITY_INCREASE_PRICE_SINGLE"])
+
+def max_warehouse():
+	return int(get_game_config()["globals"]["WAREHOUSE_MAX_CAPACITY"])
 
 # kinds ----------------------------------------------------------------------------------------------------------------
 # `data` is an item of the game config, its numbers are texts
@@ -134,6 +159,9 @@ def production(data, race):
 def is_worker(data, race):
 	return is_unit(data) and subcat(data) == Constant.SUBCATFUNC_UNIT_PEASANT and is_own_kind(data, race)
 
+def is_animal(data):
+	return is_unit(data) and data["race"] == "n" and subcat(data) in ANIMALS
+
 def is_harvest(data):
 	"""IsoUnit.CanHarvest: trees, stones and gold"""
 	return not is_unit(data) and subcat(data) in HARVEST
@@ -142,12 +170,32 @@ def capacity(data):
 	return max(0, number(data, "unit_capacity"))
 
 def accepts(data, race):
-	"""IsoUnit.CanGetInside. Without what needs special units (ranches, fortress, nursery) or does more with them."""
-	if is_unit(data) or not capacity(data) or int(data["id"]) in _COLLECT_SPECIAL or not is_own_kind(data, race):
+	"""IsoUnit.CanGetInside, a list: only these kinds. Without what does more with them (altars, dragon taming)."""
+	if is_unit(data) or not capacity(data) or not is_own_kind(data, race):
+		return None
+	kind = int(data["id"])
+	if kind in _HOMES or kind in (NURSERY, FORTRESS, MIXER):
+		return list(_accepted_kinds(kind))
+	if kind in _COLLECT_SPECIAL:
 		return None
 	if subcat(data) in _WORKPLACES:
 		return "workers"
 	return "units" if subcat(data) == Constant.SUBCATFUNC_BUILDING_REFUGE or int(data["id"]) == WAREHOUSE else None
+
+@functools.cache
+def _accepted_kinds(building):
+	units = [data for data in get_game_config()["items"] if is_unit(data)]
+	if building == FORTRESS:
+		units = [data for data in units if number(data, "attack_range") > 1 and subcat(data) != Constant.SUBCATFUNC_UNIT_SIEGE]
+	elif building == MIXER:
+		units = [data for data in units if number(data, "breeding_order") > 0]
+	else:
+		units = [data for data in units if is_animal(data) and subcat(data) in (ANIMALS if building == NURSERY else {_HOMES[building]})]
+	return tuple(int(data["id"]) for data in units) + (tuple(RIDERS) if building == STABLE else ())
+
+def home_of(building):
+	"""The function (subcat) of the animals that live in a building of this kind, or None"""
+	return _HOMES.get(building)
 
 def trained_unit(data, race):
 	"""The unit that a building trains, if it has the window for that (RecuadroInfoNew.initializeSelfPortrait)."""
@@ -183,7 +231,7 @@ def window(data, race):
 		return None
 	if subcat(data) == Constant.SUBCATFUNC_BUILDING_MARKET and int(data["id"]) in MARKET_AMOUNTS:
 		return "market"
-	return "unitStorage" if int(data["id"]) == WAREHOUSE else None
+	return {WAREHOUSE: "unitStorage", DRAGONS: "dragons", MONSTERS: "monsters", MIXER: "mixer"}.get(int(data["id"]))
 
 def farm_cost(data):
 	"""Wood to plant a field again after collecting it."""
@@ -224,6 +272,9 @@ def owned_land(town):
 	return [n for n in INNER_LAND if n in pieces]
 
 def is_own(item, data, town):
+	if is_animal(data):
+		# MapInitializer$.repatriarAnimalsEnElMeuTerritori: the save has nothing else that says so
+		return land_number(int(item[1]), int(item[2])) in owned_land(town)
 	return is_own_kind(data, town["race"]) and (is_unit(data) or not is_special(data) and not is_border(item[1], item[2]))
 
 # building -------------------------------------------------------------------------------------------------------------

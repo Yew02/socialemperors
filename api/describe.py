@@ -1,12 +1,9 @@
 """Describes a village in the format of the web client, see webclient/API.md. Changes nothing."""
-from constants import Constant
 from get_game_config import get_game_config, get_item_from_id
 
-from api import rules
-from api.village import MARKET_RESET, MAX_TRADES
-
-def price(resource, amount):
-	return {"resource": resource, "amount": amount}
+from api import daily, goals, nests, packs, rules
+from api.rules import price
+from api.village import MARKET_RESET, MAX_QUEUE, MAX_TRADES
 
 # kinds ----------------------------------------------------------------------------------------------------------------
 
@@ -34,6 +31,7 @@ def kind(data, race):
 			"level": rules.number(following[0], "min_level"),
 		},
 		"worker": rules.is_worker(data, race),
+		"animal": rules.is_animal(data),
 		"harvest": rules.is_harvest(data),
 		"window": rules.window(data, race),
 	}
@@ -52,16 +50,22 @@ def kinds(numbers, race, known=()):
 				waiting.append(result[number]["upgrade"]["kind"])
 	return result
 
+def rewarded_kinds(rewards):
+	return {reward["kind"] for reward in rewards if "kind" in reward}
+
 def named_kinds(status, items):
-	"""Every kind that is named by its number in these. `items`: ItemData"""
+	"""Every kind that is named by its number in these, without the lists of `accepts`. `items`: ItemData"""
 	numbers = {int(number) for number in status["training"]} | {stored["kind"] for stored in status["storage"]}
 	if status["unitStorage"]:
 		numbers |= {stored["kind"] for stored in status["unitStorage"]["units"]}
+	numbers |= {nest["kind"] for nest in (status["dragons"], status["monsters"]) if nest}
+	if status["daily"]:
+		numbers |= rewarded_kinds(reward for day in status["daily"]["days"] for reward in day)
 	for item in items:
 		numbers.add(item["kind"])
 		if item["activity"]:
 			numbers.update(item["activity"]["inside"])
-			if item["activity"]["training"]:
+			if item["activity"]["training"] and item["activity"]["training"]["kind"] is not None:
 				numbers.add(item["activity"]["training"]["kind"])
 	return numbers
 
@@ -86,7 +90,8 @@ def _activity(village, item, data, working):
 	if rules.is_harvest(data):
 		harvest = village.harvests.get((int(item[0]), int(item[1]), int(item[2])))
 		return harvest and {"inside": [kind for kind, _, _ in harvest["workers"]], "capacity": rules.capacity(data),
-			"hours": None, "amount": amount, "helpers": None, "training": None}
+			"hours": None, "amount": amount, "started": harvest["started"],
+			"mix": None, "helpers": None, "training": None}
 	if rules.is_unit(data) or not village.is_own(item, data):
 		return None
 	helpers = _helpers(village, item, data)
@@ -103,6 +108,8 @@ def _activity(village, item, data, working):
 		"capacity": capacity,
 		"hours": hours and [{"choice": choice, "seconds": seconds, "amount": brings} for choice, seconds, brings in hours],
 		"amount": amount,
+		"started": int(item[4]) if working else None,
+		"mix": price("cash", 0) if village.can_mix(item, data) else None,	# only better results have a price in the Flash client
 		"helpers": helpers,
 		"training": training,
 	}
@@ -118,20 +125,22 @@ def _helpers(village, item, data):
 
 def _training(village, item):
 	queue = village.queue(item)
-	if queue is None or int(item[0]) == Constant.ID_BUILDING_SOUL_MIXER:
-		return None	# the soul mixer has its own rules, it is only busy
+	if queue is None:
+		return None
+	ready, in_mixer = int(queue["ts"]) + village.queue_seconds(item, queue), int(item[0]) == rules.MIXER
 	return {
-		"kind": int(queue["unit"]),
+		"kind": None if in_mixer and village.now < ready else int(queue["unit"]),
 		"count": int(queue["amount"]),
+		"limit": 1 if in_mixer else MAX_QUEUE,
 		"started": int(queue["ts"]),
-		"ready": int(queue["ts"]) + village.training_seconds(get_item_from_id(queue["unit"])),
-		"speedUp": price("cash", village.speed_up_price(queue)),
+		"ready": ready,
+		"speedUp": price("cash", village.speed_up_price(item, queue)),
 	}
 
 # status ---------------------------------------------------------------------------------------------------------------
 
-def status(village):
-	"""What commands can change."""
+def status(village, counts=None):
+	"""What commands can change. `counts`: see goals.active"""
 	town, levels = village.town, get_game_config()["levels"]
 	level = int(town["level"])
 	used, limit = village.population()
@@ -154,6 +163,10 @@ def status(village):
 		"land": [rules.land_rect(number) for number in rules.owned_land(town)],
 		"landOffer": _land_offer(village),
 		"market": _market(village),
+		"goals": goals.active(village, counts),
+		"daily": daily.describe(village.save),
+		"dragons": nests.describe(village, "dragons"),
+		"monsters": nests.describe(village, "monsters"),
 	}
 
 def _trainable(village):
@@ -176,7 +189,8 @@ def _stored_price(data):
 
 def _unit_storage(village):
 	warehouse = village.warehouse()
-	return warehouse and {"units": [{"kind": kind, "count": count, "sell": None} for kind, count in warehouse[1].items()], "capacity": warehouse[2]}
+	return warehouse and {"units": [{"kind": kind, "count": count, "sell": None} for kind, count in warehouse[1].items()],
+		"capacity": warehouse[2], "enlarge": price("cash", rules.enlarge_price()) if warehouse[2] < rules.max_warehouse() else None}
 
 def _land_offer(village):
 	offer = village.land_offer()
@@ -236,7 +250,7 @@ def _category(data):
 		return "decorations"
 	return "other"	# wonders
 
-def catalog(save):
+def catalog(save, now):
 	"""Also what needs a higher level: at the end of its category, like in the shop of the Flash client."""
 	town = save["maps"][0]
 
@@ -245,10 +259,16 @@ def catalog(save):
 		locked = level > town["level"]
 		return rules.number(data, "category_id"), locked, level if locked else 0, rules.number(data, "display_order")
 
-	return {"entries": [{
+	entries = [{
 		"kind": {"id": int(data["id"]), **kind(data, town["race"])},
 		"price": {"resource": rules.RESOURCES[data["cost_type"]], "amount": rules.number(data, "cost")},
 		"level": rules.needed_level(data, save),
 		"category": _category(data),
 		"left": rules.left_to_build(data, town),
-	} for data in sorted((data for data in get_game_config()["items"] if rules.is_in_shop(data, town)), key=order)]}
+	} for data in sorted((data for data in get_game_config()["items"] if rules.is_in_shop(data, town)), key=order)]
+	surprises, offers = packs.packs(save, now), packs.offers()
+	numbers = {unit["kind"] for pack in surprises for unit in pack["units"]}
+	for offer in offers:
+		numbers |= rewarded_kinds(offer["rewards"]) | {unit["kind"] for unit in offer["surprise"]}
+		numbers.update(kind for choice in offer["choices"] for kind in choice)
+	return {"entries": entries, "packs": surprises, "offers": offers, "kinds": kinds(numbers, town["race"])}

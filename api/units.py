@@ -1,11 +1,14 @@
 """Commands: work, harvest, collect, helpers and training."""
+import math
+import random
+
 from engine import (add_map_currency, building_activate, map_pop_unit_short, player_push_queue_unit, register_bought_unit,
 	warehouse_add)
 from constants import Constant
-from get_game_config import get_item_from_id
+from get_game_config import get_game_config, get_item_from_id
 
 from api import buildings, describe, rules
-from api.orders import (Refused, add, changed, check_price, check_unit, find, find_building, give, let_out, pay, places_near, ref_key,
+from api.orders import (Refused, add, are_neighbors, changed, check_price, check_unit, find, find_building, give, let_out, pay, places_near, ref_key,
 	remove)
 from api.village import MAX_QUEUE, item_ref
 
@@ -22,7 +25,7 @@ def _find_units(village, refs):
 		found = available.get(ref_key(ref))
 		if not found:
 			raise Refused("notFound")
-		item, data = found.pop(0)
+		item, data = found.pop(next((index for index, entry in enumerate(found) if village.is_own(*entry)), 0))
 		if not rules.is_unit(data) or not village.is_own(item, data):
 			raise Refused("notAllowed")
 		units.append((item, data))
@@ -37,6 +40,12 @@ def enter(village, command):
 	accepts = "workers" if is_harvest else rules.accepts(data, village.race)
 	if accepts is None or accepts == "workers" and not all(rules.is_worker(unit, village.race) for _, unit in units):
 		raise Refused("notAllowed")
+	if type(accepts) is list and not all(int(item[0]) in accepts for item, _ in units):
+		raise Refused("notAllowed")
+	if int(target[0]) == rules.STABLE and any(int(item[0]) in rules.RIDERS for item, _ in units):
+		return _mount(village, target, data, units)
+	if int(target[0]) == rules.NURSERY and len({*village.inside(target), *(int(item[0]) for item, _ in units)}) > 1:
+		raise Refused("notAllowed")	# two of the same kind
 	activity = describe.item_data(village, target, data)["activity"]
 	free = activity["capacity"] - len(activity["inside"]) if activity else rules.capacity(data)
 	if free <= 0:
@@ -50,20 +59,35 @@ def enter(village, command):
 		for item in units:
 			warehouse_add(village.town, item)
 	else:
-		if accepts == "workers" and not village.inside(target):
+		if rules.production(data, village.race) and not village.inside(target):
 			building_activate(target, 0)	# the time starts with the first one, IsoBuilding.PushUnit
 			target[4] = village.now
 		for item in units:
 			remove(village, item)
 			target[6].append(int(item[0]))
+		if int(target[0]) == rules.NURSERY and len(village.inside(target)) == 2:
+			building_activate(target, 0)
+			target[4] = village.now
 	return [*changes, changed(village, target, data)]
+
+def _mount(village, stable, data, units):
+	"""IsoUnit.updateMove: every one takes a horse out of the stable and is a rider then."""
+	if not all(int(item[0]) in rules.RIDERS for item, _ in units) or not village.inside(stable):
+		raise Refused("notAllowed")
+	changes = []
+	for item, _ in units[:len(village.inside(stable))]:
+		rider = rules.RIDERS[int(item[0])]
+		map_pop_unit_short(village.town, stable, village.inside(stable)[0])
+		changes += [remove(village, item), add(village, rider, int(item[1]), int(item[2]), int(item[3]))]
+		village.note("trained", 1, get_item_from_id(rider), rules.STABLE)
+	return [*changes, changed(village, stable, data)]
 
 def leave(village, command):
 	item, data = find(village, command["item"])
 	kind = command["kind"]
 	if rules.is_harvest(data):
 		return _stop_harvest(village, item, data, kind)
-	if rules.is_unit(data) or not village.is_own(item, data) or village.queue(item) or int(item[0]) == Constant.ID_BUILDING_SOUL_MIXER:
+	if rules.is_unit(data) or not village.is_own(item, data) or village.queue(item):
 		raise Refused("notAllowed")
 	if int(item[0]) == rules.WAREHOUSE:
 		if kind is None:
@@ -76,7 +100,8 @@ def leave(village, command):
 	changes = let_out(village, int(item[1]), int(item[2]), units)
 	for unit in units:
 		map_pop_unit_short(village.town, item, unit)
-	if rules.accepts(data, village.race) == "workers" and not village.inside(item):
+	village.note("left", len(units), data)
+	if rules.production(data, village.race) and not village.inside(item):
 		building_activate(item, 0)	# the hours have to be chosen again, IsoBuilding.PopUnit
 		item[4] = village.now
 	return [*changes, changed(village, item, data)]
@@ -93,6 +118,7 @@ def hours(village, command):
 	if village.hours(item, data) is None or command["choice"] not in rules.HOUR_CHOICES:
 		raise Refused("notAllowed")
 	building_activate(item, command["choice"])
+	village.note("hours", rules.HOUR_CHOICES[command["choice"]][0] // 60, data)
 	item[4] = village.now
 	return [changed(village, item, data)]
 
@@ -111,6 +137,7 @@ def collect(village, command):
 
 	pay(village, costs)
 	give(village, data["collect_type"], amount)
+	village.note("collected", 1, data)
 	add_map_currency(village.town, "xp", rules.number(data, "collect_xp"))
 	if rules.is_harvest(data):
 		return _finish_harvest(village, item, data)
@@ -146,6 +173,7 @@ def hire(village, command):
 		item[7]["si"].append("0")
 	if len(item[7]["si"]) >= len(names):
 		del item[7]["si"]
+		village.note("opened", 1, data)
 	return [changed(village, item, data)]
 
 # training -------------------------------------------------------------------------------------------------------------
@@ -175,7 +203,7 @@ def _new_queue_id(village):
 def _find_queue(village, command):
 	item, data = find(village, command["item"])
 	queue = village.queue(item)
-	if queue is None or int(item[0]) == Constant.ID_BUILDING_SOUL_MIXER or not village.is_own(item, data):
+	if queue is None or not village.is_own(item, data):
 		raise Refused("notAllowed")
 	return item, data, queue
 
@@ -186,6 +214,8 @@ def _shorten(village, item, queue):
 
 def cancel_training(village, command):
 	item, data, queue = _find_queue(village, command)
+	if int(item[0]) == rules.MIXER:
+		raise Refused("notAllowed")
 	costs = (queue.get("r") or {}).pop(str(queue["amount"]), None) or village.training_costs(get_item_from_id(queue["unit"]))
 	for resource, amount in costs.items():
 		give(village, resource, amount)
@@ -195,29 +225,125 @@ def cancel_training(village, command):
 def _finish_first(village, item, queue, seconds):
 	"""Not engine.player_pop_queue_unit: it forgets what the last one had cost instead of the first one, and that the next
 	one starts now (the Flash client makes them all at once then, after it was loaded again)."""
+	if int(item[0]) == rules.MIXER:
+		return _finish_mixing(village, item, queue)
 	kind, prices = int(queue["unit"]), queue.get("r") or {}
 	changes = let_out(village, int(item[1]), int(item[2]), [kind])
 	add_map_currency(village.town, "xp", rules.number(get_item_from_id(kind), "xp"))
+	village.note("trained", 1, get_item_from_id(kind), int(item[0]))
 	queue["r"] = {str(int(number) - 1): costs for number, costs in prices.items() if int(number) > 1}
 	queue["ts"] += seconds
 	_shorten(village, item, queue)
 	return changes
 
+def _finish_mixing(village, item, queue):
+	"""PopupSoulMixer.onBtnGet: those who were mixed come out as well."""
+	parents = village.inside(item)
+	changes = let_out(village, int(item[1]), int(item[2]), [int(queue["unit"]), *parents])
+	for unit in parents:
+		map_pop_unit_short(village.town, item, unit)
+	_shorten(village, item, queue)
+	return changes
+
+def _check_mixed(village, item, queue):
+	if int(item[0]) == rules.MIXER and not village.has_room_for(get_item_from_id(queue["unit"])):
+		raise Refused("population")
+
 def finish_training(village, command):
 	item, data, queue = _find_queue(village, command)
-	seconds = village.training_seconds(get_item_from_id(queue["unit"]))
+	seconds = village.queue_seconds(item, queue)
 	if village.now < queue["ts"] + seconds:
 		raise Refused("notReady")
+	_check_mixed(village, item, queue)
 	return [*_finish_first(village, item, queue, seconds), changed(village, item, data)]
 
 def speed_up(village, command):
 	"""Finishes the whole queue, like BuildingQueueData.speedUp"""
 	item, data, queue = _find_queue(village, command)
-	costs = {"c": village.speed_up_price(queue)}
+	costs = {"c": village.speed_up_price(item, queue)}
 	check_price(village, costs)
-	places_near(village, int(item[1]), int(item[2]), int(queue["amount"]))
+	_check_mixed(village, item, queue)
+	places_near(village, int(item[1]), int(item[2]), int(queue["amount"]) + len(village.inside(item)))
 	pay(village, costs)
 	changes = []
 	for _ in range(int(queue["amount"])):
 		changes += _finish_first(village, item, queue, 0)
 	return [*changes, changed(village, item, data)]
+
+# soul mixer -----------------------------------------------------------------------------------------------------------
+
+# PopupSoulMixer.checkLegacy
+_LEGACY = {Constant.ID_UNIT_GALAXY_DRAGON, Constant.ID_UNIT_RAINBOW_DRAGON, Constant.ID_UNIT_CRYSTAL_DRAGON, Constant.ID_UNIT_INFERNAL_DRAGON}
+_LEGACY_LEVEL = 20
+
+def _mixed(parents):
+	"""PopupSoulMixer.generateResultUnit: the first one that is a bit stronger than the parents, with some luck"""
+	units = sorted((rules.number(data, "breeding_order"), int(data["id"])) for data in get_game_config()["items"]
+		if rules.is_unit(data) and rules.number(data, "breeding_order") > 0)
+	powers = [rules.number(get_item_from_id(unit), "breeding_order") for unit in parents]
+	power = max(10, math.ceil(min(powers) * 0.3 + max(powers) * 0.7)) + random.randrange(12)
+	if power == max(powers):
+		power += 1
+	if power > 400:
+		power = random.randrange(400, max(401, units[-1][0]))
+	return next((kind for order, kind in units if kind not in parents and order >= power), units[-1][1])
+
+def mix(village, command):
+	"""The result is known from the beginning, like in the save of the Flash client."""
+	item, data = find_building(village, command["item"])
+	if not village.can_mix(item, data):
+		raise Refused("notAllowed")
+	parents, level = village.inside(item), village.town["level"]
+	if level < get_game_config()["globals"]["SOUL_MIXER_MIN_LEVEL"] or level < _LEGACY_LEVEL and _LEGACY.intersection(parents):
+		raise Refused("level")
+	kind = _mixed(parents)
+	if village.is_unit_limit_reached(get_item_from_id(kind)):
+		raise Refused("limit")
+	player_push_queue_unit(village.save, item, kind, _new_queue_id(village), True)
+	village.queue(item)["ts"] = village.now
+	village.note("mixed", 1)
+	return [changed(village, item, data)]
+
+# animals --------------------------------------------------------------------------------------------------------------
+
+def capture(village, command):
+	"""IsoEngine: a caught animal walks to its ranch or to the town hall. It only stays with the player if it is on own
+	land, because the save has nothing else that says so. So it is brought there at once."""
+	unit, unit_data = _find_units(village, [command["unit"]])[0]
+	target, data = next(((item, data) for item, data in village.items()
+		if item_ref(item) == ref_key(command["target"]) and not village.is_own(item, data)), (None, None))
+	if target is None:
+		raise Refused("notFound")
+	if not rules.is_animal(data) or not are_neighbors(unit, unit_data, target, data):
+		raise Refused("notAllowed")
+	place = _place_at_home(village, data)
+	if place is None:
+		raise Refused("occupied")
+	before = describe.item_ref(target)
+	target[1:3] = place
+	village.note("captured", 1, data)
+	return [changed(village, target, data, before)]
+
+def _place_at_home(village, data):
+	owned = set(rules.owned_land(village.town))
+	homes = [(rules.home_of(int(item[0])) != rules.subcat(data), int(item[1]), int(item[2])) for item, building in village.items()
+		if not rules.is_unit(building) and village.is_own(item, building)
+		and (rules.home_of(int(item[0])) == rules.subcat(data) or rules.subcat(building) == rules.TOWN_HALL)]
+	land = [rules.land_rect(number) for number in sorted(owned)]
+	_, x, y = min(homes) if homes else (0, land[0]["x"] + 10, land[0]["y"] + 10) if land else (0, 50, 50)
+	return next((tile for tile in village.free_tiles(x, y) if rules.land_number(*tile) in owned), None)
+
+def breed(village):
+	"""IsoElement.collect of the nursery: two animals of a kind get a young one. Here it comes without a click, because a
+	nursery brings no resource."""
+	changes, data = [], get_item_from_id(rules.NURSERY)
+	for item, _ in village.own_buildings((rules.NURSERY,)):
+		inside = village.inside(item)
+		if len(inside) != 2 or inside[0] != inside[1] or village.is_unfinished(item) or village.now < int(item[4]) + rules.number(data, "activation"):
+			continue
+		place = next(village.free_tiles(int(item[1]), int(item[2])), None)
+		if place:
+			item[4] = village.now
+			add_map_currency(village.town, "xp", rules.number(data, "collect_xp"))
+			changes.append(add(village, inside[0], *place))
+	return changes

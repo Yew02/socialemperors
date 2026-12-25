@@ -1,0 +1,89 @@
+"""Commands: daily reward, goals, packs, offers and nests."""
+from api import daily, goals, nests, packs
+from api.orders import TYPES, Refused, check_price, pay, reward
+from api.packs import stored
+
+def claim_daily(village, command):
+	claimed = daily.claim(village.save, village.now)
+	if claimed is None:
+		raise Refused("notReady")
+	units, everything = claimed
+	reward(village, units)	# the others were given already
+	village.got = everything
+	return []
+
+def skip_goal(village, command):
+	"""GoalsManager.CAN_PAY_FOR_GOALS is false."""
+	raise Refused("notAllowed")
+
+def did(village, command):
+	if goals.is_watched(village, command["watch"]):
+		village.note(command["watch"], command["count"])
+	return []
+
+def buy_pack(village, command):
+	"""Not op.cmd_buy_unit_pack: there the Flash client chooses the units, with random numbers that wait for it."""
+	pack, count = packs.find(village.save, village.now, command["id"]), command["count"]
+	if pack is None:
+		raise Refused("notFound")
+	if village.town["level"] < int(pack["min_level"]):
+		raise Refused("level")
+	left = packs.left(village.save, pack)
+	if count > packs.max_count() or left is not None and count > left:
+		raise Refused("limit")
+	costs = packs.costs(pack, count)
+	check_price(village, costs)
+	pay(village, costs)
+	bought = village.save["privateState"]["unitPacks"]
+	bought[str(pack["id"])] = int(bought.get(str(pack["id"]), 0)) + count
+	reward(village, stored(packs.draw(pack, count)))
+	return []
+
+def buy_offer(village, command):
+	offer, picks = next((offer for offer in packs.offers() if offer["id"] == command["id"]), None), command["picks"]
+	if offer is None:
+		raise Refused("notFound")
+	if len(picks) != len(offer["choices"]) or any(pick not in choice for pick, choice in zip(picks, offer["choices"])):
+		raise Refused("notAllowed")
+	costs = {"c": offer["price"]["amount"]}
+	check_price(village, costs)
+	pay(village, costs)
+	reward(village, packs.open_offer(offer, picks))
+	return []
+
+def nest(village, command):
+	"""op._cmd_*_nest trust the Flash client with the price and the time."""
+	state, order = nests.Nest(village, command["nest"]), command["do"]
+	if not state.exists or state.active == (order == "activate"):
+		raise Refused("notAllowed")
+	if order == "activate":
+		resource = TYPES.get(command["resource"])
+		if resource not in state.costs:
+			raise Refused("notAllowed")
+		costs = {resource: state.costs[resource]}
+		check_price(village, costs)
+		pay(village, costs)
+		state.set(flag=1, num=0, step=0, ts=0)
+	elif order == "take":
+		if state.step < nests.STEPS or state.ready:
+			raise Refused("notReady")
+		reward(village, [{"kind": state.take(), "count": 1}])
+	elif order == "skip":
+		if not state.ready:
+			raise Refused("notAllowed")
+		costs = {"c": state.skip}
+		check_price(village, costs)
+		pay(village, costs)
+		state.set(ts=0)
+		if state.step < nests.STEPS:
+			_look_after(village, state)
+	else:
+		if state.ready or state.step >= nests.STEPS:
+			raise Refused("notReady" if state.ready else "notAllowed")
+		_look_after(village, state)
+	return []
+
+def _look_after(village, state):
+	state.set(step=state.step + 1, ts=village.now)
+	if state.name == "dragon":
+		village.note("fed", 1)

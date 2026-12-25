@@ -53,7 +53,7 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | `skipGoal` | an active goal, price | the goal is finished |
 | `did` | an active goal with this `watch` | counts for it, otherwise nothing happens |
 | `buyPack`, `buyOffer` | price, level, how many are left | units go to the storage, `got` says what was in it |
-| `mix` | two units inside, price | they are gone, `training` runs with `kind` null until the new one is ready |
+| `mix` | two units inside, price, level | `training` runs with `kind` null; the two stay inside and come out together with the new one, like in Flash |
 | `nest` | see `Nest` | `take`: the unit goes to the storage, the next one can be looked after |
 
 A change of the level belongs to the answer of the command that brought the xp (`levels`), with the reward.
@@ -86,6 +86,14 @@ Small picture of a kind for the user interface. 404 if there is none.
 - A harvest lives only in the memory of the session. In the save the workers stand next to the tree, Flash would lose them inside.
 - `activity` is null for enemies and neutral buildings. A building that trains is not `own`, but has an `activity` and takes the commands of training.
 - `kinds` also has what a kind trains and what it can be upgraded to.
+
+- `own` of an animal depends on where it stands: on own land it belongs to the player. `capture` moves it there at once.
+- In a stable a footman or archer takes a horse and becomes a rider.
+- A nursery brings no resource: `ready` is null, the young animal comes out by itself with the next command or `open`.
+- At most 8 packs at once, more is refused with `limit`.
+- `skipGoal` is always refused: the game does not sell goals (`CAN_PAY_FOR_GOALS`).
+- The progress of goals is in `webGoals` of the save, Flash never sees it and keeps its own in memory.
+- The numbers in `accepts` are not in `kinds`, the lists can be long.
 
 ## Differences to the Flash client
 

@@ -1,11 +1,16 @@
 """The files of the web client, for server.py and webclient/serve.py."""
 import os
 
-from flask import request, send_from_directory
+from flask import abort, request, send_from_directory
+
+from get_game_config import get_game_config
 
 _REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WEBCLIENT = os.path.join(_REPO, "webclient")
 THUMBS = os.path.join(_REPO, "assets", "buildingthumbs")
+_GOALS = os.path.join(_REPO, "assets", "images_new")
+_PACKS = os.path.join(_REPO, "assets", "externalized", "UnitPacks", "buttons")
+_DAILY = os.path.join(_REPO, "assets", "externalized", "DailyBonus", "imgs")
 
 # send_from_directory answers 404 if a path leaves the folder
 
@@ -32,3 +37,16 @@ def thumbnail(image):
 	if not os.path.exists(os.path.join(THUMBS, name)):
 		name = image + ".png"
 	return send_from_directory(THUMBS, name, max_age=24 * 3600)
+
+_pictures = {}	# name -> folder
+
+def picture(name):
+	"""Of goals, people, packs and daily rewards. Only names that are in the config."""
+	if not _pictures:
+		config = get_game_config()
+		_pictures.update({str(goal[key]): _GOALS for goal in config["goals"] for key in ("image", "characters")})
+		_pictures.update({str(pack["img"]): _PACKS for pack in config["unit_packs"]})
+		_pictures.update({str(day["img"]): _DAILY for day in config["daily_bonus"]})
+	if name not in _pictures:
+		abort(404)
+	return send_from_directory(_pictures[name], name, max_age=24 * 3600)

@@ -44,10 +44,14 @@ class TestServe(unittest.TestCase):
 			village = answer["village"]
 			self.assertEqual((answer["session"], village["player"]["id"], village["readOnly"]), ("", expected, True))
 			self.assertEqual(village["items"], [{"kind": 26, "x": 52, "y": 51, "orientation": 1, "ready": None, "own": True,
-				"activity": {"inside": [], "capacity": 0, "hours": None, "amount": None, "helpers": None, "training": None}}])	# unknown items are skipped
+				"activity": {"inside": [], "capacity": 0, "hours": None, "amount": None, "started": None, "mix": None, "helpers": None, "training": None}}])	# unknown items are skipped
 			self.assertEqual((village["population"], village["storage"], village["market"]), ({"used": 0, "limit": 5}, [], None))
 			self.assertEqual((village["kinds"]["26"]["width"], village["kinds"]["26"]["unit"]), (4, False))
-			self.assertTrue(self.client.get("/api/catalog?player=" + player).json["entries"])
+			self.assertEqual((village["daily"], village["dragons"], len(village["goals"])), (None, None, 15 + 3))
+			catalog = self.client.get("/api/catalog?player=" + player).json
+			self.assertTrue(catalog["entries"] and catalog["packs"] and catalog["offers"])
+		self.assertEqual(self.client.get("/late/api/catalog").json, {"entries": [], "packs": [], "offers": [], "kinds": {}})
+		self.assertEqual(self.client.get("/late/api/pictures/nobody.png").status_code, 404)
 		self.assertEqual(self.client.post("/api/open", json={"player": "nobody"}).status_code, 404)
 		self.assertEqual(self.client.post("/api/command", json={}).json["reason"], "readOnly")
 		self.assertEqual(self.client.get("/village.json").json["items"], [[26, 52, 51, 1]])

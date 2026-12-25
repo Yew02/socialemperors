@@ -73,6 +73,10 @@ def late_village(items, has_atlas, units=200, buildings=100, each=3):
 		"unitStorage": None,
 		"landOffer": None,
 		"market": None,
+		"goals": [],
+		"daily": None,
+		"dragons": None,
+		"monsters": None,
 		"time": int(time.time()),
 		"land": [{"x": 0, "y": 0, "width": rules.MAP_SIZE, "height": rules.MAP_SIZE}],
 		"items": [{"kind": int(item["id"]), "x": chance.randrange(5, 95), "y": chance.randrange(5, 95), "orientation": 0, "ready": None, "own": True, "activity": None}
@@ -110,11 +114,11 @@ def open_late_village():
 
 @app.route("/api/catalog")
 def catalog():
-	return describe.catalog(find_save(request.args.get("player", "")))
+	return describe.catalog(find_save(request.args.get("player", "")), int(time.time()))
 
 @app.route("/late/api/catalog")
 def late_catalog():
-	return {"entries": []}
+	return {"entries": [], "packs": [], "offers": [], "kinds": {}}
 
 @app.route("/api/command", methods=["POST"])
 @app.route("/late/api/command", methods=["POST"])
@@ -125,6 +129,11 @@ def command():
 @app.route("/late/api/thumbs/<image>.jpg")
 def thumbnail(image):
 	return files.thumbnail(image)
+
+@app.route("/api/pictures/<name>")
+@app.route("/late/api/pictures/<name>")
+def picture(name):
+	return files.picture(name)
 
 # pages ----------------------------------------------------------------------------------------------------------------
 
