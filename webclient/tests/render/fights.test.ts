@@ -5,6 +5,7 @@ import { pictureName, PICTURES } from "../../src/render/effects.ts";
 import { canFall, visibility } from "../../src/render/fallen.ts";
 import { curveHeight, flightAt } from "../../src/render/projectiles.ts";
 import { barPart, cameraPart, thingAlpha } from "../../src/render/scene.ts";
+import { LOOKS } from "../../src/render/sights.ts";
 import { signOf } from "../../src/render/signs.ts";
 import { makeKind } from "./fixtures.ts";
 import { ThingView } from "../../src/render/thingView.ts";
@@ -33,6 +34,19 @@ test("names of projectiles", () => {
 	expect(["arrow", "p.rock", "p.unheard", "toString"].map(pictureName)).toEqual(["arrow", "rock", "arrow", "arrow"]);
 	for (const [name, { frames }] of Object.entries(PICTURES)) expect(frames.length, name).toBeGreaterThan(0);
 	for (const name of ["fire1", "fire2", "fire3", "fire4"]) expect(PICTURES[name]!.frames.length).toBeGreaterThan(1);
+});
+
+test("every special attack and ailment has a picture", () => {
+	for (const name of [...Object.values(LOOKS).map(({ picture }) => picture), "burning", "poisoned", "electrified"]) expect(PICTURES[name], name).toBeDefined();
+});
+
+test("who is thrown is higher, but not behind others", () => {
+	const thing = { kind: makeKind({ unit: true }), x: 4, y: 6, orientation: 0, direction: 0 as const, mirrored: false, animation: 0, lift: 0 };
+	const view = new ThingView(thing, {} as PixiAtlas);
+	expect([view.move(), view.move()]).toEqual([true, false]);
+	const { x, y } = view;
+	thing.lift = 100;
+	expect([view.move(), view.x, view.y]).toEqual([true, x, y - 100]);
 });
 
 test("whose life is shown", () => {

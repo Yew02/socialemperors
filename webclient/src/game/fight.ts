@@ -1,12 +1,17 @@
 // Who attacks whom, and what comes out of it. The rules are in webclient/FIGHTS.md, they are those of the Flash client.
 import { LOW_LIFE } from "./bosses.ts";
-import type { Bosses } from "./bosses.ts";
-import { tileAt } from "./grid.ts";
+import { Conditions } from "./conditions.ts";
+import { SIZE, tileAt } from "./grid.ts";
+import { UnitSkills } from "./skills.ts";
+import { passTime, specialOf, SpecialState } from "./specials.ts";
 import { ATTACK, Unit } from "./units.ts";
+import type { Act, Battle } from "./battle.ts";
+import type { Bosses } from "./bosses.ts";
 import type { Footprint } from "./grid.ts";
 import type { Path, Pathfinder } from "./path.ts";
 import type { Building, Entity, Random } from "./units.ts";
-import type { GameEvent, Watch } from "./types.ts";
+import type { Special } from "./specials.ts";
+import type { GameEvent, Kind, Sight, Watch } from "./types.ts";
 
 const TICK = 1 / 30;	// seconds
 const SIGHT = 10;	// tiles
@@ -18,6 +23,9 @@ const GIVE_UP = 5;	// seconds before a target that nobody can get to is tried ag
 const REPAIR = 25;	// life for every LOOK
 const MOST_SEARCHES = 6;	// targets per update that ways are searched to, the others come next
 const ESCAPE = 1.5;	// tiles that a target can get away from a projectile
+const ANGRY = 1.5;	// times the damage
+const SPECIAL = 6;	// animation of the first special attack
+const FAR = 12;	// tiles, for a free place
 const ALARM = 30, ALARM_DAMAGE = 50;
 const TOO_MANY = 2;	// attackers for every soldier
 
@@ -55,7 +63,8 @@ interface Fighter {
 	nextLook: number;
 	nextAttack: number;
 	nextWay: number;
-	frozenUntil: number;
+	readonly special: Special | null;
+	readonly state: SpecialState;
 	/** Nobody can get there, until then. */
 	avoided: Entity | null;
 	avoidedUntil: number;
@@ -63,7 +72,10 @@ interface Fighter {
 	readonly homeY: number;
 }
 
-interface Shot { readonly from: Entity; readonly to: Entity; readonly x: number; readonly y: number; readonly at: number }
+interface Shot { readonly from: Entity; readonly to: Entity; readonly x: number; readonly y: number; readonly at: number; readonly attack: number }
+
+/** A special attack that a unit is doing. */
+interface Acting { readonly act: Act; readonly begun: number; loop: number; next: number }
 
 export interface FightWorld {
 	readonly things: ReadonlyMap<number, Entity>;
@@ -79,11 +91,21 @@ export interface FightWorld {
 	/** An own unit stands still after a fight, perhaps not where the server has it. */
 	readonly settled: (unit: Unit) => void;
 	readonly bosses: Pick<Bosses, "behavior" | "isSafe" | "leave">;
+	/** A new unit of the same side, that the server does not know. */
+	readonly summon: (by: Unit, kind: number, x: number, y: number) => Unit | null;
+	/** Away without dying. */
+	readonly dismiss: (unit: Unit) => void;
 	readonly did: (watch: Watch) => void;
 }
 
-export class Fights {
+export class Fights implements Battle {
+	readonly random: Random;
+	readonly conditions: Conditions;
 	readonly #world: FightWorld;
+	readonly #skills = new Map<Unit, UnitSkills>();
+	readonly #acting = new Map<Unit, Acting>();
+	readonly #summoned = new Map<Unit, Unit[]>();	// by whom
+	#later: { readonly at: number; readonly happens: () => void }[] = [];
 	readonly #fighters = new Map<Entity, Fighter>();
 	#shots: Shot[] = [];
 	#clock = 0;
@@ -91,22 +113,61 @@ export class Fights {
 	#hurt = 0;	// damage since the last alarm
 	#nextAlarm = 0;
 
-	constructor(world: FightWorld) { this.#world = world; }
+	constructor(world: FightWorld) {
+		this.#world = world;
+		this.random = world.random;
+		this.conditions = new Conditions({
+			random: world.random, emit: world.emit,
+			hit: (by, to, attack) => this.hit(by, to, attack),
+			friends: (unit, radius, most) => this.friends(unit, unit.x, unit.y, radius, most),
+			freePlace: (kind, x, y) => this.#freePlace(kind, x, y),
+			isActing: unit => this.#acting.has(unit) && !this.#acting.get(unit)!.act.moves,
+			stop: unit => {
+				const fighter = this.#fighters.get(unit);
+				unit.halt();
+				if (fighter) fighter.chasing = fighter.busy = false;
+				this.#calm(unit);
+			},
+			landed: unit => {
+				const fighter = this.#fighters.get(unit);
+				if (fighter) fighter.nextWay = 0;
+				if (unit.own) world.settled(unit);
+			},
+		});
+	}
 
 	add(thing: Entity) {
 		const { fights } = thing.kind;
 		if (fights === null && !thing.kind.unit && !thing.enemy) return;
 		const chance = (most: number) => fights === null ? 0 : this.#world.random() * most;	// so that a group does not act at the same moment
+		if (thing instanceof Unit && thing.own && !thing.skills) {
+			const skills = UnitSkills.of(thing);
+			if (skills) this.#skills.set(thing, skills);
+			thing.skills = skills;
+		}
 		this.#fighters.set(thing, {
 			target: null, ordered: false, busy: false, chasing: false, repairing: false,
 			nextLook: this.#clock + chance(LOOK), nextAttack: this.#clock + chance(FIRST_DELAY),
-			nextWay: 0, frozenUntil: 0, avoided: null, avoidedUntil: 0, homeX: thing.x, homeY: thing.y,
+			nextWay: 0, special: thing.kind.unit ? specialOf(thing.kind.id) : null, state: new SpecialState(), avoided: null, avoidedUntil: 0, homeX: thing.x, homeY: thing.y,
 		});
 	}
 
-	remove(thing: Entity) { this.#fighters.delete(thing); }
+	remove(thing: Entity) {
+		this.#fighters.delete(thing);
+		this.conditions.forget(thing);
+		if (!(thing instanceof Unit)) return;
+		this.#skills.delete(thing);
+		this.#acting.delete(thing);
+	}
 
-	isFrozen(thing: Entity) { return (this.#fighters.get(thing)?.frozenUntil ?? 0) > this.#clock; }
+	/** It can not walk: something is done to it, or it is busy with a special attack. */
+	isStuck(unit: Unit) { return this.conditions.isHelpless(unit) || this.#acting.has(unit) && !this.#acting.get(unit)!.act.moves; }
+
+	/** The player clicked a skill. */
+	use(unit: Unit, number: number | "limit") {
+		const says = this.#skills.get(unit)?.use(number, this, this.#acting.has(unit) || this.conditions.isHelpless(unit));
+		if (says) this.#world.emit({ type: "says", thing: unit, ...says });
+	}
 
 	/** Whether it attacks, repairs or is on the way to do that. */
 	isFighting(thing: Entity) { return !!this.#fighters.get(thing)?.target; }
@@ -178,10 +239,17 @@ export class Fights {
 	update(seconds: number) {
 		this.#clock += seconds;
 		this.#land();
+		this.#doLater();
+		this.conditions.update(this.#clock);
+		for (const skills of this.#skills.values()) skills.update(seconds);
+		for (const [unit, acting] of [...this.#acting]) this.#continue(unit, acting);
 		const chasers = new Map<Entity, Unit[]>();
 		for (const [thing, fighter] of [...this.#fighters]) {
-			if (thing.removed || fighter.frozenUntil > this.#clock) continue;
-			if (thing instanceof Unit) this.#updateUnit(thing, fighter, chasers);
+			if (thing.removed || this.conditions.isHelpless(thing)) continue;
+			if (thing instanceof Unit) {
+				if (fighter.special?.enters) this.#enter(thing, fighter);
+				if (!this.#acting.has(thing)) this.#updateUnit(thing, fighter, chasers, seconds);
+			}
 			else this.#updateTower(thing, fighter);
 		}
 		this.#chase(chasers);
@@ -194,13 +262,13 @@ export class Fights {
 	#updateTower(tower: Building, fighter: Fighter) {
 		if (tower.life <= 0 || this.#clock < fighter.nextAttack || !tower.enemy && !this.#world.isOurs(tower)) return;
 		const { range, interval } = tower.kind, { target } = fighter;
-		const frozen = target && tower.kind.freezes > 0 && this.isFrozen(target);
+		const frozen = target && tower.kind.freezes > 0 && this.conditions.has(target, "frozen");
 		if (!target || frozen || !this.#isValid(tower, fighter, target) || gap(tower, target) > range / 2) fighter.target = this.#find(tower, fighter, range);
 		fighter.nextAttack = this.#clock + (fighter.target ? interval : LOOK / 4);
 		if (fighter.target) this.#strike(tower, fighter.target);
 	}
 
-	#updateUnit(unit: Unit, fighter: Fighter, chasers: Map<Entity, Unit[]>) {
+	#updateUnit(unit: Unit, fighter: Fighter, chasers: Map<Entity, Unit[]>, seconds: number) {
 		if (unit.wandering) return;	// performance tests
 		if (fighter.busy) {
 			if (unit.walking) return;
@@ -228,15 +296,16 @@ export class Fights {
 			}
 			fighter.chasing = false;
 			unit.face(target);
-			unit.animation = ATTACK;
+			const { special, state } = fighter, number = special && !fighter.repairing ? passTime(special, state, seconds, unit, this) : null;
+			unit.animation = number === null ? ATTACK : SPECIAL + number;
 			if (fighter.repairing) this.#repairOn(target, fighter);
 			else if (this.#clock >= fighter.nextAttack) {
 				fighter.nextAttack = this.#clock + kind.interval;
-				this.#strike(unit, target);
+				if (!special?.attacks(unit, target, this, state, number)) this.#strike(unit, target);
 			}
 			return;
 		}
-		if (unit.animation === ATTACK) unit.animation = 0;
+		this.#calm(unit);
 		if (this.#clock < fighter.nextWay || unit.walking && fighter.chasing && !isMoving(target)) return;
 		if (kind.velocity <= 0) return this.#avoid(unit, fighter);
 		const group = chasers.get(target);
@@ -282,9 +351,13 @@ export class Fights {
 
 	#forget(unit: Unit, fighter: Fighter) {
 		if (fighter.chasing && unit.walking) unit.halt();
-		if (unit.animation === ATTACK) unit.animation = 0;
+		this.#calm(unit);
 		fighter.target = null;
 		fighter.ordered = fighter.chasing = fighter.repairing = false;
+	}
+
+	#calm(unit: Unit) {
+		if (!unit.walking && unit.animation >= ATTACK) unit.animation = 0;
 	}
 
 	#rest(unit: Unit) {
@@ -315,11 +388,15 @@ export class Fights {
 		const { projectile, range } = from.kind;
 		if (!projectile || range <= 1) {
 			this.#world.emit({ type: "attack", from, to, projectile: null, seconds: 0 });
-			return this.#hit(from, to);
+			return this.hit(from, to, from.kind.attack);
 		}
+		this.shoot(from, to, projectile, from.kind.attack);
+	}
+
+	shoot(from: Entity, to: Entity, projectile: string, attack: number) {
 		const seconds = flight(projectile, from, to);
 		this.#world.emit({ type: "attack", from, to, projectile, seconds });
-		this.#shots.push({ from, to, x: to.x, y: to.y, at: this.#clock + seconds });
+		this.#shots.push({ from, to, x: to.x, y: to.y, at: this.#clock + seconds, attack });
 	}
 
 	/** Projectiles that arrive. */
@@ -327,11 +404,12 @@ export class Fights {
 		if (!this.#shots.some(({ at }) => at <= this.#clock)) return;
 		const arrived = this.#shots.filter(({ at }) => at <= this.#clock).sort((a, b) => a.at - b.at);
 		this.#shots = this.#shots.filter(({ at }) => at > this.#clock);
-		for (const { from, to, x, y } of arrived) if (!to.removed && to.life > 0 && Math.hypot(to.x - x, to.y - y) <= ESCAPE) this.#hit(from, to);
+		for (const { from, to, x, y, attack } of arrived) if (Math.hypot(to.x - x, to.y - y) <= ESCAPE) this.hit(from, to, attack);
 	}
 
-	#hit(from: Entity, to: Entity) {
-		const { emit, did, died, isOurs } = this.#world;
+	hit(from: Entity, to: Entity, attack: number) {
+		const { emit, did } = this.#world;
+		if (to.removed || to.life <= 0) return;
 		if (from.kind.fights === "healer") {
 			const amount = Math.min(from.kind.attack, to.kind.life - to.life);
 			if (amount <= 0) return;
@@ -340,26 +418,149 @@ export class Fights {
 			if (from.own && !from.kind.unit) did("heal");
 			return;
 		}
-		const { amount, critical } = damage(from.kind, to.kind, this.#world.random);
+		const strength = this.conditions.has(from, "angry") ? attack * ANGRY : attack;
+		const { amount, critical } = damage(strength === from.kind.attack ? from.kind : { ...from.kind, attack: strength }, to.kind, this.random);
+		if (from instanceof Unit) this.#skills.get(from)?.did(amount, this.#clock);
+		this.#hurtBy(from, to, amount, critical);
+	}
+
+	kill(by: Entity, to: Entity) { if (!to.removed && to.life > 0) this.#hurtBy(by, to, to.life, false); }
+
+	#hurtBy(from: Entity, to: Entity, amount: number, critical: boolean) {
+		const { emit, did, died, isOurs } = this.#world;
 		const { bosses } = this.#world, behavior = bosses.behavior(to), low = to.kind.life * LOW_LIFE, before = to.life;
 		if (!bosses.isSafe(to)) to.life = Math.max(behavior === "flees" ? 1 : 0, before - amount);
 		if ((behavior === "flees" || behavior === "surrenders") && before >= low && to.life < low && to.life > 0) bosses.leave(to);
 		emit({ type: "life", thing: to, amount: -amount, critical });
-		if (from.kind.freezes > 0 && to instanceof Unit) this.#freeze(to, from.kind.freezes);
+		if (from.kind.freezes > 0 && to.life > 0) this.conditions.add(to, "frozen", from, 0, 1, from.kind.freezes);
 		if (!to.enemy) this.#warn(to, amount);
 		if (to.life > 0 || !to.kind.unit && !to.enemy) {
 			if (to.life > 0) this.#answer(to, from);
 			return;
 		}
 		if (to.kind.fights === "tower" && from.own && from.kind.projectile === "largeArrow" && from.kind.siege) did("scorpion");
-		if (to.enemy || isOurs(to)) died(to);
+		if (!to.enemy && !isOurs(to)) return;
+		if (to instanceof Unit) this.#fighters.get(to)?.special?.died?.(to, this);
+		died(to);
 	}
 
-	#freeze(unit: Unit, seconds: number) {
-		const fighter = this.#fighters.get(unit);
-		if (!fighter) return;
-		fighter.frozenUntil = this.#clock + seconds;
-		if (unit.animation === ATTACK) unit.animation = 0;
+	heal(unit: Entity, amount: number) {
+		const healed = Math.min(amount, unit.kind.life - unit.life);
+		if (unit.removed || healed <= 0) return;
+		unit.life += healed;
+		this.#world.emit({ type: "life", thing: unit, amount: healed, critical: false });
+	}
+
+	// ---- special attacks ----
+
+	enemies(of: Entity, x: number, y: number, radius: number, most: number) {
+		return this.#around(x, y, radius, most, other => this.#canBeAttacked(of, other));
+	}
+
+	friends(of: Entity, x: number, y: number, radius: number, most: number) {
+		return this.#around(x, y, radius, most, other => other !== of && other.life > 0 && other.kind.unit && other.enemy === of.enemy && (of.enemy || other.own));
+	}
+
+	/** IsoEngine.getNearestUnits */
+	#around(x: number, y: number, radius: number, most: number, fits: (other: Entity) => boolean) {
+		const found: { readonly other: Entity; readonly distance: number }[] = [];
+		for (const other of this.#world.things.values()) {
+			const distance = (other.x - x) ** 2 + (other.y - y) ** 2;
+			if (distance <= radius * radius && fits(other)) found.push({ other, distance });
+		}
+		return found.sort((a, b) => a.distance - b.distance).slice(0, most).map(({ other }) => other);
+	}
+
+	aim(of: Unit) {
+		const target = this.#fighters.get(of)?.target;
+		return target && this.#canBeAttacked(of, target) ? target : null;
+	}
+
+	target(of: Unit) {
+		const target = this.aim(of);
+		return target instanceof Unit && gap(of, target) <= of.kind.range ? target : null;
+	}
+
+	throwTo(by: Entity, x: number, y: number, projectile: string) {
+		const seconds = flight(projectile, by, { x, y });
+		this.#world.emit({ type: "throw", from: by, x, y, projectile, seconds });
+		return seconds;
+	}
+
+	perform(unit: Unit, act: Act) {
+		if (!act.moves) this.conditions.isHelpless(unit) || unit.halt();
+		this.#acting.set(unit, { act, begun: this.#clock, loop: 0, next: 0 });
+		this.#pose(unit, act);
+	}
+
+	#pose(unit: Unit, { animation }: Act) {
+		unit.pose = animation;
+		this.#world.emit({ type: "act", thing: unit });
+	}
+
+	#continue(unit: Unit, acting: Acting) {
+		const { act, begun } = acting, { length, fps = 1 / TICK, at, seconds = 0 } = act;
+		while (this.#acting.get(unit) === acting) {
+			const frame = (this.#clock - begun) * fps - acting.loop * length;
+			if (acting.next < at.length) {
+				if (frame < at[acting.next]!) return;
+				acting.next++;
+				act.happens();
+			} else if (frame < length) {
+				return;
+			} else if ((acting.loop + 1) * length / fps < seconds) {
+				acting.loop++;
+				acting.next = 0;
+				this.#pose(unit, act);
+			} else {
+				this.#acting.delete(unit);
+				if (!this.conditions.has(unit, "stunned")) unit.pose = null;
+				act.end?.();
+			}
+		}
+	}
+
+	later(seconds: number, happens: () => void) { this.#later.push({ at: this.#clock + seconds, happens }); }
+
+	#doLater() {
+		const now = this.#later.filter(({ at }) => at <= this.#clock);
+		if (!now.length) return;
+		this.#later = this.#later.filter(({ at }) => at > this.#clock);
+		for (const { happens } of now.sort((a, b) => a.at - b.at)) happens();
+	}
+
+	summon(by: Unit, kind: number, x: number, y: number) {
+		const known = this.#world.summon, place = this.#freePlace(by.kind, x, y), unit = place && known(by, kind, place.x, place.y);
+		if (unit) this.#summoned.set(by, [...this.#living(by), unit]);
+		return unit;
+	}
+
+	#living(by: Unit) { return (this.#summoned.get(by) ?? []).filter(({ removed }) => !removed); }
+
+	summoned(by: Unit, kind: number | null) { return this.#living(by).filter(unit => kind === null || unit.kind.id === kind).length; }
+
+	dismiss(unit: Unit) { if (!unit.removed) this.#world.dismiss(unit); }
+
+	show(sight: Sight, x: number, y: number, size: number) { this.#world.emit({ type: "sight", sight, x, y, size }); }
+
+	/** The nearest tile without a building. */
+	#freePlace(kind: Kind, x: number, y: number) {
+		const { grid } = this.#world.finder, middleX = Math.round(x), middleY = Math.round(y);
+		for (let far = 0; far <= FAR; far++) {
+			for (let dy = -far; dy <= far; dy++) for (let dx = -far; dx <= far; dx += Math.abs(dy) === far ? 1 : Math.max(far * 2, 1)) {
+				const place = { x: middleX + dx, y: middleY + dy };
+				if (place.x >= 0 && place.y >= 0 && place.x < SIZE && place.y < SIZE && grid.hasRoom(kind, place.x, place.y)) return place;
+			}
+		}
+		return null;
+	}
+
+	/** For those who do something on every tile. */
+	#enter(unit: Unit, { special, state }: Fighter) {
+		const tile = `${Math.round(unit.x)} ${Math.round(unit.y)}`;
+		if (tile === state.tile) return;
+		state.tile = tile;
+		special!.enters!(unit, this);
 	}
 
 	#warn({ x, y }: Entity, amount: number) {
@@ -433,7 +634,7 @@ const SPEEDS: Readonly<Record<string, number>> = {	// pixels per tick, Projectil
 };
 const TILE_WIDTH = 108, TILE_HEIGHT = 54;	// pixels, Config.EI_TILE_*
 
-function flight(projectile: string, from: Entity, to: Entity) {
+function flight(projectile: string, from: Entity, to: { readonly x: number; readonly y: number }) {
 	const dx = to.x - from.x, dy = to.y - from.y;
 	const pixels = Math.hypot((dx - dy) * TILE_WIDTH / 2, (dx + dy) * TILE_HEIGHT / 2);
 	return Math.max(TICK, pixels / (SPEEDS[projectile] ?? 30) * TICK);

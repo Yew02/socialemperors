@@ -2,14 +2,14 @@
 import { Application, Container, Graphics } from "pixi.js";
 import { Camera, inside } from "./camera.ts";
 import { FrameStats } from "./frameStats.ts";
-import { LifeBars, Numbers, showFire } from "./damage.ts";
+import { LifeBars, Numbers, showAilments, showFire } from "./damage.ts";
 import { Effects } from "./effects.ts";
 import { Fallen } from "./fallen.ts";
 import { cardName, defaultBudget } from "./graphicsCard.ts";
 import { createGround, drawFootprints, drawForeignLand } from "./ground.ts";
 import { Destination } from "./destination.ts";
 import { Library } from "./library.ts";
-import { tileAt } from "./map.ts";
+import { tileAt, tileX, tileY } from "./map.ts";
 import { lookOf } from "./looks.ts";
 import { Marks } from "./marks.ts";
 import { LARGE_ABOVE, Miniatures, SMALL_BELOW } from "./miniatures.ts";
@@ -21,6 +21,7 @@ import { createGlow } from "./glow.ts";
 import { Previews } from "./previews.ts";
 import { Projectiles } from "./projectiles.ts";
 import { ScenePlayer } from "./scene.ts";
+import { Sights, Words } from "./sights.ts";
 import { progressOf, signOf, Signs } from "./signs.ts";
 import { DYING, ThingView } from "./thingView.ts";
 import type { WebGLRenderer } from "pixi.js";
@@ -35,8 +36,9 @@ const LOOK_AGAIN = 0.15;	// seconds
 const SMALL_BUDGET = 450e6;	// bytes for normal pictures while the small ones are used
 const RELEASED = 20e6;	// bytes per frame at most
 const SECOND = 1000;
-const ATTACK = 2;	// animation
+const ATTACK = 2, SPECIAL = 6;	// animations
 const LARGE_BOSS = 1.2;	// CQuestNeptunoCleopatra
+const BELOW_STATUS = 110;	// px on the screen, words of large units are not higher
 const SHOT = 0.75, HIT = 0.5;	// of the height of the picture: DIST_ALTURA_TIRO and verticalOffset of ProjectileDefinition
 const LONGEST_FRAME = 100;	// ms, animations do not jump after the tab was in the background
 
@@ -62,9 +64,10 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const root = new Container(), foreign = new Graphics(), footprints = new Graphics(), layer = new Container(), boxGraphics = new Graphics();
 	const marks = new Marks(renderer), placement = new PlacementView(), signs = new Signs(), destination = new Destination();
 	const effects = new Effects(), projectiles = new Projectiles(effects), bars = new LifeBars(), numbers = new Numbers();
+	const sights = new Sights(effects), words = new Words();
 	footprints.visible = false;
 	layer.sortableChildren = true;
-	root.addChild(createGround(world.size), foreign, footprints, placement.ground, marks.root, layer, projectiles.root, bars.root, placement.root, signs.root, numbers.root, destination.root);
+	root.addChild(createGround(world.size), foreign, footprints, placement.ground, marks.root, sights.ground, layer, sights.root, projectiles.root, bars.root, placement.root, signs.root, numbers.root, words.root, destination.root);
 	stage.addChild(root, boxGraphics);
 	destination.load().catch((error: unknown) => console.warn("The arrow where units go can not be shown", error));
 	signs.load().catch((error: unknown) => console.warn("The signs above buildings can not be shown", error));
@@ -216,6 +219,11 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		remove(thing);	// if "removed" comes later
 		if (world.scene?.thing.id === thing.id) return;
 		if (view.glows) view.glow(null);
+		if (view.unit) {
+			view.fire?.destroy();	// it does not burn any more
+			view.fire = null;
+			view.root.tint = 0xffffff;
+		}
 		gone.delete(thing.id);
 		if (removed.get(place) === view) removed.delete(place);
 		if (seen(view)) fallen.add(view);
@@ -228,12 +236,22 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		if (projectile === null || !seen(attacker) && !seen(target)) return;
 		projectiles.shoot(projectile, seconds, attacker.x, attacker.y - attacker.height() * SHOT, target.x, target.y - target.height() * HIT);
 	};
+	const throwTo = ({ from, x, y, projectile, seconds }: Extract<GameEvent, { type: "throw" }>) => {
+		const thrower = views.get(from.id);
+		if (thrower) projectiles.shoot(projectile, seconds, thrower.x, thrower.y - thrower.height() * SHOT, tileX(x, y), tileY(x, y));
+	};
 	const stopListening = world.listen(event => {
 		if (event.type === "added") add(event.thing);
 		else if (event.type === "removed") remove(event.thing);
 		else if (event.type === "sent") destination.show(event.x, event.y);
 		else if (event.type === "attack") attack(event);
-		else if (event.type === "life") {
+		else if (event.type === "throw") throwTo(event);
+		else if (event.type === "act") views.get(event.thing.id)?.playOnce(event.thing.animation);
+		else if (event.type === "sight") sights.show(event.sight, event.x, event.y, event.size);
+		else if (event.type === "says") {
+			const view = views.get(event.thing.id);
+			if (view) words.say(event.text, event.refused, view.x, Math.max(view.y - view.height(), camera.worldY(BELOW_STATUS)));
+		} else if (event.type === "life") {
 			const view = views.get(event.thing.id) ?? gone.get(event.thing.id);
 			if (view && seen(view)) numbers.add(event.thing, event.amount, event.critical, view.x, view.y);
 		} else if (event.type === "died") died(event.thing);
@@ -283,6 +301,11 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		if (thing.kind.unit && !small) library.prepare(atlas, distance);
 	};
 
+	/** Its animations are needed at once after a click. */
+	const prepareSkills = ({ atlas }: ThingView, distance: number) => {
+		for (let number = SPECIAL; number < atlas.animations.length; number++) if (atlas.animations[number]) library.near(atlas, number, distance);
+	};
+
 	const drawThings = () => {
 		camera.updateAreas(app.screen.width, app.screen.height);
 		root.position.set(camera.x, camera.y);
@@ -314,6 +337,8 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 				}
 				if (thing.kind.unit) {
 					view.root.alpha = 1;	// a scene can be over before it has faded away
+					showAilments(view, effects, seconds);
+					if (thing.skills && selection.has(thing.id)) prepareSkills(view, distance);
 					if (thing.enemy || thing.life < thing.kind.life) fallen.prepare(view, library, distance);
 					continue;
 				}
@@ -373,6 +398,8 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			signs.update(step);
 			projectiles.update(step);
 			numbers.update(step, camera.zoom);
+			sights.update(step);
+			words.update(step, camera.zoom);
 			destination.update(step, camera.zoom);
 			drawBox();
 			drawLand();
@@ -416,6 +443,8 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			glow?.destroy();
 			projectiles.destroy();
 			numbers.destroy();
+			sights.destroy();
+			words.destroy();
 			for (const view of views.values()) view.fire?.destroy();
 			effects.destroy();
 			destination.destroy();

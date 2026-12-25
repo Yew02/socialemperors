@@ -1212,6 +1212,9 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual([fields(kind, "fights", "projectile", "freezes") for kind in (139, CASTLE, 384, 214)],
 			[("tower", "arrow", 0), ("tower", "cannonBall", 0), ("tower", "snow", 4), ("tower", "lightning", 0)])
 		self.assertEqual([fields(kind, "projectile")[0] for kind in (538, 545, 652, 530, 633)], [None, None, "fireBall", "axes", "royalArrow"])
+		self.assertEqual(fields(2094, "population", "boss", "summons"), (5, False, [2092]))
+		self.assertEqual([fields(kind, "boss")[0] for kind in (SOLDIER, HOUSE)], [False, False])
+		self.assertTrue({"2094", "2092"} <= set(describe.kinds([2094], "h")))	# who can be called is known before that
 		for data in get_game_config()["items"]:	# all can be described
 			kind = describe.kind(data, "h")
 			self.assertTrue(kind["interval"] > 0 or not kind["fights"], data["id"])

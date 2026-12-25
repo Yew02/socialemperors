@@ -3,7 +3,7 @@ import { icon } from "./icons.ts";
 import type { Kind } from "../game/types.ts";
 import type { UiOptions } from "./types.ts";
 
-export type Thumbnail = (kind: Kind, label?: string) => HTMLElement;
+export type Thumbnail = (kind: Pick<Kind, "image" | "unit">, label?: string) => HTMLElement;
 
 /** A picture of a kind that is only loaded when it is nearly visible, or one for all if there is none. */
 export function createThumbnails(address: UiOptions["thumbnail"], signal: AbortSignal): Thumbnail {

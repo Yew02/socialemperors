@@ -1,8 +1,10 @@
-// The pictures of projectiles and fire, made by convert/projectiles.py. There are two pages: what normal units use, and the rest.
+// The pictures of projectiles, fire and special attacks, made by convert/projectiles.py. There are three pages: what normal units use,
+// the other projectiles, and what is seen where a special attack hits.
 // Nothing is loaded before the first fight.
 import { CanvasSource, Rectangle, Texture } from "pixi.js";
 import common from "./original/projectiles.webp";
 import more from "./original/projectiles1.webp";
+import special from "./original/projectiles2.webp";
 import json from "./original/projectiles.json";
 
 interface PictureData {
@@ -34,7 +36,7 @@ export function pictureName(name: string): string {
 }
 
 export class Effects {
-	readonly #files = [common, more];
+	readonly #files = [common, more, special];
 	readonly #sources: (CanvasSource | "loading" | "failed" | undefined)[] = [];
 	readonly #effects = new Map<string, Effect>();
 	#destroyed = false;

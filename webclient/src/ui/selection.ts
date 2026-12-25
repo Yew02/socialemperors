@@ -2,6 +2,7 @@
 import { element, order, setText, tool } from "./dom.ts";
 import { openHours } from "./hours.ts";
 import { icon } from "./icons.ts";
+import { skillsPart } from "./skills.ts";
 import { texts } from "./texts.ts";
 import { trainingPart } from "./training.ts";
 import { openUpgrade } from "./upgrade.ts";
@@ -77,7 +78,7 @@ export function createSelectionPanel(windows: Windows) {
 			store.dataset.tip = texts.store;
 			tools.push(store);
 		}
-		if (kind.sell) tools.push(tool("remove", signal, () => askToSell(thing()), texts.sell));
+		if (kind.sell && !thing().summoned) tools.push(tool("remove", signal, () => askToSell(thing()), texts.sell));
 		const box = element("div", "ui-tools", ...tools);
 		return {
 			nodes: orders && tools.length ? [box] : [],
@@ -96,7 +97,8 @@ export function createSelectionPanel(windows: Windows) {
 		if (kind.trains !== null) parts.push(trainingPart(context));
 		else if (!kind.unit) parts.push(productionPart(context));
 		if (kind.window) parts.push(windowPart(context));
-		if (kind.unit) {
+		if (first.skills && orders) beside.push(skillsPart(context));
+		else if (kind.unit) {
 			const hint = element("p", "ui-walk", texts.walkHint);
 			parts.push({ nodes: [hint], update() {
 				const { own } = context.thing();

@@ -55,7 +55,7 @@ async function setup() {
 	};
 	let last = 0;
 	const add = (image: string, x = 50, y = 50) => {
-		const thing: Writable<Thing> = { id: ++last, kind: kind(image, !BUILDINGS.includes(image)), enemy: false, life: 1, x, y, orientation: 0, direction: 3, mirrored: false, animation: 0, ready: null, own: true, activity: null };
+		const thing: Writable<Thing> = { id: ++last, kind: kind(image, !BUILDINGS.includes(image)), enemy: false, life: 1, x, y, orientation: 0, direction: 3, mirrored: false, animation: 0, ready: null, own: true, activity: null, lift: 0, ailments: [], skills: null, summoned: false };
 		things.set(thing.id, thing);
 		for (const listener of listeners) listener({ type: "added", thing });
 		return thing;

@@ -39,7 +39,7 @@ def kind(data, race):
 	}
 
 def kinds(numbers, race, known=()):
-	"""Of these numbers, what they train and what they can be upgraded to, but not the known ones."""
+	"""Of these numbers, what they train, call and can be upgraded to, but not the known ones."""
 	result, waiting = {}, list(numbers)
 	while waiting:
 		number = str(waiting.pop())
@@ -50,6 +50,7 @@ def kinds(numbers, race, known=()):
 				waiting.append(result[number]["trains"])
 			if result[number]["upgrade"]:
 				waiting.append(result[number]["upgrade"]["kind"])
+			waiting += result[number]["summons"]
 	return result
 
 def rewarded_kinds(rewards):

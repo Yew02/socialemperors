@@ -104,6 +104,7 @@ The rules are in [FIGHTS.md](FIGHTS.md). The client calculates them, the server 
   graveyard like with `cmd_sell` and the reason KILL. Life is not saved, like in the Flash client. The answer never has `notFound`,
   because the client can not take back a fight: what the server does not know (any more) is ignored.
 - `enemy` of an item: not `own`, and not neutral (race `n`). `Kind.projectile`, `fights` and so on come from `api/fights.py`.
+- `Kind.summons`: kinds that a unit can call in a fight, they are in `kinds` too. They are never sent: units that were called are not saved.
 - `did` also takes `repair`, `heal` (healing spring) and `scorpion` (a tower was destroyed by a scorpion).
 
 ## Quests on the map

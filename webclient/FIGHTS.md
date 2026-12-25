@@ -38,6 +38,53 @@ Flash runs with 30 ticks per second. Range and distance are in tiles, the interv
   The limit of 20 tiles in `IA.Update` is only for attacks on other players.
 - Healers (`checkHealerBehaviour`): the weakest own unit in their range, not siege units. `recibirVida`: life + attack, no defense.
 
+## Special attacks of the player (`IsoSpecialUnit`, `LimitDelegate`)
+
+`src/game/skills.ts` has the units, `conditions.ts` what happens to those who are hit, `battle.ts` what both need from the fights.
+
+- Some units have four skills in the panel. Only a click starts them, enemies never use theirs. All four wait together: 24 s, Manticora 25 s.
+  The unit says the name in black, or in red why it is not possible: not ready, no target (a unit in its range), too many minions.
+- During most of them the unit stands still and does not attack; it can walk during the whirlwinds of 2094 and 2016.
+- LIMIT: is filled with the damage the unit does, 2000 is full, at most one hit in 30 ticks counts, and none during the attack itself. It does
+  not wait for the four others. Of the units here only 2094 has one.
+- Minions land around the unit or come out of an egg 4 to 8 tiles ahead. The server never hears of them, they are gone after a reload.
+- "Shared" damage is divided by the number of those who are hit. All damage goes through `calculateDamage`.
+
+| Unit | Skills |
+|---|---|
+| 2094 Elemental Light Colossus | Mega Slash: heals itself by 500. Ultra Fireball: everybody near a line of 13 tiles ahead, push 7, then frozen for 5 s. Hyper Whirlwind: 12 s, up to 10 within 5 tiles, half damage, push 6. God Minions: 3 of 2092, at most 6. LIMIT: up to 15 within 8 tiles, 1.5 times the damage, push 12 |
+| 2016 Electric Dynasty Dragon | Blue Rays: 6 s, a quarter of the damage each. Deadly Rain: kills a unit with up to 350 life, others lose 350. Whirlwind: 8 s, up to 10 within 3 tiles, half damage, electrified for 5 s. Spawn Draggies: at most 3 |
+| 786 Manticora | Tail: half damage and poison (a third, 6 times every 3 s, goes over to neighbours). Shout: half damage, stuns. Earthquake: half damage, push 2. Energy balls: 10 s |
+| 2370 Dark Horror Ancient Dragon | Calls 10 of 2371, 3 of 2372, 2 of 2373, 1 of 2374, never more than that |
+| 2256 Diamonds Savage Dragon | Diamond Block: up to 10 in range, shared, push 5. Crystal Rain. Boomerang: 8 times, up to 20 within 10 tiles, 1.6 shared, push 3. Draggy: at most 3 |
+| 2344 Wolf Ancient Dragon | Berserk Seal: friends in range do 1.5 times the damage for 12 s. X Scratch: 5 times, shared, push 4. Lunatic Explosion: 4 times the damage, shared, push 4. Draggy: at most 3 |
+
+### What happens to units
+
+- Pushed (`pushInAir`): flies away from the attacker for 1 s, 150 px high, to the nearest free tile. Not bosses, and not who is helpless already.
+- Stunned: flies up and lies on the ground, only small units (population below 4, sometimes 6 or 8). Frozen, electrified: can do nothing.
+- Poisoned, burning: lose life again and again.
+
+## Special attacks without an order (`updateAttack`, `animationSpecialUnits`, delegates)
+
+`src/game/specials.ts`, also for enemies. While a unit attacks, a counter runs; after some ticks of normal attacks a special one lasts for
+some ticks, and the function of the unit takes the place of the normal attack. Here the counter stops while the unit walks.
+
+533, 629, 632, 645, 674 whirlwind; 603, 643, 644, 673, 648, 677 wave that stuns; 534, 618, 647, 676 fire ahead; 608-610 only another animation;
+649, 671 Furious Dragon; 652, 691 Merlin; 662 Winged Knight; 722 T-Rex; 727 Water Wizard with the whirlpool 728; 771 Antimatter Wizard; 824 Dragon
+Rider III; 856 Green Phoenix.
+
+### Not ported
+
+- Units inside a Fortress 469 stand on it and shoot (`FortressDelegate`).
+- The LIMIT of the dragons with a rider (2018, 2258, 2346, 2375); their four skills are here.
+- The combo of 2094 with 2350 and 2093 (shorter waiting), the Limit Wizard 883 (LIMIT twice as fast), teleporting, `ElementsManager` (1.35 times
+  the damage between some elements).
+- Some effects are only similar: the wave on the ground, the explosion of the Green Phoenix (a yellow light in Flash).
+- About 540 other kinds with a class or delegate of their own. They fight with normal attacks. From the quests: Golden Golem 665, Giant Viper 668,
+  Evil Mummy 669, Earth Wizard 683 and 690, Stormy Dragon 684, Infernal Kamikaze 686, Rhino Rider 687, Rockdriller 696 and the kinds from 694 to 814
+  that are not above. Then most dragons, titans, gods and riders from 500 to 897, and nearly everything from 2000 on.
+
 ## Buildings
 
 - Towers (211), castles (231), town halls (135, not level I) and the dragon killer (1711) attack every `attack_interval` ticks.
@@ -80,4 +127,5 @@ the whole game: 1 s to get there, the thing disappears, the camera stays, 1 s ba
 - 24, Neptune: below 10% he fades for 1 s (camera stays 3.5 s) and counts as killed. One hit that takes all of his life just kills him.
 - 24 and 25: when the last enemy of a wave is dead, its door fades for 1.5 s (camera stays 2 s in 24 and 3.5 s in 25).
 - 25, Corrupted Ent: hits show their damage, but he loses nothing until the door is gone. The server ignores his death before that too.
-- All others (13, 15, 17, 19, 21, 22, 27) simply die. What they can do as units (Neptune, Balrog, Rockdriller...) are special attacks, not ported.
+- All others (13, 15, 17, 19, 21, 22, 27) simply die. Neptune 678, Balrog 682 and Ent 681 have no
+  special attack in the Flash client. The Rockdriller 696 has one (`IARockdriller`), it is not ported.

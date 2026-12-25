@@ -4,11 +4,11 @@ import { createPointerHandler, keyAction } from "../src/input.ts";
 
 const kind = (unit: boolean, more: Partial<Kind> = {}): Kind => ({
 	id: unit ? 1 : 10, name: "", image: "", unit, width: 1, height: 1, orientations: 1, velocity: 0, life: 1, attack: 0, sell: null, collect: null,
-	defense: 0, range: 1, interval: 1, fights: null, siege: false, freezes: 0, projectile: null,
+	defense: 0, range: 1, interval: 1, fights: null, siege: false, freezes: 0, population: 1, boss: false, summons: [], projectile: null,
 	accepts: null, trains: null, upgrade: null, worker: false, animal: false, home: false, harvest: false, window: null, ...more,
 });
 const thing = (id: number, ofKind: Kind, more: Partial<Thing> = {}): Thing => ({
-	id, kind: ofKind, enemy: false, life: ofKind.life, x: 0, y: 0, orientation: 0, direction: 0, mirrored: false, animation: 0, ready: null, activity: null, own: true, ...more,
+	id, kind: ofKind, enemy: false, life: ofKind.life, x: 0, y: 0, orientation: 0, direction: 0, mirrored: false, animation: 0, lift: 0, ailments: [], skills: null, summoned: false, ready: null, activity: null, own: true, ...more,
 });
 
 const UNIT = 1, HOUSE = 2, READY = 3, READY_NOW = 4, NOT_READY = 5, GONE = 99;

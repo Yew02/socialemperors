@@ -25,7 +25,7 @@ type Failure = Extract<CommandResult, { ok: false }>;
 const REHEARSALS = 20;
 /** After these nothing can be done until the village is opened again. */
 /** Not during a scene. */
-const ORDERS: readonly Action["type"][] = ["walk", "attack", "repair", "enter", "callWorker", "capture"];
+const ORDERS: readonly Action["type"][] = ["walk", "attack", "repair", "enter", "callWorker", "capture", "skill"];
 const FINAL: readonly Refusal[] = ["takenOver", "readOnly", "offline"];
 /** These can be clicked quickly several times. */
 const REPEATED: readonly Order["type"][] = ["train", "hire", "trade", "cancelTraining"];
@@ -241,6 +241,12 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		hasWork: unit => errands.has(unit) || !!queue?.has(job => job.type === "enter" && job.units.includes(unit)),
 		died, bosses,
 		settled: unit => { resting.add(unit); },
+		summon(by, kind, x, y) {
+			const unit = add({ kind, x, y, orientation: 0, ready: null, own: by.own, enemy: by.enemy, activity: null }, false) as Unit | null;
+			if (unit) unit.summoned = true;
+			return unit;
+		},
+		dismiss: unit => { remove(unit); },
 		did: noteDid,
 	});
 
@@ -672,6 +678,12 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				if (target) (action.type === "attack" ? attack : repair)(target);
 				break;
 			}
+			case "skill": {
+				const unit = things.get(action.id), reason = refusal();
+				if (reason) refuse(reason);
+				else if (unit instanceof Unit && unit.own) fights.use(unit, action.skill);
+				break;
+			}
 			case "enlargeStorage": case "claimDaily":
 				order(action.type, null);
 				break;
@@ -778,7 +790,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		update(seconds) {
 			bosses.update(seconds);
 			const isPaused = !!bosses.scene;
-			if (!isPaused) for (const unit of units) if (!fights.isFrozen(unit)) unit.update(seconds, random, grid);
+			if (!isPaused) for (const unit of units) if (!fights.isStuck(unit)) unit.update(seconds, random, grid);
 			if (!queue || closed) return sendEvents();
 			training.update(time(), now(), finishTraining);
 			if (!isPaused) {

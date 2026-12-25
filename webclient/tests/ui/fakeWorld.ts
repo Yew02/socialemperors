@@ -8,7 +8,7 @@ export const EVIL = '<img src=x onerror="alert(1)">';
 
 export const kind = (part: Partial<Kind> = {}): Kind => ({
 	id: 1, name: "Mill I", image: "mill", unit: false, width: 2, height: 3, orientations: 2, velocity: 0, life: 1200, attack: 0,
-	defense: 0, range: 1, interval: 1, fights: null, siege: false, freezes: 0, projectile: null,
+	defense: 0, range: 1, interval: 1, fights: null, siege: false, freezes: 0, population: 1, boss: false, summons: [], projectile: null,
 	sell: { resource: "wood", amount: 5 }, collect: { resource: "food", amount: 250, seconds: 21600 },
 	accepts: null, trains: null, upgrade: null, worker: false, harvest: false, animal: false, home: false, window: null, ...part,
 });
@@ -53,7 +53,7 @@ export function fakeWorld(status: Partial<Status> = {}): FakeWorld {
 		listen(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
 		emit(event) { for (const listener of [...listeners]) listener(event); },
 		put(id, kind, ready = null, own = true) {
-			const thing: Thing = { id, kind, ready, own, enemy: false, life: kind.life, activity: null, x: 5, y: 5, orientation: 0, direction: 0, mirrored: false, animation: 0 };
+			const thing: Thing = { id, kind, ready, own, enemy: false, life: kind.life, activity: null, x: 5, y: 5, orientation: 0, direction: 0, mirrored: false, animation: 0, lift: 0, ailments: [], skills: null, summoned: false };
 			things.set(id, thing);
 			return thing;
 		},

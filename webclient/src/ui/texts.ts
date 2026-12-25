@@ -81,6 +81,7 @@ export interface Texts {
 	readonly attackDamage: string;
 	readonly attackDelay: string;
 	readonly attackRange: string;
+	readonly limitHint: string;
 	readonly speed: string;
 	readonly unitSpeed: string;
 	readonly earns: string;
@@ -364,6 +365,7 @@ export const zhTW: Texts = {
 	attackDamage: "攻擊力",
 	attackDelay: "攻擊間隔",
 	attackRange: "攻擊距離",
+	limitHint: "造成傷害會累積；滿了之後點一下，就會施放必殺技",
 	speed: "速度",
 	unitSpeed: "移動速度",
 	earns: "產出：",
@@ -644,6 +646,7 @@ export const en: Texts = {
 	attackDamage: "Attack Damage",
 	attackDelay: "Attack Delay",
 	attackRange: "Attack Range",
+	limitHint: "Fill bar doing damage. When full, press bar to attack.",
 	speed: "Speed",
 	unitSpeed: "Unit Speed",
 	earns: "Earns:",

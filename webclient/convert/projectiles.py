@@ -1,5 +1,5 @@
 """
-Takes the pictures of what flies in a fight (arrows, rocks, beams) and of burning buildings out of the SWF files of the
+Takes the pictures of what flies in a fight (arrows, rocks, beams), of burning buildings and of special attacks out of the SWF files of the
 Flash client, and writes src/render/original/projectiles.json with its pages.
 
 	python webclient/convert/projectiles.py
@@ -8,7 +8,8 @@ Only needed after something here was changed: the results are part of the source
 assets/fx/p.<name>.swf when it needs it (Projectiles.loadAsset), the fire is the symbol FireMC of the main SWF.
 Uses the same tools as convert.py. Takes about 3 minutes.
 
-There are two pages: what normal units use, and the rest, which is mostly from dragons and other special units.
+There are three pages: what normal units use, the rest, which is mostly from dragons and other special units, and what
+special attacks look like at the place where they hit and on the units that they hit.
 """
 import json
 import os
@@ -28,14 +29,22 @@ TOOLS = os.environ.get("SE_CONVERT_TOOLS", os.path.join(os.path.dirname(REPO), "
 COMMON = set("""arrow fireArrow royalArrow largeArrow largeArrowGold goldArrow elfArrow rock boulder cannonBall fireBall axes destral
 	hugeFire napalm ink snow lightning chorrito chorrazo poisonSpit lightMiniBeam zombieHead lightBeam lightBall necroFire pumpkin
 	crystalBall energyBall spear""".split())
+# name: SWF, symbol, state (None: every state is a frame)
+MAGIC, STATES = os.path.join(REPO, "assets", "swf", "20131010_magicParticles.swf"), os.path.join(REPO, "assets", "swf", "120608_dynamic.swf")
+SIGHTS = {
+	"magicFire": (MAGIC, "MagicParticleMC", 0), "magicFlames": (MAGIC, "MagicParticleMC", 11),
+	"burning": (STATES, "FireUnitMC", 0), "poisoned": (STATES, "PoisonUnitMC", None), "electrified": (STATES, "ElectricityMC", 0),
+	"blastDiamonds": (os.path.join(FX, "b.diamondGrowFromGround.swf"), "b.diamondGrowFromGround", 0),
+	"blastExplosion": (os.path.join(FX, "b.explosion.swf"), "b.explosion", 0), "blastEnergy": (os.path.join(FX, "b.blueEnergy.swf"), "b.blueEnergy", 0),
+}
 UPRIGHT = {"barril", "violetSkull", "iceWhirlwind", "necroTornado"}	# never turned: EightDirectionProjectile and ZeroRotationProjectile
 SIDE = 2	# direction of those that have a picture for each
 
 WIDTH = 2048
 PAD = 2
-QUALITY = [86, 78]	# of a page
+QUALITY = [86, 78, 82]	# of a page
 # of a page: most frames of a picture, largest side, largest side of a beam
-LIMITS = [(8, 220, 400), (3, 110, 190)]
+LIMITS = [(8, 220, 400), (3, 110, 190), (16, 160, 400)]
 FIRES = 4
 
 def render(raw, files):
@@ -113,11 +122,14 @@ def pack(pictures):
 
 def main():
 	names = sorted(name[2:-4] for name in os.listdir(FX) if name.startswith("p.") and name.endswith(".swf"))
-	pages, result = [[], []], {}
+	pages, result = [[], [], []], {}
 	with tempfile.TemporaryDirectory() as raw:
 		fire = os.path.join(raw, "FireMC.swf")	# the name says which symbol it is
 		os.symlink(SWF, fire)
-		render(raw, [fire, *(os.path.join(FX, f"p.{name}.swf") for name in names)])
+		symbols = {os.path.join(raw, symbol + ".swf"): swf for swf, symbol, _ in SIGHTS.values()}
+		for link, swf in symbols.items():
+			os.symlink(swf, link)
+		render(raw, [fire, *symbols, *(os.path.join(FX, f"p.{name}.swf") for name in names)])
 		fps, stages = read(os.path.join(raw, "FireMC"))
 		sources = [(f"fire{i + 1}", fps, stages[i], 0) for i in range(FIRES)]
 		for name in names:
@@ -125,6 +137,9 @@ def main():
 			if os.path.exists(os.path.join(folder, "frames.txt")):
 				fps, states = read(folder)
 				sources.append((name, fps, choose(states, name in UPRIGHT), 0 if name in COMMON else 1))
+		for name, (_, symbol, state) in SIGHTS.items():
+			fps, states = read(os.path.join(raw, symbol))
+			sources.append((name, fps, [frames[0] for frames in states] if state is None else states[state], 2))
 		for name, fps, frames, page in sources:
 			made = picture(name, fps, frames, page)
 			if not made:

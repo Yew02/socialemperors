@@ -53,6 +53,12 @@ export interface Kind {
 	readonly freezes: number;
 	/** What flies to the target, a name in render/projectiles. null: strikes directly */
 	readonly projectile: string | null;
+	/** People it counts as. Only small units can be stunned. */
+	readonly population: number;
+	/** Can not be thrown, stunned or eaten. */
+	readonly boss: boolean;
+	/** Kinds of the units it can call in a fight. */
+	readonly summons: readonly number[];
 	/** What the player gets for selling it, null: can not be sold */
 	readonly sell: Price | null;
 	/** What it produces, null: nothing */
@@ -113,7 +119,31 @@ export interface Thing {
 	readonly enemy: boolean;
 	/** 0 to kind.life. Only this client knows it: everything has its full life after a reload. */
 	readonly life: number;
+	/** px above the ground, of a unit that was thrown into the air */
+	readonly lift: number;
+	readonly ailments: readonly Ailment[];
+	/** null: it has none, or does not belong to the player */
+	readonly skills: Skills | null;
+	/** Called by another unit in a fight: the server does not know it, and it is gone after a reload. */
+	readonly summoned: boolean;
 }
+
+/** frozen, electrified and stunned: it can do nothing. angry: it does more damage */
+export type Ailment = "frozen" | "electrified" | "stunned" | "burning" | "poisoned" | "angry";
+
+/** Special attacks that the player starts in the panel. They are never used without an order. */
+export interface Skills {
+	/** image: for the route of small pictures, like Kind.image */
+	readonly all: readonly { readonly name: string; readonly image: string }[];
+	/** Seconds until the next one is possible, of `cooldown`. All of them wait together, the LIMIT does not. */
+	readonly left: number;
+	readonly cooldown: number;
+	/** Grows with the damage it does. The attack is possible when `value` is `full`. null: it has none */
+	readonly limit: { readonly value: number; readonly full: number } | null;
+}
+
+/** What can be seen of a special attack for a moment, the renderer has a picture for each. */
+export type Sight = "fire" | "flames" | "diamonds" | "explosion" | "wave" | "hole";
 
 // ---- server ----
 
@@ -385,6 +415,8 @@ export type Action =
 	| { readonly type: "attack"; readonly id: number }
 	/** Selected villagers repair an own building. */
 	| { readonly type: "repair"; readonly id: number }
+	/** The number in Skills.all */
+	| { readonly type: "skill"; readonly id: number; readonly skill: number | "limit" }
 	| { readonly type: "mix"; readonly id: number }
 	| { readonly type: "skipGoal"; readonly goal: number }
 	/** Only sent to the server if there is a goal for it. */
@@ -418,6 +450,14 @@ export type GameEvent =
 	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "claimDaily" | "collect"; readonly rewards: readonly Reward[] }
 	/** `from` attacks: its picture is in Thing.animation. With a projectile, `seconds` until it arrives where the target is now. */
 	| { readonly type: "attack"; readonly from: Thing; readonly to: Thing; readonly projectile: string | null; readonly seconds: number }
+	/** The same without a target: it flies to a tile. */
+	| { readonly type: "throw"; readonly from: Thing; readonly x: Tile; readonly y: Tile; readonly projectile: string; readonly seconds: number }
+	/** Thing.animation is a special one now and begins with its first frame. */
+	| { readonly type: "act"; readonly thing: Thing }
+	/** size: tiles around the middle */
+	| { readonly type: "sight"; readonly sight: Sight; readonly x: Tile; readonly y: Tile; readonly size: number }
+	/** Words above a unit: the name of a skill, or why it is not possible now. */
+	| { readonly type: "says"; readonly thing: Thing; readonly text: string; readonly refused: boolean }
 	/** amount < 0: damage, > 0: healed or repaired. The life of a guarded boss stays the same. */
 	| { readonly type: "life"; readonly thing: Thing; readonly amount: number; readonly critical: boolean }
 	/** It is not in `things` any more ("removed" comes too), but its picture can fall down. */

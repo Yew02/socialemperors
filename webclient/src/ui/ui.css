@@ -162,6 +162,20 @@
 .ui-ready { font-size: 12px; font-variant-numeric: tabular-nums; }
 .ui-state { color: #2c5200; }
 .ui-state.ui-bad { color: #a00000; }
+/* The special attacks of a unit. The LIMIT is filled from below, the pictures are dark while they can not be used again. */
+.ui-skills { display: flex; align-items: center; gap: 18px; }
+.ui-skill-list { display: grid; grid-template-columns: repeat(2, 48px); gap: 3px 14px; }
+.ui .ui-skill { position: relative; width: 48px; height: 48.5px; padding: 3px; background: url("./original/portrait-small.webp") 0 0 / 100% 100%; }
+.ui-skill .ui-thumb { width: 42px; height: 42px; }
+.ui-skill:hover .ui-thumb { filter: brightness(1.15); }
+.ui-skill-wait { position: absolute; inset: auto 3px 3.5px; height: 0; max-height: 42px; background: #000; opacity: .75; transition: height .2s linear; }
+.ui .ui-limit { position: relative; width: 37px; height: 83.6px; cursor: default; }
+.ui-limit::before { content: ""; position: absolute; inset: 0; border: 2px solid #7a4a1c; border-radius: 4px; background: linear-gradient(#4a2412, #8a5a28); }
+.ui-limit-fill { position: absolute; inset: 0; background: url("./original/limit.webp") 0 0 / 100% 100%; transition: clip-path .2s linear; }
+.ui-limit-word { position: absolute; inset: 5px 0; display: flex; flex-direction: column; align-items: center; justify-content: space-between; color: #fff; -webkit-text-stroke: 3px #000; paint-order: stroke fill; font: 14px/14px var(--title); }
+.ui .ui-limit[aria-disabled="false"] { cursor: pointer; animation: ui-limit .5s ease-in-out infinite alternate; }
+.ui-limit[aria-disabled="false"]::before { inset: -30.5px -8.8px 0 -11.6px; border: 0; background: url("./original/limit-full.webp") 0 0 / 100% 100%; }
+@keyframes ui-limit { to { filter: brightness(1.25); } }
 .ui-tools { display: grid; grid-auto-flow: column; align-content: center; align-items: center; gap: 4px; }
 .ui-tools:has(> :nth-child(3)) { grid-auto-flow: row; grid-template-columns: repeat(2, auto); gap: 0 4px; }
 .ui-many { grid-template: 18px minmax(0, 1fr) auto / minmax(0, 1fr); }
@@ -218,12 +232,13 @@
 	.ui-badge p { font-size: 17px; }
 	.ui-info-box { max-height: 330px; grid-template: 18px minmax(0, auto) auto / 92px minmax(0, 1fr); row-gap: 4px; }
 	.ui-info-box.ui-many { grid-template: 18px minmax(0, 1fr) auto / minmax(0, 1fr); }
+	.ui-info-box .ui-skills { flex-wrap: wrap; gap: 8px; }
 	.ui-info-box .ui-tools { grid-column: 1 / -1; grid-auto-flow: column; grid-template-columns: none; justify-content: center; gap: 10px; padding-top: 4px; }
 	.ui-dialog { padding-inline: 28px 32px; }
 	.ui-buttons { gap: 0 6px; }
 	.ui-buttons .ui-brown { min-width: 118px; }
 }
 @media (prefers-reduced-motion: reduce) {
-	.ui-more, .ui-less, .ui-info-box { animation: none; }
+	.ui-more, .ui-less, .ui-info-box, .ui .ui-limit { animation: none; }
 	.ui-tool:hover .ui-icon, .ui-build:hover, .ui-close:hover { transform: none !important; }
 }

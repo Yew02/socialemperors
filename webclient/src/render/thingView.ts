@@ -13,7 +13,7 @@ export type PixiAtlas = Atlas<Page, Corners, Clip>;
 export type PixiAnimation = Animation<Page, Corners, Clip>;
 
 /** What is drawn: a thing, or a building that is being placed. */
-export type Subject = Pick<Thing, "kind" | "x" | "y" | "orientation" | "direction" | "mirrored" | "animation">;
+export type Subject = Pick<Thing, "kind" | "x" | "y" | "orientation" | "direction" | "mirrored" | "animation"> & { readonly lift?: number };
 
 /** A small picture that is shown instead of an animation. Everything is relative to the thing. */
 export interface StillOrMoving {
@@ -49,6 +49,7 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 	readonly #offset = Math.random() * 10;	// seconds, so that not all move at the same time
 	#tileX = NaN;
 	#tileY = NaN;
+	#lift = 0;
 	#node: Container | null = null;
 	#small: Sprite | null = null;
 	#state = -1;
@@ -69,12 +70,13 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 
 	/** Returns whether it has moved. */
 	move(): boolean {
-		const { x, y } = this.thing;
-		if (x === this.#tileX && y === this.#tileY) return false;
+		const { x, y, lift = 0 } = this.thing;
+		if (x === this.#tileX && y === this.#tileY && lift === this.#lift) return false;
 		this.#tileX = x;
 		this.#tileY = y;
+		this.#lift = lift;
 		this.x = tileX(x, y);
-		this.y = tileY(x, y);
+		this.y = tileY(x, y) - lift;
 		return true;
 	}
 

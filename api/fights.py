@@ -12,6 +12,12 @@ _TOWERS = {rules.TOWER, Constant.SUBCATFUNC_BUILDING_CASTLE, rules.TOWN_HALL, Co
 # IA.checkHealerBehaviour
 _HEALERS = {Constant.ID_UNIT_CLERIC_HEALER, Constant.ID_UNIT_TROLL_HEALER, Constant.ID_UNIT_ISIS_HEALER, Constant.ID_UNIT_ANGELICAL_SUPER_HEALER}
 
+# Units that a unit can call in a fight: IsoSpecialUnit.spawnMinion*, the delegates. They are never in a save.
+_SUMMONS = {
+	649: (638,), 671: (638,), 727: (728,), 2016: (2017,), 2018: (2017,), 2094: (2092,), 2256: (2257,), 2258: (2257,), 2344: (2345,), 2346: (2345,),
+	2370: (2371, 2372, 2373, 2374), 2375: (2371, 2372, 2373, 2374),
+}
+
 # What flies: IsoUnit.shootProjectil, IsoBuilding.Update and the delegates of the special units (DelegatesManager). The names are those
 # of ProjectilesNames without "p.". All other kinds with a range shoot arrows. None: IsoUnit.updateAttack strikes directly, or the
 # picture of the unit has the whole attack.
@@ -92,4 +98,7 @@ def fields(data):
 		"siege": rules.is_unit(data) and rules.subcat(data) == Constant.SUBCATFUNC_UNIT_SIEGE,
 		"freezes": _FREEZE_SECONDS if kind == Constant.ID_BUILDING_TOWER_ICE else 0,
 		"projectile": _projectiles().get(kind, "arrow") if attacks and reach > 1 and fights != "healer" else None,
+		"population": rules.number(data, "population"),
+		"boss": rules.is_unit(data) and rules.subcat(data) == Constant.SUBCATFUNC_UNIT_BOSS,
+		"summons": list(_SUMMONS.get(kind, ())),
 	}

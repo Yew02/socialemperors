@@ -8,7 +8,7 @@ export type Item = [kind: number, x: number, y: number, orientation?: number, re
 
 export const kind = (unit: boolean, size = 1, more: Partial<Kind> = {}): Omit<Kind, "id"> => ({
 	name: "name", image: "image", unit, width: size, height: size, orientations: unit ? 1 : 2, velocity: unit ? 10 : 0,
-	life: 100, attack: 0, defense: 0, range: 1, interval: 1, fights: null, siege: false, freezes: 0, projectile: null, sell: { resource: "gold", amount: 5 }, collect: null,
+	life: 100, attack: 0, defense: 0, range: 1, interval: 1, fights: null, siege: false, freezes: 0, population: 1, boss: false, summons: [], projectile: null, sell: { resource: "gold", amount: 5 }, collect: null,
 	accepts: null, trains: null, upgrade: null, worker: false, animal: false, home: false, harvest: false, window: null, ...more,
 });
 

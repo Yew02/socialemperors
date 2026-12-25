@@ -117,6 +117,25 @@ export function showFire(view: ThingView, effects: Effects, seconds: number) {
 	fire.anchor.copyFrom(fire.texture.defaultAnchor!);
 	fire.scale.set(effect.scale);
 }
+/** What can be seen of the ailments of a unit, every frame for those on the screen. */
+export function showAilments(view: ThingView, effects: Effects, seconds: number) {
+	const { ailments, id } = view.thing;
+	const tint = ailments.includes("frozen") ? FROZEN : ailments.includes("angry") ? ANGRY : 0xffffff;
+	if (view.root.tint !== tint) view.root.tint = tint;
+	const name = ailments.find(one => one === "burning" || one === "poisoned" || one === "electrified"), effect = name && effects.get(name);
+	if (!effect) {
+		view.fire?.destroy();
+		view.fire = null;
+		return;
+	}
+	const sprite = view.fire ??= view.root.addChild(new Sprite());
+	sprite.texture = effect.textures[Math.floor((seconds + id * 0.37) * effect.fps) % effect.textures.length]!;
+	sprite.anchor.copyFrom(sprite.texture.defaultAnchor!);
+	sprite.scale.set(effect.scale);
+	sprite.alpha = name === "electrified" ? 0.5 : 1;
+}
+const FROZEN = 0x66b3ff, ANGRY = 0xff9080;
+
 const FIRES = ["fire1", "fire2", "fire3", "fire4"];
 
 // ---- numbers ----

@@ -2,12 +2,14 @@
 import { SIZE, tileX, tileY } from "./grid.ts";
 import type { Grid } from "./grid.ts";
 import type { Path } from "./path.ts";
-import type { Activity, AnimationId, Direction, ItemData, ItemRef, Kind, Orientation, Thing, Tile, Time } from "./types.ts";
+import type { Activity, Ailment, AnimationId, Direction, ItemData, ItemRef, Kind, Orientation, Skills, Thing, Tile, Time } from "./types.ts";
 
 export const WALK: AnimationId = 1, ATTACK: AnimationId = 2;
 const SPEED = 0.35;	// tiles per second for a velocity of 1
 const ROAM = 6;	// how far away the next target can be while wandering
 const LARGEST = 4;	// kinds used by addUnits
+
+const AHEAD: readonly (readonly [number, number])[] = [[-1, -1], [0, -1], [1, -1], [1, 0], [1, 1]];	// by Direction
 
 export type Random = () => number;
 export type Entity = Building | Unit;
@@ -15,6 +17,10 @@ export type Entity = Building | Unit;
 export class Building implements Thing {
 	readonly mirrored = false;
 	readonly animation: AnimationId = 0;
+	readonly lift = 0;
+	readonly ailments: readonly Ailment[] = [];
+	readonly skills = null;
+	readonly summoned = false;
 	removed = false;
 	/** How the server knows it. */
 	server: ItemRef;
@@ -45,7 +51,12 @@ export class Building implements Thing {
 export class Unit implements Thing {
 	direction: Direction = 3;
 	mirrored = false;
-	animation: AnimationId = 0;
+	/** Shown instead of everything else, for special attacks and for those who lie on the ground. */
+	pose: AnimationId | null = null;
+	lift = 0;
+	ailments: readonly Ailment[] = [];
+	skills: Skills | null = null;
+	summoned = false;
 	removed = false;
 	/** How the server knows it, not where it is shown. null: only for tests, the server does not know it. */
 	server: ItemRef | null;
@@ -59,6 +70,7 @@ export class Unit implements Thing {
 	activity: Activity | null;
 	wandering = false;
 
+	#animation: AnimationId = 0;
 	#path: Path | null = null;
 	#at = 0;	// index in the path of the point it walks to
 	// The point it walks to, on a path or while wandering
@@ -77,6 +89,9 @@ export class Unit implements Thing {
 		this.life = kind.life;
 		this.activity = item.activity;
 	}
+
+	get animation() { return this.pose ?? this.#animation; }
+	set animation(animation: AnimationId) { this.#animation = animation; }
 
 	get walking() { return this.#path !== null; }
 	/** Where it will stand in the end. */
@@ -109,6 +124,12 @@ export class Unit implements Thing {
 	/** Turns to the middle of something. */
 	face({ x, y, kind }: Pick<Thing, "x" | "y" | "kind">) {
 		this.#look(x - (kind.width - 1) / 2 - this.x + (this.kind.width - 1) / 2, y - (kind.height - 1) / 2 - this.y + (this.kind.height - 1) / 2);
+	}
+
+	/** Tiles per step in the direction it looks to */
+	get ahead(): readonly [number, number] {
+		const [x, y] = AHEAD[this.direction]!;
+		return this.mirrored ? [y, x] : [x, y];
 	}
 
 	/** Does not disturb a unit that walks for the player. */

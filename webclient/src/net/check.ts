@@ -95,8 +95,9 @@ const checkChance = numbersIn(["kind", "chance"]);
 function checkKind(kind: unknown, field: string): asserts kind is Fields {
 	if (!isObject(kind)) wrong(field, "an object");
 	checkTexts(kind, field, ["name", "image"]);
-	checkFlags(kind, field, ["unit", "worker", "animal", "home", "harvest", "siege"]);
-	checkNumbers(kind, field, ["width", "height", "orientations", "velocity", "life", "attack", "defense", "range", "interval", "freezes"]);
+	checkFlags(kind, field, ["unit", "worker", "animal", "home", "harvest", "siege", "boss"]);
+	checkNumbers(kind, field, ["width", "height", "orientations", "velocity", "life", "attack", "defense", "range", "interval", "freezes", "population"]);
+	checkKindNumbers(kind.summons, `${field}.summons`);
 	if (kind.fights !== null && !isOneOf(FIGHTS, kind.fights)) wrong(`${field}.fights`, "a way to fight or null");
 	if (kind.projectile !== null) checkText(kind.projectile, `${field}.projectile`);
 	checkPriceOrNull(kind.sell, `${field}.sell`);

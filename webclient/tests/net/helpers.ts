@@ -8,7 +8,7 @@ type Answer = Response | Error | Promise<Response>;
 export interface Call { readonly url: string; readonly init: RequestInit | undefined; readonly body: any }
 
 export const KIND: Omit<Kind, "id"> = {
-	name: "House", image: "casa1", unit: false, width: 3, height: 3, orientations: 2, velocity: 0, life: 100, attack: 0, defense: 1, range: 0, interval: 1, fights: "tower", siege: false, freezes: 0, projectile: "arrow",
+	name: "House", image: "casa1", unit: false, width: 3, height: 3, orientations: 2, velocity: 0, life: 100, attack: 0, defense: 1, range: 0, interval: 1, fights: "tower", siege: false, freezes: 0, population: 1, boss: false, summons: [], projectile: "arrow",
 	sell: { resource: "gold", amount: 5 }, collect: { resource: "gold", amount: 10, seconds: 60 },
 	accepts: "workers", trains: 1, upgrade: { kind: 1, name: "Big house", price: { resource: "gold", amount: 9 }, level: 2 },
 	worker: false, animal: false, home: false, harvest: false, window: "market",
