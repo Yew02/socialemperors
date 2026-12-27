@@ -167,6 +167,10 @@ PARTS = """
 	sign-key	IconResourcesMC frame=11
 	sign-gem	IconResourcesMC frame=9
 
+	battle		GuiMC/barraAttackArriba frame=3 only=#338,#341
+	select-all	GuiMC/bgBar/btnSelectAll
+	select-specials	GuiMC/bgBar/btnSelectSpecials
+	tool-pointer	GuiMC/bgBar/normalMouse without=btnArrow
 	isle-lock	NewQuestIslandButtonMC/lock
 	isle-plate	NewQuestIslandButtonMC without=lock,stars,enterQuestButton,mcLevelLock
 	isle-star	PopupLoadingQuestMC/star1 frame=2

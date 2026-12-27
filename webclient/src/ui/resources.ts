@@ -49,7 +49,7 @@ export function createResourceBar(badge: HTMLElement) {
 			return { x: left + (token === "xp" ? width / 2 : Math.min(width, height) / 2), y: top + height / 2 };
 		},
 		show(status: Status) {
-			bar.hidden = false;
+			bar.hidden = status.island !== null;	// islands.ts has another one
 			setText(name, status.player?.name || texts.noName);
 			name.title = name.textContent;
 			name.classList.toggle("ui-long", name.title.length > 13);

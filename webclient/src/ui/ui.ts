@@ -109,10 +109,10 @@ export const createUi: CreateUi = (parent, options) => {
 	const notices = createNotices(dialogs, over, options.onReload);
 	const collections = createCollections(windows, async () => options.loadCollections(), () => openUnits(windows));
 	const pieces = createPieces(windows, async () => options.loadCollections());
-	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, islands: () => islands.open(), build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows) }, signal);
+	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, islands: () => islands.open(), retreat: () => islands.retreat(), build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows) }, signal);
 	const quest = createQuest(windows, options, signal);
 	const islands = createIslands(windows, options, reason => notices.refuse(reason), signal);
-	main.append(islands.panel);
+	resources.bar.after(islands.panel);
 	// The scroll at the bottom
 	const dock = element("div", "ui-dock", selection.panel, placement.panel, tools.root, quest.root);
 	dock.hidden = true;

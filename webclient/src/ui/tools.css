@@ -5,6 +5,13 @@
 .ui .ui-box-button { left: 588px; top: 72px; width: 47px; height: 46.5px; background: url("./original/tool-box.webp") 0 0 / 100% 100%; }
 .ui-box-button .ui-word { position: absolute; inset: 7px 0 auto; color: #fff; -webkit-text-stroke: 3px #000; paint-order: stroke fill; font-size: 11px; line-height: 14px; }
 .ui-box-button[aria-pressed="true"] { filter: brightness(1.2); outline: 2px solid #ffe600; }
+.ui .ui-select-all { left: 646px; top: 18px; width: 101px; height: 47px; background: url("./original/select-all.webp") 0 0 / 100% 100%; }
+.ui .ui-select-specials { left: 646px; top: 71px; width: 102px; height: 46px; background: url("./original/select-specials.webp") 0 0 / 100% 100%; }
+.ui-select-all:hover, .ui-select-specials:hover { transform: scale(1.05); }
+.ui .ui-select-all[data-tip], .ui .ui-select-specials[data-tip] { position: absolute; }
+.ui .ui-toolbar [class^="ui-select"][data-tip]:hover::after { left: auto; right: 0; top: auto; bottom: calc(100% + 4px); }
+.ui .ui-retreat { left: 619px; top: -57px; min-width: 121px; min-height: 43px; border-width: 8px 14px 12px; font-size: 15px; }
+.ui .ui-in-battle .ui-mouse-button:not(.ui-on) { background-image: url("./original/tool-pointer.webp"); }
 .ui-menu-mouse { left: 588px; top: 20px; }
 .ui-menu-world { left: 649px; top: 72px; }
 .ui-menu-gift { left: 701px; top: 77px; }
@@ -31,6 +38,7 @@
 	.ui-toolbar { display: flex; align-items: flex-end; gap: 6px; }
 	.ui-toolbar > * { position: relative; left: auto !important; top: auto !important; }
 	.ui-toolbar > .ui-build { order: 1; }
+	.ui .ui-toolbar > [data-tip] { position: relative; }
 	.ui-menu-mouse .ui-pennant { left: 0; transform: none; animation: none; }
 }
 

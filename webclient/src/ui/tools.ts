@@ -4,7 +4,9 @@ import { texts } from "./texts.ts";
 import { withBubble } from "./facts.ts";
 import type { Icon } from "./icons.ts";
 import type { Windows } from "./windows.ts";
-import type { Kind, World } from "../game/types.ts";
+import type { Kind, Thing, World } from "../game/types.ts";
+
+const STRONG = 1000;	// life, IsoEngine.selectSpecialUnits
 
 export interface ToolsOptions {
 	readonly build: () => void;
@@ -13,6 +15,8 @@ export interface ToolsOptions {
 	readonly collections: () => void;
 	readonly pieces: () => void;
 	readonly islands: () => void;
+	/** Ends a battle on an island. */
+	readonly retreat: () => void;
 }
 
 /** All own units outside of buildings, a click selects those of a kind: PopupAllUnits. */
@@ -98,15 +102,14 @@ export function createTools(windows: Windows, options: ToolsOptions, signal: Abo
 	}
 
 	const expand = item("sign", texts.expand, options.land);
-	const fast = item("collect", texts.fastCollect, () => dispatch({ type: "tool", tool: "collect" }));
-	const remove = item("remove", texts.remove, () => dispatch({ type: "tool", tool: "remove" }));
 	const mouse = menu("mouse", texts.mouse, () => {
 		dispatch({ type: "select", ids: [] });	// Base.returnMouse
-		if ((windows.world()?.tool ?? "select") === "select") return false;
+		if ((windows.world()?.tool ?? "select") === "select") return !!windows.world()?.status.island;
 		dispatch({ type: "tool", tool: "select" });
 		return true;
 	},
-		fast, remove,
+		item("collect", texts.fastCollect, () => dispatch({ type: "tool", tool: "collect" })),
+		item("remove", texts.remove, () => dispatch({ type: "tool", tool: "remove" })),
 		item("mouse", texts.multiTool, () => {	// Base.setMouseToInquire
 			dispatch({ type: "tool", tool: "select" });
 			dispatch({ type: "select", ids: [] });
@@ -125,7 +128,20 @@ export function createTools(windows: Windows, options: ToolsOptions, signal: Abo
 	const build = button("ui-build", signal, () => { closeMenus(); options.build(); });	// the word is in the picture
 	build.setAttribute("aria-label", texts.build);
 
-	const root = element("div", "ui-toolbar", mouse.box, build, box, world.box, gifts.box);
+	// IsoEngine.selectAllUnits, selectSpecialUnits
+	const choose = (name: string, label: string, test: (thing: Thing) => boolean) => {
+		const result = button(name, signal, () => {
+			const ids = [...windows.world()?.things.values() ?? []].filter(thing => thing.own && thing.kind.unit && !thing.copy && test(thing)).map(({ id }) => id);
+			dispatch({ type: "tool", tool: "select" });
+			dispatch({ type: "select", ids });
+		});	// the words are in the picture
+		result.setAttribute("aria-label", label);
+		result.dataset.tip = label;
+		return result;
+	};
+	const battle = [choose("ui-select-all", texts.selectAll, () => true), choose("ui-select-specials", texts.selectSpecials, ({ skills, kind }) => !!skills || kind.life > STRONG),
+		button("ui-brown ui-retreat", signal, options.retreat, texts.retreat)];
+	const root = element("div", "ui-toolbar", mouse.box, build, box, world.box, gifts.box, ...battle);
 	root.hidden = true;
 	// A click anywhere else closes them, also one on the map.
 	window.addEventListener("pointerdown", event => {
@@ -142,7 +158,10 @@ export function createTools(windows: Windows, options: ToolsOptions, signal: Abo
 		update(game: World) {
 			root.hidden = game.status.readOnly || game.placement !== null;
 			if (root.hidden) closeMenus();
-			for (const one of [build, world.box, gifts.box, fast, remove]) one.hidden = game.status.island !== null;	// nothing of the village there
+			const { island } = game.status;
+			for (const one of [build, world.box, gifts.box]) one.hidden = island !== null;	// StateAssault: nothing of the village there
+			for (const one of battle) one.hidden = !island || !!island.result;
+			root.classList.toggle("ui-in-battle", island !== null);
 			mouse.toggle.classList.toggle("ui-on", game.tool !== "select");
 			mouse.toggle.setAttribute("aria-label", game.tool === "select" ? texts.mouse : texts.cancel);
 			box.setAttribute("aria-pressed", String(game.tool === "box"));

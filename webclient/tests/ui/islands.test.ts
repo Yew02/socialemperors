@@ -81,12 +81,20 @@ test("the map can be loaded again after an error", async () => {
 });
 
 test("on the island: enemies, retreat and no buttons of the village", async () => {
-	const { find, visible, world, button, actions, text, look } = await open({ island });
+	const { find, visible, world, actions, text, look } = await open({ island });
 	expect(text(".ui-battle")).toContain("3 enemies alive");
 	expect(visible(find(".ui-box-button"))).toBe(true);
 	for (const part of [".ui-build", ".ui-world-button", ".ui-gift-button"]) expect(visible(find(part))).toBe(false);
-	button(".ui-battle", "Retreat")!.click();
-	button("[role=dialog], [role=alertdialog]", "Retreat")?.click();
+	for (const part of [".ui-resources", ".ui-goals", ".ui-experience"]) expect(visible(find(part))).toBe(false);
+	expect(find(".ui-battle-place")!.textContent).toBe("Trolls");
+	expect([find(".ui-battle-gold")!.textContent, find(".ui-battle-xp")!.textContent]).toEqual(["50", "70"]);
+	world.put(1, knight);
+	world.put(2, { ...knight, life: 5000 });
+	world.put(3, knight, null, false);
+	find(".ui-select-all")!.click();
+	find(".ui-select-specials")!.click();
+	expect(actions().filter(({ type }) => type === "select")).toEqual([{ type: "select", ids: [1, 2] }, { type: "select", ids: [2] }]);
+	find(".ui-retreat")!.click();
 	if (!actions().some(({ type }) => type === "leaveIsland")) [...document.querySelectorAll<HTMLButtonElement>(".ui-dialog .ui-buttons button")][0]!.click();
 	expect(actions()).toContainEqual({ type: "leaveIsland" });
 	world.put(9, { ...knight, id: 77, unit: false }, 5, false);
@@ -98,7 +106,7 @@ test("on the island: enemies, retreat and no buttons of the village", async () =
 test("the result, and the way home", async () => {
 	const { world, dialog, onReturn, find, visible, button } = await open({ island });
 	world.change({ island: { ...island, result: { won: true, honor: 10, lost: [{ kind: knight.id, count: 4 }], recovered: 7 } } });
-	expect(visible(find(".ui-battle"))).toBe(false);
+	expect(visible(find(".ui-retreat"))).toBe(false);
 	for (const part of ["You win!", "×4", "Units recovered: 7", "+10 honor", "50", "70"]) expect(dialog()!.textContent).toContain(part);
 	world.change({ gold: 1 } as object);
 	expect(onReturn).not.toHaveBeenCalled();

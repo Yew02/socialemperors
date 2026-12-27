@@ -230,6 +230,8 @@ export interface Texts {
 	readonly startBattle: string;
 	readonly back: string;
 	readonly retreat: string;
+	readonly selectAll: string;
+	readonly selectSpecials: string;
 	readonly retreatText: string;
 	readonly enemiesAlive: (count: string) => string;
 	readonly openChest: string;
@@ -561,6 +563,8 @@ export const zhTW: Texts = {
 	startBattle: "開始戰鬥",
 	back: "返回",
 	retreat: "撤退",
+	selectAll: "選取全部單位",
+	selectSpecials: "選取特殊單位和強力單位",
 	retreatText: "確定要結束這場戰鬥嗎？",
 	enemiesAlive: count => `剩下 ${count} 個敵人`,
 	openChest: "打開寶箱！",
@@ -893,7 +897,9 @@ export const en: Texts = {
 	noArmy: "You must choose at least 1 unit",
 	startBattle: "Start Battle",
 	back: "Back",
-	retreat: "Retreat",
+	retreat: "Withdraw",
+	selectAll: "Select all units",
+	selectSpecials: "Select special and strong units",
 	retreatText: "Do you want to finalize the battle?",
 	enemiesAlive: count => count === "1" ? "1 enemy alive" : `${count} enemies alive`,
 	openChest: "Open the chest!",

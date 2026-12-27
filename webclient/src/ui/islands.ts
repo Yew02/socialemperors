@@ -23,11 +23,13 @@ const stars = (count: number) => {
 };
 
 export function createIslands(windows: Windows, { loadIslands, onDepart, onReturn, look }: Options, refuse: (reason: Refusal) => void, signal: AbortSignal) {
-	const enemies = element("strong"), gold = element("span", "ui-number"), xp = element("span", "ui-number");
-	const retreat = button("ui-brown", signal, () => windows.ask(texts.retreat, texts.retreatText, () => windows.dispatch({ type: "leaveIsland" }),
-		{ valid: () => !!island() && !island()!.result }), texts.retreat);
-	const panel = element("section", "ui-battle", enemies,
-		element("p", "", gold, " ", largeIcon("gold", texts.resources.gold), " ", xp, " ", largeIcon("xp", texts.rewards.xp)), retreat);
+	const enemies = element("strong"), place = element("span", "ui-battle-place");
+	const gold = element("span", "ui-battle-gold ui-number"), xp = element("span", "ui-battle-xp ui-number");
+	const named = (value: HTMLElement, label: string) => element("p", "", element("span", "ui-hidden", `${label}: `), value);
+	// GuiMC.barraAttackArriba, the words are in the picture
+	const panel = element("section", "ui-bar ui-battle", element("div", "ui-battle-reward", named(gold, texts.resources.gold), named(xp, texts.rewards.xp)), enemies,
+		element("div", "ui-battle-banner", place));
+	panel.setAttribute("aria-label", texts.quests);
 	panel.hidden = true;
 	let page = -1, showed = "";	// the page the player has seen last; the island whose treasure or result was shown
 
@@ -206,16 +208,18 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 
 	return {
 		panel, open,
+		retreat: () => windows.ask(texts.retreat, texts.retreatText, () => windows.dispatch({ type: "leaveIsland" }), { valid: () => !!island() && !island()!.result }),
 		/** Something of the status has changed. */
 		update() {
 			const now = island();
-			panel.hidden = !now || !!now.result;
+			panel.hidden = !now;
 			if (!now) {
 				showed = "";
 				return;
 			}
 			const world = windows.world()!;
 			setText(enemies, now.enemies ? texts.enemiesAlive(texts.number(now.enemies)) : texts.openChest);
+			setText(place, now.name);
 			setText(gold, texts.number(now.gold));
 			setText(xp, texts.number(now.xp));
 			if (now.result && showed !== "result") {
