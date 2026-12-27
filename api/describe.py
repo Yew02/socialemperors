@@ -1,7 +1,7 @@
 """Describes a village in the format of the web client, see webclient/API.md. Changes nothing."""
 from get_game_config import get_game_config, get_item_from_id
 
-from api import daily, fights, goals, nests, packs, quests, rules
+from api import collections, daily, fights, goals, nests, packs, quests, rules
 from api.rules import price
 from api.village import MARKET_RESET, MAX_QUEUE, MAX_TRADES
 
@@ -277,3 +277,7 @@ def catalog(save, now):
 		numbers |= rewarded_kinds(offer["rewards"]) | {unit["kind"] for unit in offer["surprise"]}
 		numbers.update(kind for choice in offer["choices"] for kind in choice)
 	return {"entries": entries, "packs": surprises, "offers": offers, "kinds": kinds(numbers, town["race"])}
+
+def unit_collections(save):
+	found = collections.describe(save)
+	return {"collections": found, "kinds": kinds({unit["kind"] for one in found for unit in one["units"]}, save["maps"][0]["race"])}

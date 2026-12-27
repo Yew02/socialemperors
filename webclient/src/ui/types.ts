@@ -1,5 +1,5 @@
 // What main.ts knows about the user interface. It is plain HTML on top of the canvas.
-import type { Action, Catalog, World } from "../game/types.ts";
+import type { Action, Catalog, Collections, World } from "../game/types.ts";
 
 /** Numbers to show, the same as RenderStats. */
 export interface PanelStats {
@@ -27,6 +27,8 @@ export interface UiOptions {
 	readonly onSettings: (settings: Settings) => void;
 	/** For the shop, called every time it is opened. Can reject. */
 	readonly loadCatalog: () => Promise<Catalog>;
+	/** For the book of units. Can reject. */
+	readonly loadCollections: () => Promise<Collections>;
 	readonly thumbnail: (image: string) => string;
 	/** Pictures of goals, packs and people. */
 	readonly picture: (name: string) => string;

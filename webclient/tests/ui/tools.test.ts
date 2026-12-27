@@ -73,6 +73,7 @@ test("all units", () => {
 	world.put(4, knight, null, false);
 	open("gift");
 	items("gift")[0]!.click();
+	t.button("[role=dialog]", "Units on the map")!.click();
 	const cards = t.buttons("[role=dialog] .ui-grid");
 	expect(cards.map(card => card.getAttribute("aria-label"))).toEqual(["Select: Knight", "Select: Villager"]);
 	cards[0]!.click();

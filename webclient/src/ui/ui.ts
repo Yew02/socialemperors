@@ -21,10 +21,11 @@ import { createQuest } from "./quest.ts";
 import { createResourceBar } from "./resources.ts";
 import { openRewards } from "./rewards.ts";
 import { createSelectionPanel } from "./selection.ts";
+import { createCollections } from "./collections.ts";
 import { createShop } from "./shop.ts";
 import { texts } from "./texts.ts";
 import { createPictures, createThumbnails } from "./thumbnail.ts";
-import { createTools } from "./tools.ts";
+import { createTools, openUnits } from "./tools.ts";
 import { createWindows } from "./windows.ts";
 import type { Action, GameEvent, Price, World } from "../game/types.ts";
 import type { CreateUi, Message } from "./types.ts";
@@ -102,7 +103,8 @@ export const createUi: CreateUi = (parent, options) => {
 	const selection = createSelectionPanel(windows);
 	const placement = createPlacementBar(thumbnail, kind => prices.get(kind.id), dispatch, signal);
 	const notices = createNotices(dialogs, over, options.onReload);
-	const tools = createTools(windows, { build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows) }, signal);
+	const collections = createCollections(windows, async () => options.loadCollections(), () => openUnits(windows));
+	const tools = createTools(windows, { collections: collections.open, build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows) }, signal);
 	const quest = createQuest(windows, options, signal);
 	// The scroll at the bottom
 	const dock = element("div", "ui-dock", selection.panel, placement.panel, tools.root, quest.root);
@@ -159,7 +161,10 @@ export const createUi: CreateUi = (parent, options) => {
 		if (event.type === "selection") selection.offerHours();
 		if (event.type === "levelUp") for (const level of event.levels) news.add(() => openLevelUp(windows, level));
 		if (event.type === "goals") goals.add(event.goals);
-		if (event.type === "got") {
+		if (event.type === "got" && (event.by === "buyCollected" || event.by === "claimCollection")) {
+			collections.changed();
+			for (const one of event.rewards) if ("resource" in one && one.resource === "cash") notices.collect({ resource: "cash", amount: one.amount });
+		} else if (event.type === "got") {
 			const again = event.by === "buyPack" || event.by === "buyOffer" ? shop.bought() : null;
 			const show = () => openRewards(windows, event, shop.openStorage, again);
 			if (game.placement) news.add(show);

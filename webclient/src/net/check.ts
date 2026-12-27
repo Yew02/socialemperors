@@ -1,5 +1,5 @@
 // Checks what the server sends, so that wrong data gives a clear message instead of a crash somewhere else.
-import type { Catalog, CatalogEntry, CommandResult, ItemData, Kind, Refusal, Resource, Reward, Status, VillageData, Watch } from "../game/types.ts";
+import type { Catalog, CatalogEntry, Collections, CommandResult, ItemData, Kind, Refusal, Resource, Reward, Status, VillageData, Watch } from "../game/types.ts";
 import type { AtlasData } from "../render/types.ts";
 import type { Player } from "./types.ts";
 
@@ -395,6 +395,25 @@ export function checkCatalog(data: unknown, known: KnownKinds = new Set()): Cata
 	const catalog = data as unknown as Catalog;
 	reportUnknown(kindsOfCatalog(catalog), known);
 	return catalog;
+}
+
+export function checkCollections(data: unknown): Collections {
+	check(isObject(data), "the answer", "an object");
+	checkList(data.collections, "collections", (one, field) => {
+		if (!isObject(one)) wrong(field, "an object");
+		checkNumbers(one, field, ["id"]);
+		checkTexts(one, field, ["name"]);
+		checkFlags(one, field, ["done"]);
+		checkPrice(one.reward, `${field}.reward`);
+		checkList(one.units, `${field}.units`, (unit, place) => {
+			if (!isObject(unit)) wrong(place, "an object");
+			checkNumbers(unit, place, ["kind"]);
+			checkFlags(unit, place, ["owned"]);
+			checkPrice(unit.price, `${place}.price`);
+		});
+	});
+	checkKinds(data.kinds, "kinds", new Set());
+	return data as unknown as Collections;
 }
 
 function checkChange(change: unknown, field: string) {

@@ -1,5 +1,7 @@
-"""Commands: daily reward, goals, packs, offers and nests."""
-from api import daily, goals, nests, packs
+"""Commands: daily reward, goals, packs, offers, collections and nests."""
+from get_game_config import get_item_from_id
+
+from api import collections, daily, goals, nests, packs
 from api.orders import TYPES, Refused, check_price, pay, reward
 from api.packs import stored
 
@@ -49,6 +51,31 @@ def buy_offer(village, command):
 	check_price(village, costs)
 	pay(village, costs)
 	reward(village, packs.open_offer(offer, picks))
+	return []
+
+def buy_collected(village, command):
+	"""Not op.cmd_buy_stored_item_cash: there the Flash client says the price."""
+	one = collections.everything().get(command["collection"])
+	cost = collections.units(one).get(command["kind"]) if one else None
+	if cost is None or get_item_from_id(command["kind"]) is None:
+		raise Refused("notFound")
+	if command["kind"] in collections.owned(village.save):
+		raise Refused("notAllowed")
+	check_price(village, {"c": cost})
+	pay(village, {"c": cost})
+	reward(village, stored([command["kind"]]))
+	return []
+
+def claim_collection(village, command):
+	one, done = collections.everything().get(command["id"]), village.save["privateState"]["unitCollectionsCompleted"]
+	if one is None:
+		raise Refused("notFound")
+	if command["id"] in done:
+		raise Refused("notAllowed")
+	if not set(collections.units(one)) <= collections.owned(village.save):
+		raise Refused("notReady")
+	done.append(command["id"])
+	reward(village, [collections.REWARD])
 	return []
 
 def nest(village, command):

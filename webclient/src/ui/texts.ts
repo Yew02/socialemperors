@@ -177,6 +177,12 @@ export interface Texts {
 	readonly impossible: string;
 	readonly units: string;
 	readonly unitsHint: string;
+	readonly unitsOnMap: string;
+	readonly collections: string;
+	readonly collected: (count: string, all: string) => string;
+	readonly collectionDone: string;
+	readonly collectionsError: string;
+	readonly getReward: string;
 	readonly noUnits: string;
 	readonly mouse: string;
 	readonly fastCollect: string;
@@ -460,6 +466,12 @@ export const zhTW: Texts = {
 	impossible: "這個版本還做不到",
 	units: "單位",
 	unitsHint: "地圖上你所有的單位",
+	unitsOnMap: "地圖上的單位",
+	collections: "單位圖鑑",
+	collected: (count, all) => `已擁有 ${count} / ${all}，買到的單位會放進倉庫。`,
+	collectionDone: "已完成",
+	collectionsError: "無法載入單位圖鑑，請再試一次。",
+	getReward: "領取獎勵",
 	noUnits: "建築外面沒有你的單位。",
 	mouse: "滑鼠",
 	fastCollect: "快速收集",
@@ -745,6 +757,12 @@ export const en: Texts = {
 	impossible: "Not possible in this version yet",
 	units: "Units",
 	unitsHint: "All your units on the map",
+	unitsOnMap: "Units on the map",
+	collections: "Units",
+	collected: (count, all) => `Obtained: ${count} / ${all}. Units you buy here go to your storage.`,
+	collectionDone: "Completed",
+	collectionsError: "The units could not be loaded. Please try again.",
+	getReward: "Reward",
 	noUnits: "You have no units outside of buildings.",
 	mouse: "Mouse",
 	fastCollect: "Fast Collect",

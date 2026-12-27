@@ -1,5 +1,5 @@
 // What main.ts knows about the network.
-import type { Catalog, Command, CommandResult, VillageData } from "../game/types.ts";
+import type { Catalog, Collections, Command, CommandResult, VillageData } from "../game/types.ts";
 import type { AssetSource } from "../render/types.ts";
 
 export type NetErrorReason = "offline" | "noVillage" | "badData";
@@ -20,6 +20,8 @@ export interface Api extends AssetSource {
 	send(command: Command): Promise<CommandResult>;
 	/** Throws a NetError. */
 	catalog(): Promise<Catalog>;
+	/** Throws a NetError. */
+	collections(): Promise<Collections>;
 	/** For <img src>. */
 	thumbnail(image: string): string;
 	/** The same for the pictures of goals, packs and people. */

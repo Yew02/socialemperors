@@ -1,6 +1,6 @@
 // Everything that comes from the server.
 import type { Command, CommandResult, Refusal } from "../game/types.ts";
-import { checkAtlas, checkCatalog, checkOpened, checkPlayers, checkResult, type KnownKinds } from "./check.ts";
+import { checkAtlas, checkCatalog, checkCollections, checkOpened, checkPlayers, checkResult, type KnownKinds } from "./check.ts";
 import type { Api, CreateApi, NetErrorReason, NetErrorShape } from "./types.ts";
 
 const START_WAITS = [500, 1000, 2000, 4000, 5000, 5000, 5000];	// ms before the attempts 2 - 8
@@ -191,6 +191,9 @@ export const createApi: CreateApi = (options = {}) => {
 
 		catalog: () => share(`${root}api/catalog?player=${encodeURIComponent(session?.player ?? "")}`,
 			async url => parse(url, await load(url, ASSET_WAITS, {}), data => checkCatalog(data, catalogKinds))),
+
+		collections: () => share(`${root}api/collections?player=${encodeURIComponent(session?.player ?? "")}`,
+			async url => parse(url, await load(url, ASSET_WAITS, {}), checkCollections)),
 
 		picture: name => `${root}api/pictures/${encodeURIComponent(name)}`,
 

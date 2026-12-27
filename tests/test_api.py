@@ -1520,6 +1520,31 @@ class ApiTest(unittest.TestCase):
 		self.done(buy(3, 2))	# ceil(10.8)
 		self.assertEqual(self.save["playerInfo"]["cash"], 0)
 
+	def test_collections(self):
+		state = self.save["privateState"]
+		load = lambda: {one["id"]: one for one in self.client.get("/web/api/collections?player=" + self.player).json["collections"]}
+		state["boughtUnits"], state["unitCollectionsCompleted"] = [572, 515], []
+		found = load()
+		self.assertEqual((len(found), found[3]["name"], found[3]["done"]), (128, "ARCHERS II", False))
+		self.assertEqual([(unit["kind"], unit["price"]["amount"], unit["owned"]) for unit in found[3]["units"]], [(572, 2, True), (515, 2, True), (573, 2, False), (574, 2, False)])
+		self.assertEqual([unit["price"]["amount"] for unit in found[6]["units"]], [5, 7, 9, 5])
+		buy = lambda number, kind: {"type": "buyCollected", "collection": number, "kind": kind}
+		claim = {"type": "claimCollection", "id": 3}
+		self.save["playerInfo"]["cash"] = 3
+		self.refused(claim, "notReady")
+		self.refused(buy(3, 572), "notAllowed")
+		self.refused(buy(3, 603), "notFound")
+		self.refused(buy(999, 573), "notFound")
+		self.assertEqual(self.done(buy(3, 573))["got"], [{"kind": 573, "count": 1}])
+		self.assertEqual((self.save["playerInfo"]["cash"], self.town["store"]["573"]), (1, 1))
+		self.refused(buy(3, 574), "notEnough", "cash")
+		self.save["playerInfo"]["cash"] = 2
+		self.done(buy(3, 574))
+		self.assertEqual(self.done(claim)["got"], [{"resource": "cash", "amount": 1}])
+		self.assertEqual((self.save["playerInfo"]["cash"], state["unitCollectionsCompleted"], load()[3]["done"]), (1, [3], True))
+		self.refused(claim, "notAllowed")
+		self.refused({"type": "claimCollection", "id": 0}, "notFound")
+
 	def test_chance_of_packs(self):
 		config = {pack["id"]: pack for pack in get_game_config()["unit_packs"]}
 		special = {unit["id"] for unit in config[4]["custom"]}

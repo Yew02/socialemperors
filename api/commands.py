@@ -40,6 +40,8 @@ _COMMANDS = {
 	"did": (bonuses.did, {"watch": str, "count": int}),
 	"buyPack": (bonuses.buy_pack, {"id": int, "count": int}),
 	"buyOffer": (bonuses.buy_offer, {"id": int, "picks": list}),
+	"buyCollected": (bonuses.buy_collected, {"collection": int, "kind": int}),
+	"claimCollection": (bonuses.claim_collection, {"id": int}),
 	"nest": (bonuses.nest, {"nest": str, "do": str}),
 }
 _CHOICES = {

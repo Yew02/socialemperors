@@ -95,6 +95,12 @@ def catalog():
 		config_refresh(timestamp_now())	# what is in the shop changes every few days
 		return describe.catalog(save, timestamp_now())
 
+@web.route("/api/collections")
+def unit_collections():
+	with storage.lock:
+		save = _find_save(request.args.get("player", ""))
+		return _NO_VILLAGE if save is None else describe.unit_collections(save)
+
 @web.route("/api/open", methods=["POST"])
 def open_village():
 	body = _body()

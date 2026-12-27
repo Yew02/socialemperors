@@ -126,6 +126,8 @@ export interface Thing {
 	readonly skills: Skills | null;
 	/** Called by another unit in a fight: the server does not know it, and it is gone after a reload. */
 	readonly summoned: boolean;
+	/** One of the copies that some units make of themselves. */
+	readonly copy: boolean;
 	/** It has teleported and can not do it again yet. */
 	readonly recharging: boolean;
 }
@@ -145,7 +147,7 @@ export interface Skills {
 }
 
 /** What can be seen of a special attack for a moment, the renderer has a picture for each. */
-export type Sight = "fire" | "flames" | "diamonds" | "explosion" | "wave" | "hole";
+export type Sight = "fire" | "flames" | "diamonds" | "explosion" | "wave" | "hole" | "fireArrow" | "boulder" | "tail" | "crack";
 
 // ---- server ----
 
@@ -315,6 +317,21 @@ export interface Catalog {
 	readonly kinds: VillageData["kinds"];
 }
 
+/** Units that belong together. Who had all of them once gets the reward. */
+export interface Collection {
+	readonly id: number;
+	readonly name: string;
+	readonly units: readonly { readonly kind: number; readonly price: Price; readonly owned: boolean }[];
+	readonly reward: Price;
+	/** The reward was given. */
+	readonly done: boolean;
+}
+
+export interface Collections {
+	readonly collections: readonly Collection[];
+	readonly kinds: VillageData["kinds"];
+}
+
 export type Command =
 	| { readonly type: "move"; readonly moves: readonly { readonly item: ItemRef; readonly x: Tile; readonly y: Tile; readonly orientation: Orientation }[] }
 	| { readonly type: "collect"; readonly item: ItemRef }
@@ -353,6 +370,9 @@ export type Command =
 	| { readonly type: "buyPack"; readonly id: number; readonly count: number }
 	/** picks: one of every list in Offer.choices */
 	| { readonly type: "buyOffer"; readonly id: number; readonly picks: readonly number[] }
+	/** A unit that the player never had, it goes to the storage. */
+	| { readonly type: "buyCollected"; readonly collection: number; readonly kind: number }
+	| { readonly type: "claimCollection"; readonly id: number }
 	| { readonly type: "mix"; readonly item: ItemRef }
 	/** activate: resource says how to pay. step: skip pays to do it before it is ready. take: what hatched goes to the storage. */
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource };
@@ -427,6 +447,8 @@ export type Action =
 	| { readonly type: "did"; readonly watch: Watch }
 	| { readonly type: "buyPack"; readonly pack: number; readonly count: number }
 	| { readonly type: "buyOffer"; readonly offer: number; readonly picks: readonly number[] }
+	| { readonly type: "buyCollected"; readonly collection: number; readonly kind: number }
+	| { readonly type: "claimCollection"; readonly collection: number }
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
 	| { readonly type: "startMoving"; readonly id: number }	// a building
 	| { readonly type: "place"; readonly x: Tile; readonly y: Tile }	// moves the placement there
@@ -451,9 +473,11 @@ export type GameEvent =
 	/** Finished, their rewards are in the resources already. */
 	| { readonly type: "goals"; readonly goals: readonly Goal[] }
 	/** From packs, offers, nests, the daily reward and the treasure of a quest ("collect"). by: the action */
-	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "claimDaily" | "collect"; readonly rewards: readonly Reward[] }
+	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "claimDaily" | "collect" | "buyCollected" | "claimCollection"; readonly rewards: readonly Reward[] }
 	/** `from` attacks: its picture is in Thing.animation. With a projectile, `seconds` until it arrives where the target is now. */
 	| { readonly type: "attack"; readonly from: Thing; readonly to: Thing; readonly projectile: string | null; readonly seconds: number }
+	/** The unit at a place of Thing.activity.inside shoots from the building. */
+	| { readonly type: "guard"; readonly from: Thing; readonly place: number; readonly to: Thing; readonly projectile: string; readonly seconds: number }
 	/** The same without a target: it flies to a tile. */
 	| { readonly type: "throw"; readonly from: Thing; readonly x: Tile; readonly y: Tile; readonly projectile: string; readonly seconds: number }
 	/** Thing.animation is a special one now and begins with its first frame. */

@@ -54,6 +54,7 @@ async function start(ui: Ui) {
 const api = createApi({ onRetry: attempt => ui.showMessage({ type: "retrying", attempt }) });
 const ui = createUi(root, {
 	loadCatalog: () => api.catalog(),
+	loadCollections: () => api.collections(),
 	thumbnail: image => api.thumbnail(image),
 	picture: name => api.picture(name),
 	look: (x, y) => renderer?.look(x, y),

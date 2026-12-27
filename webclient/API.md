@@ -55,6 +55,8 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | `did` | an active goal with this `watch` | counts for it, otherwise nothing happens |
 | `buyPack`, `buyOffer` | price, level, how many are left | units go to the storage, `got` says what was in it |
 | `mix` | two units inside, price, level | `training` runs with `kind` null; the two stay inside and come out together with the new one, like in Flash |
+| `buyCollected` | `collection`, `kind`: a unit the player never had, for cash | it is in the storage |
+| `claimCollection` | `id`, all units of it were owned once | `got`: 1 cash |
 | `nest` | see `Nest` | `take`: the unit goes to the storage, the next one can be looked after |
 
 A change of the level belongs to the answer of the command that brought the xp (`levels`), with the reward.
@@ -126,3 +128,8 @@ border when it loads a village. So `open` puts back what is not done yet; dead b
 
 - `Kind.collect` is for one worker and one hour. What was really gained is the difference of the resources.
 - A farm without enough wood refuses with `notEnough`, the Flash client destroys the field.
+
+## Collections
+
+`GET /web/api/collections?player=` has the 128 collections of units (`PopupAllUnits`), what is missing and its price. Not part of `open`: the window
+loads it again after every purchase. Own is what is in `boughtUnits`, in the storage or on the map.

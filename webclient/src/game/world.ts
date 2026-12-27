@@ -31,7 +31,7 @@ const FINAL: readonly Refusal[] = ["takenOver", "readOnly", "offline"];
 const REPEATED: readonly Order["type"][] = ["train", "hire", "trade", "cancelTraining"];
 const MOST_REPEATED = 10;
 /** The player sees what came out of these. */
-const SURPRISES = ["buyPack", "buyOffer", "nest", "claimDaily", "collect"] as const;
+const SURPRISES = ["buyPack", "buyOffer", "nest", "claimDaily", "collect", "buyCollected", "claimCollection"] as const;
 const COLLECT_DID = 1, COLLECT_DEAD = 1;	// seconds
 
 export const createWorld: CreateWorld = (village, { random = Math.random, now = () => Date.now() / 1000, send } = {}) => {
@@ -716,6 +716,12 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				break;
 			case "buyOffer":
 				order("buyOffer", null, { id: action.offer, picks: action.picks });
+				break;
+			case "buyCollected":
+				order("buyCollected", null, { collection: action.collection, kind: action.kind });
+				break;
+			case "claimCollection":
+				order("claimCollection", null, { id: action.collection });
 				break;
 			case "nest":
 				order("nest", null, { nest: action.nest, do: action.do, ...(action.resource && { resource: action.resource }) });
