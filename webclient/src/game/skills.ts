@@ -1,5 +1,6 @@
 // The four special attacks and the LIMIT that the player starts in the panel: IsoSpecialUnit, LimitDelegate and the classes of the
-// units in the Flash client. The rules are in webclient/FIGHTS.md, with the list of the units that are not here yet.
+// units in the Flash client. Written by hand; src/game/recipes.ts has the other units. The rules are in webclient/FIGHTS.md.
+import { bookOf } from "./recipes.ts";
 import type { Battle } from "./battle.ts";
 import type { Entity, Unit } from "./units.ts";
 import type { AnimationId, Skills } from "./types.ts";
@@ -11,7 +12,7 @@ const SPECIAL = 6;	// ANIMATION_ATTACKING_SPECIAL1
 const MOST_MINIONS = 3;	// IsoSpecialUnit.maxMinionsToSpawn
 
 type Does = (by: Unit, battle: Battle) => void;
-interface Skill {
+export interface Skill {
 	readonly name: string;
 	readonly image: string;
 	/** What the unit says if `can` is false */
@@ -21,7 +22,7 @@ interface Skill {
 }
 /** Has to call `done`: meanwhile the damage does not count for the next one. */
 type Limit = (by: Unit, battle: Battle, done: () => void) => void;
-interface Book {
+export interface Book {
 	readonly cooldown: number;
 	readonly skills: readonly Skill[];
 	readonly limit?: Limit;
@@ -302,7 +303,7 @@ export class UnitSkills implements Skills {
 	}
 
 	static of(unit: Unit): UnitSkills | null {
-		const book = BOOKS[unit.kind.id];
+		const book = BOOKS[unit.kind.id] ?? bookOf(unit.kind.id);
 		return book ? new UnitSkills(unit, book) : null;
 	}
 

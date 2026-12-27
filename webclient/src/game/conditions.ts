@@ -9,7 +9,7 @@ export const LYING = 3;	// animation
 const FLY = 1, STUNNED = 2.5, STUN_FLY = 1;	// seconds
 const HEIGHT = 150, STUN_HEIGHT = 100;	// px
 const POISON = 3;	// seconds
-const HELPLESS: readonly Ailment[] = ["frozen", "electrified", "stunned"];
+const HELPLESS: readonly Ailment[] = ["frozen", "electrified", "stunned", "held"];
 
 interface Condition {
 	readonly ailment: Ailment;

@@ -37,7 +37,7 @@ test("names of projectiles", () => {
 });
 
 test("every special attack and ailment has a picture", () => {
-	for (const name of [...Object.values(LOOKS).map(({ picture }) => picture), "burning", "poisoned", "electrified"]) expect(PICTURES[name], name).toBeDefined();
+	for (const name of [...Object.values(LOOKS).map(look => look!.picture), "burning", "poisoned", "electrified"]) expect(PICTURES[name], name).toBeDefined();
 });
 
 test("who is thrown is higher, but not behind others", () => {

@@ -13,9 +13,11 @@ special attacks look like at the place where they hit and on the units that they
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 from PIL import Image
 
@@ -39,6 +41,9 @@ SIGHTS = {
 	"blastDiamonds": (os.path.join(FX, "b.diamondGrowFromGround.swf"), "b.diamondGrowFromGround", 0),
 	"blastExplosion": (os.path.join(FX, "b.explosion.swf"), "b.explosion", 0), "blastEnergy": (os.path.join(FX, "b.blueEnergy.swf"), "b.blueEnergy", 0),
 }
+# those of the special attacks that skills.py has found, by the number of the type
+with open(os.path.join(REPO, "webclient", "src", "game", "original", "skills.json")) as file:
+	SIGHTS.update({f"magic{number}": (MAGIC, "MagicParticleMC", int(number) - 1) for number in sorted(set(re.findall(r'"(?:show|storm|drops)":(\d+)', file.read())), key=int)})
 UPRIGHT = {"barril", "violetSkull", "iceWhirlwind", "necroTornado"}	# never turned: EightDirectionProjectile and ZeroRotationProjectile
 SIDE = 2	# direction of those that have a picture for each
 
@@ -50,9 +55,9 @@ LIMITS = [(8, 220, 400), (3, 110, 190), (16, 160, 400)]
 LARGE = {"magicBoulder": 420}	# largest side: it is small and falls from high above
 FIRES = 4
 
-def render(raw, files):
+def render(raw, files, states=30):
 	command = [os.path.join(TOOLS, "jdk", "bin", "java"), "-Xmx1500m", "-XX:+UseSerialGC", "-Djava.awt.headless=true",
-		"-cp", os.path.join(TOOLS, "classes") + os.pathsep + os.path.join(TOOLS, "ffdec", "*"), "RenderSwf", raw, "30", "1", "1", "unit", *files]
+		"-cp", os.path.join(TOOLS, "classes") + os.pathsep + os.path.join(TOOLS, "ffdec", "*"), "RenderSwf", raw, str(states), "1", "1", "unit", *files]
 	result = subprocess.run(command, capture_output=True, text=True)
 	for line in result.stdout.splitlines():
 		if line.startswith(("ERROR", "NOTE")):
@@ -133,7 +138,10 @@ def main():
 		symbols = {os.path.join(raw, symbol + ".swf"): swf for swf, symbol, _ in SIGHTS.values()}
 		for link, swf in symbols.items():
 			os.symlink(swf, link)
-		render(raw, [fire, *symbols, *(os.path.join(FX, f"p.{name}.swf") for name in names)])
+		magic = os.path.join(raw, "MagicParticleMC.swf")	# has a state for every type
+		with ThreadPoolExecutor() as pool:
+			pool.submit(render, raw, [magic], 100)
+			render(raw, [fire, *(link for link in symbols if link != magic), *(os.path.join(FX, f"p.{name}.swf") for name in names)])
 		fps, stages = read(os.path.join(raw, "FireMC"))
 		sources = [(f"fire{i + 1}", fps, stages[i], 0) for i in range(FIRES)]
 		for name in names:
@@ -143,7 +151,7 @@ def main():
 				sources.append((name, fps, choose(states, name in UPRIGHT), 0 if name in COMMON else 1))
 		for name, (_, symbol, state) in SIGHTS.items():
 			fps, states = read(os.path.join(raw, symbol))
-			sources.append((name, fps, [frames[0] for frames in states] if state is None else states[state], 2))
+			sources.append((name, fps, [frames[0] for frames in states] if state is None else states[min(state, len(states) - 1)], 2))
 		for name, fps, frames, page in sources:
 			made = picture(name, fps, frames, page)
 			if not made:

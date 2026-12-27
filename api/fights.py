@@ -1,6 +1,7 @@
 """How the kinds fight: the fields of Kind that the web client needs for webclient/FIGHTS.md. The rules are calculated there."""
 import functools
 
+from api.summons import SUMMONS
 from constants import Constant
 
 from api import rules
@@ -100,5 +101,5 @@ def fields(data):
 		"projectile": _projectiles().get(kind, "arrow") if attacks and reach > 1 and fights != "healer" else None,
 		"population": rules.number(data, "population"),
 		"boss": rules.is_unit(data) and rules.subcat(data) == Constant.SUBCATFUNC_UNIT_BOSS,
-		"summons": list(_SUMMONS.get(kind, ())),
+		"summons": sorted({*_SUMMONS.get(kind, ()), *SUMMONS.get(kind, ())}),
 	}

@@ -132,8 +132,8 @@ export interface Thing {
 	readonly recharging: boolean;
 }
 
-/** frozen, electrified and stunned: it can do nothing. angry: it does more damage */
-export type Ailment = "frozen" | "electrified" | "stunned" | "burning" | "poisoned" | "angry";
+/** frozen, electrified, stunned and held: it can do nothing. angry: it does more damage */
+export type Ailment = "frozen" | "electrified" | "stunned" | "burning" | "poisoned" | "angry" | "held";
 
 /** Special attacks that the player starts in the panel. They are never used without an order. */
 export interface Skills {
@@ -147,7 +147,7 @@ export interface Skills {
 }
 
 /** What can be seen of a special attack for a moment, the renderer has a picture for each. */
-export type Sight = "fire" | "flames" | "diamonds" | "explosion" | "wave" | "hole" | "stone" | "fireArrow" | "boulder" | "tail" | "crack";
+export type Sight = "fire" | "flames" | "diamonds" | "explosion" | "wave" | "hole" | "stone" | "fireArrow" | "boulder" | "tail" | "crack" | `magic${number}`;
 
 // ---- server ----
 

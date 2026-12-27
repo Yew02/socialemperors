@@ -37,6 +37,8 @@ def main():
 		setattr(bundle, name, copy)
 	import sessions
 	import server
+	from api import quests
+	quests.TIMER_OGRES_VILLAGE = 0	# the next quest of the map can begin at once, the real game waits for 4 hours
 	assert sessions.SAVES_DIR == folder
 	print(f"Copies of the saves: {folder}", flush=True)
 	# the page of the Flash client contains the address: without this it would play on the real server

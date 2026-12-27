@@ -12,7 +12,7 @@ interface Look {
 	/** Under the units, as large as the area. Others have the size of their picture. */
 	readonly ground?: boolean;
 }
-export const LOOKS: Readonly<Record<Sight, Look>> = {
+export const LOOKS: Readonly<Partial<Record<Sight, Look>>> = {
 	fire: { picture: "magicFire", seconds: 0.8 }, flames: { picture: "magicFlames", seconds: 1.5 },
 	diamonds: { picture: "blastDiamonds", seconds: 2.5 }, explosion: { picture: "blastExplosion", seconds: null },
 	wave: { picture: "blastEnergy", seconds: null, ground: true },
@@ -39,7 +39,7 @@ export class Sights {
 
 	show(sight: Sight, x: Tile, y: Tile, size: number) {
 		if (this.#shown.length >= MOST) return;
-		const look = LOOKS[sight], sprite = new Sprite();
+		const look = LOOKS[sight] ?? { picture: sight, seconds: null }, sprite = new Sprite();
 		sprite.visible = false;
 		sprite.position.set(tileX(x, y), tileY(x, y));
 		(look.ground ? this.ground : this.root).addChild(sprite);
