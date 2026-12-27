@@ -197,3 +197,16 @@
 .ui-missing .ui-thumb { filter: grayscale(1); opacity: .55; }
 .ui .ui-collections .ui-arrow, .ui .ui-collections .ui-arrow.ui-next { position: static; }
 .ui-page { min-width: 56px; text-align: center; font: 15px var(--title); }
+
+/* ---- pieces of collections ---- */
+.ui-pieces .ui-collection { display: grid; grid-template-columns: 1fr 100px 128px; }
+.ui-pieces .ui-collection h3 { grid-column: 1 / 3; }
+.ui-pieces .ui-collection ul { width: auto; }
+.ui-pieces .ui-collection li { position: relative; width: 60px; }
+.ui-piece { width: 60px; height: 60px; background: url("./original/pieces.webp"); }
+.ui-pieces .ui-missing .ui-piece { opacity: .3; }
+.ui-pieces li .ui-count { font: 13px var(--title); }
+.ui-prize { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ui-choices { display: flex; flex-direction: column; gap: 6px; }
+.ui .ui-pieces .ui-choices button { width: 100%; }
+@media (max-width: 620px) { .ui-pieces .ui-collection { grid-template-columns: 1fr 1fr; } .ui-pieces .ui-collection h3, .ui-pieces .ui-collection ul { grid-column: 1 / 3; } }

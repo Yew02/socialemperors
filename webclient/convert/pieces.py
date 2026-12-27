@@ -46,6 +46,9 @@ def main(folder):
 			line.putalpha(piece.getchannel("A").point(lambda alpha: 255 if alpha > 100 else 0).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(0.6)))
 			line.alpha_composite(piece)
 			result.paste(line, (x, y))
-	result.save(os.path.join(REPO, "webclient", "src", "render", "original", "pieces.webp"), quality=85, method=6)
+	for layer in ("render", "ui"):
+		result.save(os.path.join(REPO, "webclient", "src", layer, "original", "pieces.webp"), quality=85, method=6)
+	# the treasure map, for the menu
+	result.crop((180, 60, 240, 120)).resize((90, 90), Image.LANCZOS).save(os.path.join(REPO, "webclient", "src", "ui", "original", "menu-pieces.webp"), quality=85, method=6)
 
 main(sys.argv[1])

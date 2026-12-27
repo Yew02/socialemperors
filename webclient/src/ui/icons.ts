@@ -14,6 +14,7 @@ import largeStone from "./original/large-stone.webp";
 import largeWood from "./original/large-wood.webp";
 import largeXp from "./original/large-xp.webp";
 import collect from "./original/menu-collect.webp";
+import pieces from "./original/menu-pieces.webp";
 import mouse from "./original/menu-mouse.webp";
 import pvp from "./original/menu-pvp.webp";
 import quests from "./original/menu-quests.webp";
@@ -50,7 +51,7 @@ import type { Resource, Reward } from "../game/types.ts";
 const PICTURES = {
 	gold, wood, stone, food, cash, attack, range, speed, timer, move, rotate, remove, tick, unit,
 	people, place, worker, store, upgrade, buildings, decorations, defense, army, storage, wonders, packs,
-	bonus, done, pointer, collect, mouse, pvp, quests, tourney, sign, gift, quest,
+	bonus, done, pointer, collect, mouse, pvp, quests, tourney, sign, gift, quest, pieces,
 } satisfies Record<Resource, string> & Record<string, string>;
 
 export type Icon = keyof typeof PICTURES;

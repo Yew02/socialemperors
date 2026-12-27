@@ -327,8 +327,24 @@ export interface Collection {
 	readonly done: boolean;
 }
 
+/** Five pieces that are exchanged for a unit or decoration. */
+export interface Trophy {
+	readonly id: number;
+	readonly name: string;
+	/** Kind */
+	readonly reward: number;
+	readonly pieces: readonly { readonly name: string; readonly count: number }[];
+	/** To complete it without the missing pieces, null: not possible */
+	readonly price: Price | null;
+	/** Why the reward can not be taken. notReady: pieces are missing, limit: the player has one, notAllowed: only once */
+	readonly problem: "notReady" | "limit" | "notAllowed" | null;
+	readonly done: boolean;
+}
+
 export interface Collections {
 	readonly collections: readonly Collection[];
+	/** Empty for trolls */
+	readonly pieces: readonly Trophy[];
 	readonly kinds: VillageData["kinds"];
 }
 
@@ -373,6 +389,7 @@ export type Command =
 	/** A unit that the player never had, it goes to the storage. */
 	| { readonly type: "buyCollected"; readonly collection: number; readonly kind: number }
 	| { readonly type: "claimCollection"; readonly id: number }
+	| { readonly type: "finishPieces"; readonly id: number; readonly buy: boolean }
 	| { readonly type: "mix"; readonly item: ItemRef }
 	/** activate: resource says how to pay. step: skip pays to do it before it is ready. take: what hatched goes to the storage. */
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource };
@@ -466,6 +483,8 @@ export type Action =
 	| { readonly type: "buyOffer"; readonly offer: number; readonly picks: readonly number[] }
 	| { readonly type: "buyCollected"; readonly collection: number; readonly kind: number }
 	| { readonly type: "claimCollection"; readonly collection: number }
+	/** buy: pays instead of having all pieces */
+	| { readonly type: "finishPieces"; readonly collection: number; readonly buy: boolean }
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
 	| { readonly type: "startMoving"; readonly id: number }	// a building
 	| { readonly type: "place"; readonly x: Tile; readonly y: Tile }	// moves the placement there
@@ -492,7 +511,7 @@ export type GameEvent =
 	/** Finished, their rewards are in the resources already. */
 	| { readonly type: "goals"; readonly goals: readonly Goal[] }
 	/** From packs, offers, nests, the daily reward and the treasure of a quest ("collect"). by: the action */
-	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "claimDaily" | "collect" | "buyCollected" | "claimCollection"; readonly rewards: readonly Reward[] }
+	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "claimDaily" | "collect" | "buyCollected" | "claimCollection" | "finishPieces"; readonly rewards: readonly Reward[] }
 	/** `from` attacks: its picture is in Thing.animation. With a projectile, `seconds` until it arrives where the target is now. */
 	| { readonly type: "attack"; readonly from: Thing; readonly to: Thing; readonly projectile: string | null; readonly seconds: number }
 	/** The unit at a place of Thing.activity.inside shoots from the building. */

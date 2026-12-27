@@ -22,6 +22,7 @@ import { createResourceBar } from "./resources.ts";
 import { openRewards } from "./rewards.ts";
 import { createSelectionPanel } from "./selection.ts";
 import { createCollections } from "./collections.ts";
+import { createPieces } from "./pieces.ts";
 import { createShop } from "./shop.ts";
 import { texts } from "./texts.ts";
 import { createPictures, createThumbnails } from "./thumbnail.ts";
@@ -105,7 +106,8 @@ export const createUi: CreateUi = (parent, options) => {
 	const placement = createPlacementBar(thumbnail, kind => prices.get(kind.id), dispatch, signal);
 	const notices = createNotices(dialogs, over, options.onReload);
 	const collections = createCollections(windows, async () => options.loadCollections(), () => openUnits(windows));
-	const tools = createTools(windows, { collections: collections.open, build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows) }, signal);
+	const pieces = createPieces(windows, async () => options.loadCollections());
+	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows) }, signal);
 	const quest = createQuest(windows, options, signal);
 	// The scroll at the bottom
 	const dock = element("div", "ui-dock", selection.panel, placement.panel, tools.root, quest.root);
@@ -133,7 +135,11 @@ export const createUi: CreateUi = (parent, options) => {
 		waiting.gold = waiting.xp = 0;
 	}
 	function pickedUp({ token, amount, piece }: Drop) {
-		if (token === "piece") return notices.found(piece!);
+		if (token === "piece") {
+			notices.found(piece!);
+			pieces.changed();
+			return;
+		}
 		const landing = setTimeout(() => {
 			landings.delete(landing);
 			waiting[token] -= amount;
@@ -191,6 +197,7 @@ export const createUi: CreateUi = (parent, options) => {
 			collections.changed();
 			for (const one of event.rewards) if ("resource" in one && one.resource === "cash") notices.collect({ resource: "cash", amount: one.amount });
 		} else if (event.type === "got") {
+			if (event.by === "finishPieces") pieces.changed();
 			const again = event.by === "buyPack" || event.by === "buyOffer" ? shop.bought() : null;
 			const show = () => openRewards(windows, event, shop.openStorage, again);
 			if (game.placement) news.add(show);

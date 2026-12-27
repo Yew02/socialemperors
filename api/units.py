@@ -154,6 +154,7 @@ def collect(village, command):
 
 def _finish_harvest(village, item, data):
 	"""IsoElement.tick: trees disappear for ever, stones and gold come back after some hours."""
+	drops.harvested(village, item, data)
 	changes = [remove(village, item)]
 	regenerating = _REGENERATING.get(rules.subcat(data))
 	if regenerating:

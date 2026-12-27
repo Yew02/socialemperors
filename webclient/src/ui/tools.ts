@@ -11,6 +11,7 @@ export interface ToolsOptions {
 	readonly storage: () => void;
 	readonly land: () => void;
 	readonly collections: () => void;
+	readonly pieces: () => void;
 }
 
 /** All own units outside of buildings, a click selects those of a kind: PopupAllUnits. */
@@ -112,7 +113,7 @@ export function createTools(windows: Windows, options: ToolsOptions, signal: Abo
 		later("tourney", texts.tourney), later("pvp", texts.pvp), later("quests", texts.quests), expand);
 	const count = element("span", "ui-gift-count");
 	const gifts = menu("gift", texts.gifts, null,
-		item("unit", texts.units, options.collections), item("gift", texts.gifts, options.storage));
+		item("pieces", texts.piecesShort, options.pieces), item("unit", texts.units, options.collections), item("gift", texts.gifts, options.storage));
 	gifts.toggle.append(count);
 	const box = button("ui-box-button", signal, () => {
 		closeMenus();

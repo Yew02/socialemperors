@@ -193,8 +193,11 @@ Only normal attacks, all here:
   neither race always has one: 20% epic, otherwise rare. Trolls as players find none.
 - Different here: the server gives everything when the enemy dies, only the numbers on the screen wait. So nothing is lost when the page is
   closed. Things appear when the server has answered, up to about a second after the death.
-- Not yet: pieces from trees, stones, gold and chests, and the window of the collections with its rewards. What is found is already kept in
-  `privateState.collections`, where the Flash client looks for it.
+- Trees, stones and gold: an uncommon piece with 1.5%, a rare one with 2%, an epic one with 0.5%, for whom harvests them.
+- Five different pieces are exchanged for a decoration or unit (`popupCollections`, `api/trophies.py`, `src/ui/pieces.ts`), it goes to the storage.
+  Units only if the player has none. Each set can also be completed once with cash, one less for every piece that is there. Trolls have none.
+- `privateState.collections` keeps them, like for the Flash client. Not here: pieces of the Treasure Mine (218), of chests and of attacks on
+  other players, which all belong to islands or parts that are missing.
 
 ## Projectiles
 

@@ -15,7 +15,7 @@ const settle = async () => { for (let i = 0; i < 5; i++) await Promise.resolve()
 
 beforeEach(() => {
 	const collections = [one(1, [true, false]), one(2, [true, true]), one(3, [true], true), one(4, [false])];
-	data = checkCollections({ collections, kinds: Object.fromEntries(collections.flatMap(({ units }) => units.map(unit => [unit.kind, soldier]))) });
+	data = checkCollections({ collections, pieces: [], kinds: Object.fromEntries(collections.flatMap(({ units }) => units.map(unit => [unit.kind, soldier]))) });
 	load.mockClear();
 	t = setup({ loadCollections: load });
 });

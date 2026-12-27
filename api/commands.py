@@ -42,6 +42,7 @@ _COMMANDS = {
 	"buyOffer": (bonuses.buy_offer, {"id": int, "picks": list}),
 	"buyCollected": (bonuses.buy_collected, {"collection": int, "kind": int}),
 	"claimCollection": (bonuses.claim_collection, {"id": int}),
+	"finishPieces": (bonuses.finish_pieces, {"id": int, "buy": bool}),
 	"nest": (bonuses.nest, {"nest": str, "do": str}),
 }
 _CHOICES = {

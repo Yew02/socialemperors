@@ -412,6 +412,19 @@ export function checkCollections(data: unknown): Collections {
 			checkPrice(unit.price, `${place}.price`);
 		});
 	});
+	checkList(data.pieces, "pieces", (one, field) => {
+		if (!isObject(one)) wrong(field, "an object");
+		checkNumbers(one, field, ["id", "reward"]);
+		checkTexts(one, field, ["name"]);
+		checkFlags(one, field, ["done"]);
+		checkPriceOrNull(one.price, `${field}.price`);
+		check(one.problem === null || isOneOf(REFUSALS, one.problem), `${field}.problem`, "a reason or null");
+		checkList(one.pieces, `${field}.pieces`, (piece, place) => {
+			if (!isObject(piece)) wrong(place, "an object");
+			checkTexts(piece, place, ["name"]);
+			checkNumbers(piece, place, ["count"]);
+		});
+	});
 	checkKinds(data.kinds, "kinds", new Set());
 	return data as unknown as Collections;
 }

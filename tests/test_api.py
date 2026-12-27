@@ -1290,6 +1290,41 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual((kill(int(tower["id"]), 0)[0]["xp"], kill(307, 0)), (math.ceil(int(tower["cost"]) // 4 * 0.02), []))	# a house has nothing
 		self.assertEqual(kill(SOLDIER, 0, "t")[0]["piece"], None)
 
+	def test_pieces(self):
+		state = self.save["privateState"]
+		state["collections"], state["collectionsCompleted"] = [[]] + [[0] * 6 for _ in range(23)], []
+		load = lambda: {one["id"]: one for one in self.client.get("/web/api/collections?player=" + self.player).json["pieces"]}
+		finish = lambda number, buy=False: {"type": "finishPieces", "id": number, "buy": buy}
+		self.open()
+		found = load()
+		self.assertEqual((len(found), found[1]["name"], found[1]["reward"], found[1]["price"]["amount"], found[1]["problem"], found[23]["price"]),
+			(23, "Mysteries of the Sand", 176, 5, "notReady", None))
+		self.refused(finish(1), "notReady")
+		self.refused(finish(24), "notFound")
+		self.refused(finish(23, True), "notAllowed")
+		state["collections"][1] = [0, 2, 1, 1, 1, 1]
+		self.assertEqual((load()[1]["price"]["amount"], load()[1]["problem"]), (1, None))
+		self.assertEqual(self.done(finish(1))["got"], [{"kind": 176, "count": 1}])
+		self.assertEqual((state["collections"][1], state["collectionsCompleted"], self.town["store"]["176"]), ([1, 1, 0, 0, 0, 0], [1], 1))
+		self.refused(finish(1, True), "notAllowed")	# only once
+		self.save["playerInfo"]["cash"] = 3
+		state["collections"][2] = [0, 1, 0, 0, 0, 0]
+		self.refused(finish(2, True), "notEnough", "cash")
+		self.save["playerInfo"]["cash"] = 4
+		self.done(finish(2, True))
+		self.assertEqual((self.save["playerInfo"]["cash"], state["collections"][2]), (0, [1, 0, 0, 0, 0, 0]))
+		state["collections"][6] = [0, 2, 2, 2, 2, 2]	# a unit: only if there is none
+		self.done(finish(6))
+		self.refused(finish(6), "limit")
+		self.town["store"].pop("551")
+		self.put(551, 50, 50)
+		self.open()
+		self.refused(finish(6), "limit")
+		self.town["race"] = "t"
+		self.open()
+		self.assertEqual(load(), {})
+		self.refused(finish(1), "notAllowed")
+
 	def test_goals_of_fights(self):
 		goals = self.with_goals(19, 76, 101, 136, 208)	# 3 enemies, 5 of a kind, repair, scorpion, healing spring
 		self.assertEqual([(goals[number]["possible"], goals[number]["watch"]) for number in (19, 76, 101, 136, 208)],

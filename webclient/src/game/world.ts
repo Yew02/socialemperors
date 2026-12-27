@@ -32,7 +32,7 @@ const FINAL: readonly Refusal[] = ["takenOver", "readOnly", "offline"];
 const REPEATED: readonly Order["type"][] = ["train", "hire", "trade", "cancelTraining"];
 const MOST_REPEATED = 10;
 /** The player sees what came out of these. */
-const SURPRISES = ["buyPack", "buyOffer", "nest", "claimDaily", "collect", "buyCollected", "claimCollection"] as const;
+const SURPRISES = ["buyPack", "buyOffer", "nest", "claimDaily", "collect", "buyCollected", "claimCollection", "finishPieces"] as const;
 const MOST_DROPS = 6;	// Token.<init>: if so many lie there, the next ones are picked up at once
 const COLLECT_DID = 1, COLLECT_DEAD = 1;	// seconds
 
@@ -551,7 +551,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		const before = status;
 		status = { ...status, ...result.status };
 		learn(result.kinds);
-		if (job.type === "fight") drop(result.drops, job.killed);	// before the status: the numbers wait until it is picked up
+		if (result.drops.length) drop(result.drops, job.type === "fight" ? job.killed : []);	// before the status: the numbers wait until it is picked up
 		if (!equal(before, status)) {
 			events.push({ type: "status" });
 			training.retry();
@@ -755,6 +755,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				break;
 			case "claimCollection":
 				order("claimCollection", null, { id: action.collection });
+				break;
+			case "finishPieces":
+				order("finishPieces", null, { id: action.collection, buy: action.buy });
 				break;
 			case "nest":
 				order("nest", null, { nest: action.nest, do: action.do, ...(action.resource && { resource: action.resource }) });

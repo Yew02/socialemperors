@@ -182,6 +182,15 @@ export interface Texts {
 	readonly collected: (count: string, all: string) => string;
 	readonly collectionDone: string;
 	readonly collectionsError: string;
+	readonly pieces: string;
+	readonly piecesShort: string;
+	readonly piecesHint: string;
+	readonly piecesMissing: string;
+	readonly piecesError: string;
+	readonly noPieces: string;
+	readonly unknownPiece: string;
+	readonly onlyOne: string;
+	readonly completeFor: string;
 	readonly getReward: string;
 	readonly noUnits: string;
 	readonly mouse: string;
@@ -472,6 +481,15 @@ export const zhTW: Texts = {
 	collected: (count, all) => `已擁有 ${count} / ${all}，買到的單位會放進倉庫。`,
 	collectionDone: "已完成",
 	collectionsError: "無法載入單位圖鑑，請再試一次。",
+	pieces: "收藏品",
+	piecesShort: "收藏品",
+	piecesHint: "打敗敵人、砍樹和採礦時可能找到收藏品，集滿五種就能換獎勵。",
+	piecesMissing: "還沒有集滿",
+	piecesError: "無法載入收藏品，請再試一次。",
+	noPieces: "巨魔不能收集。",
+	unknownPiece: "還沒有找到",
+	onlyOne: "這個單位只能有一個。",
+	completeFor: "直接完成",
 	getReward: "領取獎勵",
 	noUnits: "建築外面沒有你的單位。",
 	mouse: "滑鼠",
@@ -764,6 +782,15 @@ export const en: Texts = {
 	collected: (count, all) => `Obtained: ${count} / ${all}. Units you buy here go to your storage.`,
 	collectionDone: "Completed",
 	collectionsError: "The units could not be loaded. Please try again.",
+	pieces: "Collections",
+	piecesShort: "Collect",
+	piecesHint: "Enemies, trees and stones can leave pieces. Five different ones are exchanged for the reward.",
+	piecesMissing: "Some pieces are missing",
+	piecesError: "The collections could not be loaded. Please try again.",
+	noPieces: "Trolls can not collect anything.",
+	unknownPiece: "Not found yet",
+	onlyOne: "You can only have one of this unit.",
+	completeFor: "Complete for",
 	getReward: "Reward",
 	noUnits: "You have no units outside of buildings.",
 	mouse: "Mouse",

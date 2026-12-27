@@ -1,9 +1,10 @@
 """Commands: daily reward, goals, packs, offers, collections and nests."""
 from get_game_config import get_item_from_id
 
-from api import collections, daily, goals, nests, packs
+from api import collections, daily, goals, nests, packs, trophies
 from api.orders import TYPES, Refused, check_price, pay, reward
 from api.packs import stored
+from api.pieces import PIECES
 
 def claim_daily(village, command):
 	claimed = daily.claim(village.save, village.now)
@@ -76,6 +77,28 @@ def claim_collection(village, command):
 		raise Refused("notReady")
 	done.append(command["id"])
 	reward(village, [collections.REWARD])
+	return []
+
+def finish_pieces(village, command):
+	"""op.cmd_finish_collection, but there the Flash client says the price, and does not tell that bought ones take the pieces too."""
+	number, save = command["id"], village.save
+	if number not in PIECES:
+		raise Refused("notFound")
+	if village.race == "t":
+		raise Refused("notAllowed")
+	price, problem = trophies.state(save, number)
+	if command["buy"]:
+		if price is None:
+			raise Refused("notAllowed")
+		check_price(village, {"c": price})
+		pay(village, {"c": price})
+	elif problem:
+		raise Refused(problem)
+	counts, done = trophies.owned(save, number), save["privateState"]["collectionsCompleted"]
+	counts[:6] = [1, *(max(0, count - 1) for count in counts[1:6])]
+	if number not in done:
+		done.append(number)
+	reward(village, [{"kind": PIECES[number][1], "count": 1}])
 	return []
 
 def nest(village, command):

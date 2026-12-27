@@ -76,7 +76,7 @@ export function setup(options: Partial<UiOptions> = {}) {
 	document.body.append(parent);
 	const dispatch = vi.fn<(action: Action) => void>(), onReload = vi.fn<() => void>();
 	const ui = createUi(parent, {
-		dispatch, onReload, onSettings() {}, loadCatalog: async () => ({ entries: [], packs: [], offers: [], kinds: {} }), loadCollections: async () => ({ collections: [], kinds: {} }), picture: name => `pictures/${name}`, thumbnail: image => `thumbs/${image}.jpg`,
+		dispatch, onReload, onSettings() {}, loadCatalog: async () => ({ entries: [], packs: [], offers: [], kinds: {} }), loadCollections: async () => ({ collections: [], pieces: [], kinds: {} }), picture: name => `pictures/${name}`, thumbnail: image => `thumbs/${image}.jpg`,
 		storage: { getItem: () => null, setItem() {} }, ...options,
 	});
 	const find = <T extends HTMLElement = HTMLElement>(selector: string) => parent.querySelector<T>(selector);
