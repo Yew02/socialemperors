@@ -12,7 +12,7 @@ from daily_bonus import daily_bonus_process
 from engine import timestamp_now
 from get_game_config import config_refresh
 
-from api import arrivals, commands, control, describe, files, islands
+from api import arrivals, commands, control, describe, files, islands, towns
 from api.village import Village
 
 MAX_BODY = 1024 * 1024
@@ -79,6 +79,9 @@ def _find_save(player):
 def _saves():
 	return [sessions.session(player) for player in sessions.all_saves_userid()]
 
+def _town(save):
+	return save["maps"][towns.find(save, request.args.get("town"))]
+
 _NO_VILLAGE = {"error": "noVillage"}, 404
 
 @web.route("/api/players")
@@ -93,19 +96,19 @@ def catalog():
 		if save is None:
 			return _NO_VILLAGE
 		config_refresh(timestamp_now())	# what is in the shop changes every few days
-		return describe.catalog(save, timestamp_now())
+		return describe.catalog(save, _town(save), timestamp_now())
 
 @web.route("/api/collections")
 def unit_collections():
 	with storage.lock:
 		save = _find_save(request.args.get("player", ""))
-		return _NO_VILLAGE if save is None else describe.unit_collections(save)
+		return _NO_VILLAGE if save is None else describe.unit_collections(save, _town(save))
 
 @web.route("/api/islands")
 def world_map():
 	with storage.lock:
 		save = _find_save(request.args.get("player", ""))
-		return _NO_VILLAGE if save is None else islands.overview(Village(save, timestamp_now()))
+		return _NO_VILLAGE if save is None else islands.overview(Village(save, timestamp_now(), number=towns.find(save, request.args.get("town"))))
 
 @web.route("/api/open", methods=["POST"])
 def open_village():
@@ -117,9 +120,10 @@ def open_village():
 		if save is None:
 			return _NO_VILLAGE
 		leave_island(save["playerInfo"]["pid"])
-		village = _open(save)
+		number = towns.find(save, body.get("town"))
+		village = _open(save, number)
 		session = control.open_session(village["player"]["id"])
-		session.kinds = set(village["kinds"])
+		session.town, session.kinds = number, set(village["kinds"])
 		return {"session": session.token, "village": village}
 
 def leave_island(player):
@@ -135,8 +139,8 @@ def leave_island(player):
 		_restore(save, before)
 		log.exception("[WEB] CRASH: end of a battle")
 
-def _open(save):
-	village = Village(save, timestamp_now(), neighbors=_neighbors(save))
+def _open(save, number):
+	village = Village(save, timestamp_now(), neighbors=_neighbors(save), number=number)
 	before = pickle.dumps(save)
 	try:
 		daily_bonus_process(save, village.now)
@@ -147,7 +151,7 @@ def _open(save):
 	except Exception:
 		_restore(save, before)
 		log.exception("[WEB] CRASH: open")
-		village = Village(save, timestamp_now(), neighbors=_neighbors(save))
+		village = Village(save, timestamp_now(), neighbors=_neighbors(save), number=number)
 	return describe.village(village)
 
 def _neighbors(save):
@@ -191,7 +195,7 @@ def _run(player, save, session, data):
 	"""None if the save could not be written. Then everything is as before."""
 	before = pickle.dumps(save)
 	try:
-		village = Village(save, timestamp_now(), session.harvests, _neighbors(save))
+		village = Village(save, timestamp_now(), session.harvests, _neighbors(save), session.town)
 		if session.island is not None:
 			return _run_island(player, village, session, data)
 		if data["type"] == "startIsland":

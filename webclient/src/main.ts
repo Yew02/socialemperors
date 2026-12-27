@@ -10,6 +10,7 @@ import type { Settings, Ui } from "./ui/types.ts";
 
 declare global { interface Window { game?: { world: World; renderer: Renderer } } }
 
+const TOWN = "town";	// for the time after a reload
 const root = document.getElementById("app")!;
 let world: World | undefined, renderer: Renderer | undefined, settings: Settings | undefined;
 
@@ -67,7 +68,7 @@ async function start(ui: Ui) {
 	const players = await api.players();
 	const wanted = new URLSearchParams(location.search).get("player");
 	const player = players.find(({ id }) => id === wanted) ?? (players.length > 1 ? null : players[0]);
-	await show(ui, await api.open(player === null ? await ui.choosePlayer(players) : player?.id), begun);
+	await show(ui, await api.open(player === null ? await ui.choosePlayer(players) : player?.id, Number(sessionStorage.getItem(TOWN)) || 0), begun);
 }
 
 /** To an island. The answer: why it is not possible, or null */
@@ -79,10 +80,12 @@ async function depart(order: StartIsland) {
 	return null;
 }
 
-function goHome() {
+/** To a village of the same player, after an island the one from before. */
+function goHome(town = world?.status.towns.current ?? 0) {
 	const player = world?.status.player?.id, begun = performance.now();
+	sessionStorage.setItem(TOWN, String(town));
 	ui.showMessage({ type: "loading" });
-	api.open(player).then(village => show(ui, village, begun)).catch(fail);
+	api.idle().then(() => api.open(player, town)).then(village => show(ui, village, begun)).catch(fail);
 }
 
 function fail(error: unknown) {
@@ -98,7 +101,8 @@ const ui = createUi(root, {
 	loadCollections: () => api.collections(),
 	loadIslands: () => api.islands(),
 	onDepart: depart,
-	onReturn: goHome,
+	onReturn: () => goHome(),
+	onTravel: goHome,
 	thumbnail: image => api.thumbnail(image),
 	picture: name => api.picture(name),
 	look: (x, y) => renderer?.look(x, y),

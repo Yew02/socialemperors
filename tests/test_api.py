@@ -1829,6 +1829,83 @@ class ApiTest(unittest.TestCase):
 		return [{key: item[key] for key in ("kind", "x", "y")} for item in items
 			if (get_item_from_id(item["kind"])["type"] == "u") == unit and all(item[key] == value for key, value in wanted.items())]
 
+	def trolls(self):
+		"""Opens the second town."""
+		self.save["privateState"]["maps"] = [{"r": "h"}, {"r": "t"}]
+		result = self.client.post("/web/api/open", json={"player": self.player, "town": 1})
+		self.session, self.number = result.json["session"], 0
+		return result.json["village"]
+
+	def test_buy_town(self):
+		offer = {"level": 20, "prices": [{"resource": "gold", "amount": 100000}, {"resource": "cash", "amount": 22}]}
+		self.assertEqual(self.open()["towns"], {"current": 0, "list": [{"race": "humans", "level": 20}], "offer": offer})
+		opened = self.client.post("/web/api/open", json={"player": self.player, "town": 1}).json
+		self.assertEqual(opened["village"]["towns"]["current"], 0)	# not bought yet
+		self.open()
+		self.town["level"] = 19
+		self.refused({"type": "buyTown", "resource": "gold"}, "level")
+		self.town.update(level=20, coins=99999)
+		self.refused({"type": "buyTown", "resource": "gold"}, "notEnough", "gold")
+		self.assertEqual(self.post({"type": "buyTown", "resource": "wood"}).status_code, 400)
+		status = self.done({"type": "buyTown", "resource": "cash"})["status"]
+		self.assertEqual((status["resources"]["cash"], status["resources"]["gold"]), (78, 99999))
+		self.assertEqual((len(status["towns"]["list"]), status["towns"]["offer"]), (2, None))
+		self.assertEqual(self.save["privateState"]["maps"], [{"r": "h"}, {"r": "t"}])
+		self.refused({"type": "buyTown", "resource": "cash"}, "notAllowed")
+
+	def test_buy_town_with_gold(self):
+		self.assertEqual(self.done({"type": "buyTown", "resource": "gold"})["status"]["resources"]["gold"], 0)
+
+	def test_second_town(self):
+		first = copy.deepcopy(self.town)
+		village, second = self.trolls(), self.save["maps"][1]
+		self.assertEqual((village["towns"]["current"], village["level"]), (1, second["level"]))
+		self.assertTrue(any(item["own"] for item in village["items"] if item["kind"] == 289))
+		second.update(coins=5000, level=20, xp=5000)
+		second["expansions"] = [13, 14]
+		second["items"] = [item for item in second["items"] if item[0] == 289]
+		self.trolls()
+		result = self.done({"type": "build", "kind": 307, "x": 60, "y": 45, "orientation": 0})
+		self.assertEqual(result["changes"][0]["item"]["kind"], 307)
+		self.assertIn(307, [item[0] for item in second["items"]])
+		self.assertEqual(self.town, first)
+		self.assertEqual(self.disk()["maps"][0], json.loads(json.dumps(first)))
+
+	def test_shop_of_each_town(self):
+		orc_house, crusher = 1445, get_item_from_id(1433)
+		self.trolls()
+		self.save["maps"][1]["level"] = 20
+		crusher["in_store"], before = "1", crusher["in_store"]	# the server changes this every few days
+		try:
+			kinds = [{entry["kind"]["id"]: entry["kind"] for entry in self.client.get(f"/web/api/catalog?player={self.player}&town={town}").json["entries"]} for town in (0, 1)]
+			self.assertFalse({orc_house, 1433, 307} & set(kinds[0]))
+			self.assertTrue({orc_house, 1433, 307} <= set(kinds[1]))
+			self.assertEqual(kinds[1][1433]["trains"], 2027)
+			self.open()
+			self.refused({"type": "build", "kind": 1433, "x": 60, "y": 45, "orientation": 0}, "notAllowed")
+		finally:
+			crusher["in_store"] = before
+		# those that stand in the first town already still belong to the player
+		self.put(1433, 60, 45)
+		self.assertTrue(next(item["own"] for item in self.open()["items"] if item["kind"] == 1433))
+
+	def test_island_from_the_second_town(self):
+		self.trolls()
+		second, first = self.save["maps"][1], copy.deepcopy(self.town)
+		second["level"] = 20
+		second["items"] += [[528, 60 + n, 60, 0, 0, 0, [], {}] for n in range(3)]
+		self.trolls()
+		coins, xp = second["coins"], second["xp"]
+		result = self.post({"type": "startIsland", "island": self.TROLLS, "difficulty": 1, "army": [{"kind": 528, "count": 3}]})
+		self.assertTrue(result.json["ok"], result.json)
+		self.number += 1
+		self.assertEqual(len(self.on_board(result.json["village"]["items"], own=True)), 3)
+		enemies = self.on_board(result.json["village"]["items"], enemy=True)
+		self.on_island({"type": "fight", "killed": enemies[:3], "lost": []})
+		self.on_island({"type": "leaveIsland"})
+		self.assertGreater((second["coins"], second["xp"]), (coins, xp))
+		self.assertEqual(self.town, first)
+
 	def test_island(self):
 		for n in range(5):
 			self.put(SOLDIER, 40 + n, 50)

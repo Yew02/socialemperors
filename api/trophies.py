@@ -21,11 +21,10 @@ def _price(counts, number):
 	price = _PRICES.get(number, 5)
 	return price if number in (10, 20) else max(1, price - sum(count > 0 for count in counts[1:6]))
 
-def _has_reward(save, kind):
-	town = save["maps"][0]
+def _has_reward(town, kind):
 	return town["store"].get(str(kind), 0) > 0 or any(rules.is_own(item, data, town) for item, data in rules.known_items(town) if int(item[0]) == kind)
 
-def state(save, number):
+def state(save, town, number):
 	"""(price or None, why it can not be claimed or None)"""
 	counts, kind = owned(save, number), PIECES[number][1]
 	done = number in save["privateState"]["collectionsCompleted"]
@@ -33,15 +32,15 @@ def state(save, number):
 	if min(counts[1:6]) <= 0:
 		return price, "notReady"
 	if number in _ONCE:
-		return price, "notAllowed" if done or save["maps"][0]["store"].get(str(kind), 0) else None
+		return price, "notAllowed" if done or town["store"].get(str(kind), 0) else None
 	is_decoration = rules.subcat(get_item_from_id(kind)) == Constant.SUBCATFUNC_BUILDING_DECO
-	return price, "limit" if not is_decoration and _has_reward(save, kind) else None
+	return price, "limit" if not is_decoration and _has_reward(town, kind) else None
 
-def show(save):
+def show(save, town):
 	"""Trolls have none."""
 	result = []
-	for number, (name, kind, pieces) in PIECES.items() if save["maps"][0]["race"] != "t" else ():
-		price, problem = state(save, number)
+	for number, (name, kind, pieces) in PIECES.items() if town["race"] != "t" else ():
+		price, problem = state(save, town, number)
 		counts = owned(save, number)
 		result.append({"id": number, "name": rules.literal(name), "reward": kind, "done": bool(counts[0]) or number in _ONCE and number in save["privateState"]["collectionsCompleted"],
 			"price": None if price is None else rules.price("cash", price), "problem": problem,

@@ -14,10 +14,12 @@ export interface Player { readonly id: string; readonly name: string; readonly l
 export interface Api extends AssetSource {
 	/** Tries again if the server can not be reached, throws a NetError. The same for open(). */
 	players(): Promise<Player[]>;
-	/** Opens a village and takes control of it. undefined: the newest */
-	open(player?: string): Promise<VillageData>;
+	/** Opens a village and takes control of it. undefined: the newest player, the first town */
+	open(player?: string, town?: number): Promise<VillageData>;
 	/** One after the other, in the order of the calls. Never rejects and never sends a command twice. */
 	send(command: Command): Promise<CommandResult>;
+	/** After the answer to everything that was sent before. Never rejects. */
+	idle(): Promise<unknown>;
 	/** After all commands that were sent before. Then the commands are for the island, until a village is opened. Never rejects. */
 	depart(order: StartIsland): Promise<IslandStart>;
 	/** Throws a NetError. */

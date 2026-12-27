@@ -42,12 +42,13 @@ def _stars(save, number):
 def _level(number):
 	return int(_globals()["QUESTS_MIN_LEVELS"].get(number) or 0)
 
-def _is_locked(save, number):
+def _is_locked(village, number):
 	"""PopupQuestsManager. Islands that can not be played here are not in the way of the next one."""
+	save = village.save
 	order, unlocked = _globals()["ISLE_ORDER"], save["privateState"].get("unlockedQuestIndex")
 	if number in _globals()["UNLOCKED_FOREVER_QUESTS"]:
 		return False
-	if _level(number) > int(save["maps"][0]["level"]):
+	if _level(number) > int(village.town["level"]):
 		return True
 	index = order.index(number)
 	before = next((place for place in range(index - 1, -1, -1) if order[place] in PLAYABLE), None)
@@ -72,7 +73,7 @@ def overview(village):
 			"x": x,
 			"y": y,
 			"stars": _stars(save, number),
-			"locked": _is_locked(save, number),
+			"locked": _is_locked(village, number),
 			"level": _level(number),
 			"playable": number in PLAYABLE,
 			"text": rules.literal(ISLANDS[number]["text"]).strip() if number in PLAYABLE else "",
@@ -105,10 +106,11 @@ class Thing:
 
 class Island:
 	"""`soldiers`: {kind: count}"""
-	def __init__(self, save, number, difficulty, soldiers):
+	def __init__(self, save, number, difficulty, soldiers, town=0):
 		self.number, self.difficulty, self.data = number, difficulty, ISLANDS[number]
 		self.things, self.sent, self.killed = [], Counter(soldiers), Counter()
 		self.gold = self.xp = 0
+		self.town = town	# where the soldiers are from
 		self.result = self.status = None
 		self._load()
 		self._multiply()
@@ -223,8 +225,8 @@ class Island:
 		lost = Counter(random.sample(dead, len(dead) - math.ceil(len(dead) * percent / 100)))
 		info, before = save["playerInfo"], int(save["playerInfo"]["honor_points"])
 		units = [[kind, count, self.killed[kind], self.killed[kind] - lost[kind]] for kind, count in self.sent.items()]
-		cmd_end_quest(save, None, [json.dumps({"map": 0, "resources": {"g": self.gold, "x": self.xp}, "units": units, "win": int(won),
-			"voluntary_end": int(not won), "quest_id": self.number, "difficulty": self.difficulty, "set_unlocked_index": 1})], VERSION, 0)
+		cmd_end_quest(save, None, [json.dumps({"map": self.town, "resources": {"g": self.gold, "x": self.xp}, "units": units, "win": int(won),
+			"voluntary_end": int(not won), "quest_id": self.number, "difficulty": self.difficulty, "set_unlocked_index": 1})], VERSION, self.town)
 		self.result = {
 			"won": won,
 			"honor": int(info["honor_points"]) - before,
@@ -252,7 +254,7 @@ class Island:
 
 def start(village, command):
 	number, difficulty = command["island"], command["difficulty"]
-	if number not in PLAYABLE or not 1 <= difficulty <= STARS or difficulty > _stars(village.save, number) + 1 or _is_locked(village.save, number):
+	if number not in PLAYABLE or not 1 <= difficulty <= STARS or difficulty > _stars(village.save, number) + 1 or _is_locked(village, number):
 		raise Refused("notAllowed")
 	available, soldiers = army(village), Counter()
 	for entry in command["army"]:
@@ -261,9 +263,9 @@ def start(village, command):
 		soldiers[entry["kind"]] += entry["count"]
 	if any(count > available[kind] for kind, count in soldiers.items()):
 		raise Refused("notFound")
-	island = Island(village.save, number, difficulty, soldiers)
-	cmd_start_quest(village.save, None, [number, 0], VERSION, 0)
-	cmd_start_quest_new(village.save, None, [], VERSION, 0)
+	island = Island(village.save, number, difficulty, soldiers, village.number)
+	cmd_start_quest(village.save, None, [number, village.number], VERSION, village.number)
+	cmd_start_quest_new(village.save, None, [], VERSION, village.number)
 	island.status = status(village)
 	return island
 

@@ -1,5 +1,5 @@
 """
-A village in a save, as the commands and the description see it. Reads only. Everything is about the first town, map 0.
+A village in a save, as the commands and the description see it. Reads only. A player can have two, see towns.py.
 
 While workers harvest a tree, the save still has them on the map: only the Flash client that sent them knows about it, too.
 In the save they must not be inside of the tree, there it would lose them. So a harvest is kept with the session.
@@ -24,9 +24,9 @@ def item_ref(item):
 	return int(item[0]), int(item[1]), int(item[2])
 
 class Village:
-	"""`harvests`: (kind, x, y) of a tree -> {"started": time, "workers": [(kind, x, y)]}. `neighbors`: None if not known."""
-	def __init__(self, save, now, harvests=None, neighbors=None):
-		self.save, self.town, self.now, self.neighbors = save, save["maps"][0], now, neighbors
+	"""`harvests`: (kind, x, y) of a tree -> {"started": time, "workers": [(kind, x, y)]}. `neighbors`: None if not known. `number`: of the town"""
+	def __init__(self, save, now, harvests=None, neighbors=None, number=0):
+		self.save, self.town, self.now, self.neighbors, self.number = save, save["maps"][number], now, neighbors, number
 		self.race = self.town["race"]
 		self.harvests = copy.deepcopy(harvests or {})
 		self._harvesting = self._find_harvesting()

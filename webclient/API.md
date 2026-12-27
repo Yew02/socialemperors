@@ -11,7 +11,7 @@ The client only says what the player wants. The server checks it, calculates pri
 
 ## POST open
 
-`{"player": "<id>"}` (empty: the newest save, also for `catalog`) → `{"session": "<token>", "village": VillageData}`
+`{"player": "<id>", "town": 0}` (empty: the newest save, also for `catalog`; see Towns) → `{"session": "<token>", "village": VillageData}`
 
 Whoever opens a village last controls it. From then on commands with an older token get `takenOver`. The Flash client
 takes over as well: every request to `command.php` or `get_player_info.php` for that player makes the token invalid.
@@ -51,6 +51,7 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | `capture` | `animal`, the unit is next to it | the animal is `own` |
 | `fight` | every item exists; `killed`: is an enemy, `lost`: is own, a unit | see below. An item that does not exist is skipped, not refused |
 | `claimDaily` | `daily.ready` | rewards in `got` |
+| `buyTown {resource}` | `towns.offer`, its level and price | the second town, `towns.list` has it then |
 | `startIsland`, `leaveIsland` | see Islands | |
 | `skipGoal` | an active goal, price | the goal is finished |
 | `did` | an active goal with this `watch` | counts for it, otherwise nothing happens |
@@ -69,7 +70,7 @@ Goals are counted by the server for every command. Finished ones are in `goals` 
 
 When a village is opened, trees, stones, gold, animals and enemies come back like in the Flash client.
 
-## GET catalog?player=<id>
+## GET catalog?player=<id>&town=<number>
 
 `{"entries": CatalogEntry[], "packs", "offers", "kinds"}`: buildings and decorations that can be bought with `build`, in the order of the shop.
 
@@ -140,8 +141,19 @@ border when it loads a village. So `open` puts back what is not done yet; dead b
   If the server itself stops, the battle never happened.
 - After `result` the client opens the village again.
 
+## Towns
+
+A player can have two, humans and trolls (`api/towns.py`). `open` chooses one, all commands of the session are for it, and it is what `towns.current`
+says. `catalog`, `collections` and `islands` get the number as `town`. A town that the player does not have is taken for the first one.
+Level, resources, items, storage and trades belong to the town. Cash, goals, collections, nests and the progress on the islands belong to the player.
+
+The server puts the map of the second town into every save (`version.fix_troll_empire`). It was bought if `privateState["maps"]` has two entries.
+The Flash client has the same window (`PopupRaceSelector`), but its newer versions hide the button for it.
+
 ## Differences to the Flash client
 
+- Orc buildings (`_ORC_BUILDINGS` in `api/rules.py`) are for sale in the town of the trolls, all the time, and belong to them. The config calls them
+  human, and in the Flash client they are in the shop of the humans when the rotation chooses the orcs. Those that humans have already stay theirs.
 - `Kind.collect` is for one worker and one hour. What was really gained is the difference of the resources.
 - A farm without enough wood refuses with `notEnough`, the Flash client destroys the field.
 

@@ -18,6 +18,7 @@ import { createNews } from "./news.ts";
 import { createNotices } from "./notices.ts";
 import { createPlacementBar } from "./placement.ts";
 import { choosePlayer } from "./players.ts";
+import { openTowns } from "./towns.ts";
 import { createIslands } from "./islands.ts";
 import { createQuest } from "./quest.ts";
 import { createResourceBar } from "./resources.ts";
@@ -109,7 +110,7 @@ export const createUi: CreateUi = (parent, options) => {
 	const notices = createNotices(dialogs, over, options.onReload);
 	const collections = createCollections(windows, async () => options.loadCollections(), () => openUnits(windows));
 	const pieces = createPieces(windows, async () => options.loadCollections());
-	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, islands: () => islands.open(), retreat: () => islands.retreat(), build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows) }, signal);
+	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, islands: () => islands.open(), retreat: () => islands.retreat(), build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows), towns: () => openTowns(windows, options.onTravel) }, signal);
 	const quest = createQuest(windows, options, signal);
 	const islands = createIslands(windows, options, reason => notices.refuse(reason), signal);
 	resources.bar.after(islands.panel);

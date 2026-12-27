@@ -1,7 +1,7 @@
 """Describes a village in the format of the web client, see webclient/API.md. Changes nothing."""
 from get_game_config import get_game_config, get_item_from_id
 
-from api import collections, daily, fights, goals, nests, packs, quests, rules, trophies
+from api import collections, daily, fights, goals, nests, packs, quests, rules, towns, trophies
 from api.rules import price
 from api.village import MARKET_RESET, MAX_QUEUE, MAX_TRADES
 
@@ -172,6 +172,7 @@ def status(village, counts=None):
 		"dragons": nests.describe(village, "dragons"),
 		"monsters": nests.describe(village, "monsters"),
 		"quest": quests.describe(village),
+		"towns": towns.describe(village),
 		"island": None,	# see islands.py
 	}
 
@@ -256,10 +257,8 @@ def _category(data):
 		return "decorations"
 	return "other"	# wonders
 
-def catalog(save, now):
+def catalog(save, town, now):
 	"""Also what needs a higher level: at the end of its category, like in the shop of the Flash client."""
-	town = save["maps"][0]
-
 	def order(data):
 		level = rules.needed_level(data, save)
 		locked = level > town["level"]
@@ -272,15 +271,15 @@ def catalog(save, now):
 		"category": _category(data),
 		"left": rules.left_to_build(data, town),
 	} for data in sorted((data for data in get_game_config()["items"] if rules.is_in_shop(data, town)), key=order)]
-	surprises, offers = packs.packs(save, now), packs.offers()
+	surprises, offers = packs.packs(save, town, now), packs.offers()
 	numbers = {unit["kind"] for pack in surprises for unit in pack["units"]}
 	for offer in offers:
 		numbers |= rewarded_kinds(offer["rewards"]) | {unit["kind"] for unit in offer["surprise"]}
 		numbers.update(kind for choice in offer["choices"] for kind in choice)
 	return {"entries": entries, "packs": surprises, "offers": offers, "kinds": kinds(numbers, town["race"])}
 
-def unit_collections(save):
-	found = collections.describe(save)
-	pieces = trophies.show(save)
+def unit_collections(save, town):
+	found = collections.describe(save, town)
+	pieces = trophies.show(save, town)
 	numbers = {unit["kind"] for one in found for unit in one["units"]} | {one["reward"] for one in pieces}
-	return {"collections": found, "pieces": pieces, "kinds": kinds(numbers, save["maps"][0]["race"])}
+	return {"collections": found, "pieces": pieces, "kinds": kinds(numbers, town["race"])}

@@ -36,6 +36,7 @@ interface Session {
 	readonly number: number;
 	readonly player: string;
 	readonly token: string;
+	readonly town: number;
 	readonly known: KnownKinds;
 	/** Set when nothing can be sent any more, all other commands get this answer. */
 	stopped: Refusal | null;
@@ -165,18 +166,21 @@ export const createApi: CreateApi = (options = {}) => {
 		}
 	}
 
+	/** Of the open village */
+	const about = (what: string) => `${root}api/${what}?player=${encodeURIComponent(session?.player ?? "")}&town=${session?.town ?? 0}`;
+
 	const api: Api = {
 		players: () => share(`${root}api/players`, async url => parse(url, await load(url, START_WAITS, {}, onRetry), checkPlayers)),
 
-		async open(player = "") {
+		async open(player = "", town = 0) {
 			const number = ++opens;
 			const url = `${root}api/open`;
-			const opened = parse(url, await load(url, START_WAITS, post({ player }), onRetry), checkOpened);
+			const opened = parse(url, await load(url, START_WAITS, post({ player, town }), onRetry), checkOpened);
 			// An answer that was overtaken by the one of a later call must not replace it.
 			if (!session || session.number < number) {
 				if (session) session.stopped ??= "takenOver";
 				const { village, known } = opened;
-				session = { number, player: village.player?.id ?? "", token: opened.session, known, stopped: village.readOnly ? "readOnly" : null, next: 1 };
+				session = { number, player: village.player?.id ?? "", token: opened.session, known, town: village.towns.current, stopped: village.readOnly ? "readOnly" : null, next: 1 };
 			}
 			return opened.village;
 		},
@@ -197,13 +201,15 @@ export const createApi: CreateApi = (options = {}) => {
 			return result;
 		},
 
-		islands: () => share(`${root}api/islands?player=${encodeURIComponent(session?.player ?? "")}`,
+		idle: () => lastCommand,
+
+		islands: () => share(about("islands"),
 			async url => parse(url, await load(url, ASSET_WAITS, {}), checkIslands)),
 
-		catalog: () => share(`${root}api/catalog?player=${encodeURIComponent(session?.player ?? "")}`,
+		catalog: () => share(about("catalog"),
 			async url => parse(url, await load(url, ASSET_WAITS, {}), data => checkCatalog(data, catalogKinds))),
 
-		collections: () => share(`${root}api/collections?player=${encodeURIComponent(session?.player ?? "")}`,
+		collections: () => share(about("collections"),
 			async url => parse(url, await load(url, ASSET_WAITS, {}), checkCollections)),
 
 		picture: name => `${root}api/pictures/${encodeURIComponent(name)}`,

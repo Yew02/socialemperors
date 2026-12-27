@@ -20,7 +20,7 @@ const ATTEMPTS = ["fetch", ...[500, 1000, 2000, 4000, 5000, 5000, 5000].flatMap(
 const LOADERS = [
 	{ name: "players", good: PLAYERS, result: PLAYERS.players, url: "api/players" },
 	{ name: "open", good: OPENED, result: VILLAGE, url: "api/open" },
-	{ name: "catalog", good: CATALOG, result: CATALOG, url: "api/catalog?player=" },
+	{ name: "catalog", good: CATALOG, result: CATALOG, url: "api/catalog?player=&town=0" },
 ] as const;
 
 afterEach(() => { vi.useRealTimers(); });
@@ -36,7 +36,7 @@ test("open sends the player as JSON, nothing means the newest", async () => {
 	const { api, calls } = setup(() => json(OPENED));
 	await api.open("p1");
 	await api.open();
-	expect(calls.map(({ body }) => body)).toEqual([{ player: "p1" }, { player: "" }]);
+	expect(calls.map(({ body }) => body)).toEqual([{ player: "p1", town: 0 }, { player: "", town: 0 }]);
 	expect(calls[0]!.init).toMatchObject({ method: "POST", headers: { "Content-Type": "application/json" } });
 });
 
@@ -44,7 +44,7 @@ test("the catalog is for the player that is open", async () => {
 	const { api, urls } = setup(url => url === "api/open" ? json(change(OPENED, "village.player.id", "a&b")) : json(CATALOG));
 	await api.open();
 	await api.catalog();
-	expect(urls[1]).toBe("api/catalog?player=a%26b");
+	expect(urls[1]).toBe("api/catalog?player=a%26b&town=0");
 });
 
 test("thumbnails and pictures are encoded", () => {
@@ -62,7 +62,7 @@ test("base is used everywhere, with or without a slash at the end", async () => 
 		vi.spyOn(console, "warn").mockImplementationOnce(() => {});
 		await api.send({ type: "collect", item: { kind: 1, x: 1, y: 1 } });
 		expect([...urls, api.thumbnail("a"), api.picture("a.png")]).toEqual(
-			["api/players", "api/open", "api/catalog?player=p1", "atlas/a.json", "api/command", "api/thumbs/a.jpg", "api/pictures/a.png"].map(path => `http://host/app/${path}`));
+			["api/players", "api/open", "api/catalog?player=p1&town=0", "atlas/a.json", "api/command", "api/thumbs/a.jpg", "api/pictures/a.png"].map(path => `http://host/app/${path}`));
 	}
 });
 

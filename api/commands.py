@@ -5,7 +5,7 @@ from constants import Constant
 from engine import add_mana, add_store_item, give_levelup_reward
 from get_game_config import get_game_config, get_item_from_id
 
-from api import arrivals, bonuses, buildings, describe, goals, islands, rules, units
+from api import arrivals, bonuses, buildings, describe, goals, islands, rules, towns, units
 from api.orders import Refused, add, remove
 
 MAX_ITEMS = 5000	# in the list of a command
@@ -43,11 +43,13 @@ _COMMANDS = {
 	"buyCollected": (bonuses.buy_collected, {"collection": int, "kind": int}),
 	"claimCollection": (bonuses.claim_collection, {"id": int}),
 	"finishPieces": (bonuses.finish_pieces, {"id": int, "buy": bool}),
+	"buyTown": (towns.buy, {"resource": str}),
 	"nest": (bonuses.nest, {"nest": str, "do": str}),
 	"startIsland": (None, {"island": str, "difficulty": int, "army": list}),
 	"leaveIsland": (None, {}),
 }
 _CHOICES = {
+	("buyTown", "resource"): {"gold", "cash"},
 	("did", "watch"): set(goals.WATCH.values()),
 	("nest", "nest"): {"dragons", "monsters"},
 	("nest", "do"): {"activate", "step", "skip", "take"},

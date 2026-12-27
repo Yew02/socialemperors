@@ -216,6 +216,14 @@ export interface Texts {
 	readonly isleLater: string;
 	readonly isleLocked: string;
 	readonly islandsError: string;
+	readonly towns: string;
+	readonly selectTown: string;
+	readonly races: Readonly<Record<"humans" | "trolls", string>>;
+	readonly travel: string;
+	readonly townHere: string;
+	readonly townLevel: (level: string) => string;
+	readonly unlockTown: string;
+	readonly unlockTownHint: string;
 	readonly starLocked: (stars: string) => string;
 	readonly difficulty: string;
 	readonly isleRule: string;
@@ -549,6 +557,14 @@ export const zhTW: Texts = {
 	isleLater: "尚未開放",
 	isleLocked: "你還沒有解鎖這個任務！",
 	islandsError: "無法載入任務島。",
+	towns: "帝國",
+	selectTown: "選擇帝國",
+	races: { humans: "人類帝國", trolls: "巨魔帝國" },
+	travel: "前往",
+	townHere: "你在這裡",
+	townLevel: level => `等級 ${level}`,
+	unlockTown: "解鎖",
+	unlockTownHint: "第二個村莊有自己的等級、資源和軍隊。鈔票是共用的。",
 	starLocked: stars => `先以${stars}完成這座島才能解鎖`,
 	difficulty: "難度",
 	isleRule: "陣亡的部隊有 60% 會康復，其餘不會回來。村莊不受影響。",
@@ -884,6 +900,14 @@ export const en: Texts = {
 	isleLater: "Coming soon",
 	isleLocked: "You have not unlocked this mission yet!",
 	islandsError: "The islands could not be loaded.",
+	towns: "Towns",
+	selectTown: "SELECT TOWN",
+	races: { humans: "Human Empire", trolls: "Troll Empire" },
+	travel: "Travel",
+	townHere: "You are here",
+	townLevel: level => `Level ${level}`,
+	unlockTown: "Unlock",
+	unlockTownHint: "The second town has its own level, resources and army. Cash is shared.",
 	starLocked: stars => `Complete the quest with ${stars} to unlock`,
 	difficulty: "Difficulty",
 	isleRule: "60% of the units that fall will recover, the others are lost. Nothing happens to your village.",

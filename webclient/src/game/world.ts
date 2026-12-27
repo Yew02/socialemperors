@@ -805,6 +805,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			case "enlargeStorage": case "claimDaily":
 				order(action.type, null);
 				break;
+			case "buyTown":
+				order("buyTown", null, { resource: action.resource });
+				break;
 			case "skipGoal":
 				order("skipGoal", null, { id: action.goal });
 				break;

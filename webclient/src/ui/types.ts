@@ -35,6 +35,8 @@ export interface UiOptions {
 	readonly onDepart: (order: StartIsland) => Promise<Refusal | null>;
 	/** Back to the village */
 	readonly onReturn: () => void;
+	/** To another village of the player, by its place in the list */
+	readonly onTravel: (town: number) => void;
 	readonly thumbnail: (image: string) => string;
 	/** Pictures of goals, packs and people. */
 	readonly picture: (name: string) => string;

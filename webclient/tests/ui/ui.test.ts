@@ -17,7 +17,7 @@ function memory(text: string | null = null) {
 	const saved = { text };
 	return { saved, getItem: (key: string) => key === STORAGE_KEY ? saved.text : null, setItem: (_: string, value: string) => { saved.text = value; } };
 }
-const others = { loadIslands: async () => ({ islands: [], army: [], kinds: {} }), onDepart: async () => null, onReturn() {}, loadCatalog: async () => ({ entries: [], packs: [], offers: [], kinds: {} }), loadCollections: async () => ({ collections: [], pieces: [], kinds: {} }), picture: (name: string) => name, thumbnail: (image: string) => image, onReload: () => {} };
+const others = { loadIslands: async () => ({ islands: [], army: [], kinds: {} }), onDepart: async () => null, onReturn() {}, onTravel() {}, loadCatalog: async () => ({ entries: [], packs: [], offers: [], kinds: {} }), loadCollections: async () => ({ collections: [], pieces: [], kinds: {} }), picture: (name: string) => name, thumbnail: (image: string) => image, onReload: () => {} };
 function create(storage: UiOptions["storage"] = memory()) {
 	ui = createUi(parent, { ...others, dispatch, onSettings, storage });
 }

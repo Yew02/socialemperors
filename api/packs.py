@@ -16,9 +16,9 @@ def max_count():
 
 # packs ----------------------------------------------------------------------------------------------------------------
 
-def _on_sale(save, now):
+def _on_sale(save, town, now):
 	"""UnitPacksManager.getAvailablePacks, with those that need a higher level. One for each place in the shop."""
-	level, places = save["maps"][0]["level"], {}
+	level, places = town["level"], {}
 	for pack in get_game_config()["unit_packs"]:
 		if (int(pack["in_store"]) != 1 or not any(resource in pack["price"] for resource in "cg") or left(save, pack) == 0
 				or int(pack["duration"]) and not int(pack["starts_at"]) <= now < int(pack["starts_at"]) + int(pack["duration"])
@@ -33,8 +33,8 @@ def left(save, pack):
 	most = int(pack["max_purchable"])
 	return max(0, most - int(save["privateState"].get("unitPacks", {}).get(str(pack["id"]), 0))) if most else None
 
-def find(save, now, number):
-	return next((pack for pack in _on_sale(save, now) if int(pack["id"]) == number), None)
+def find(save, town, now, number):
+	return next((pack for pack in _on_sale(save, town, now) if int(pack["id"]) == number), None)
 
 def costs(pack, count):
 	"""Like op.cmd_buy_unit_pack, which rounds up. {resource type: amount}"""
@@ -68,9 +68,9 @@ def draw(pack, count):
 		result.append(random.choices(list(units), list(units.values()))[0])
 	return result
 
-def packs(save, now):
+def packs(save, town, now):
 	result = []
-	for pack in _on_sale(save, now):
+	for pack in _on_sale(save, town, now):
 		(resource, amount), = costs(pack, 1).items()
 		special = _units(pack, "custom") if "custom" in _categories(pack) else {}
 		share = 100 * _categories(pack).get("custom", 0) / (sum(special.values()) or 1)

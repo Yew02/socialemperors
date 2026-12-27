@@ -8,6 +8,7 @@ _sessions = {}	# player -> Session
 
 class Session:
 	def __init__(self):
+		self.town = 0		# number of the map in the save
 		self.island = None	# islands.Island while the player is on one
 		self.token = secrets.token_urlsafe(24)
 		self.number = 0		# of the last command

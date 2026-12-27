@@ -19,17 +19,17 @@ def units(one):
 def _name(one):
 	return rules.literal(one["category_lang_id"])
 
-def owned(save):
+def owned(save, town):
 	"""What the player had once also counts."""
-	town, had = save["maps"][0], {int(kind) for kind in save["privateState"]["boughtUnits"]}
+	had = {int(kind) for kind in save["privateState"]["boughtUnits"]}
 	for item in town["items"]:
 		data = get_item_from_id(item[0]) if int(item[0]) not in had else None
 		if data and rules.is_unit(data) and rules.is_own(item, data, town):
 			had.add(int(item[0]))
 	return had | {int(kind) for kind in town["store"]}
 
-def describe(save):
-	had, done = owned(save), save["privateState"]["unitCollectionsCompleted"]
+def describe(save, town):
+	had, done = owned(save, town), save["privateState"]["unitCollectionsCompleted"]
 	return [{
 		"id": number,
 		"name": _name(one),

@@ -37,6 +37,7 @@ export const STATUS: Omit<Status, "player" | "readOnly"> = {
 	daily: { days: [[{ resource: "xp", amount: 5 }], [{ resource: "cash", amount: 1 }, { kind: 1, count: 2 }]], today: 1, ready: true },
 	quest: { id: 7, title: "Burning mill", text: "Help!", step: 1, steps: 4, place: { x: 10, y: 10 }, next: null,
 		bosses: [{ kind: 1, behavior: "flees" }, { kind: 1, behavior: null }], waves: [{ kinds: [1], door: { kind: 1, x: 3, y: 4 } }], says: "Ha!", damaged: [1] },
+	towns: { current: 0, list: [{ race: "humans", level: 7 }], offer: { level: 20, prices: [{ resource: "gold", amount: 100000 }, { resource: "cash", amount: 22 }] } },
 	island: { id: "100000006", name: "Trolls", text: "Kill them", difficulty: 1, terrain: "desert", ground: [5, 1], start: { x: 9, y: 9 }, enemies: 3, gold: 0, xp: 0,
 		result: { won: true, honor: 10, lost: [{ kind: 1, count: 2 }], recovered: 1 } },
 	dragons: NEST,

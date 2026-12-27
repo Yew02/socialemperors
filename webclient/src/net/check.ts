@@ -229,6 +229,20 @@ function checkIsland(island: unknown, field: string) {
 	checkList(result.lost, `${name}.lost`, numbersIn(["kind", "count"]));
 }
 
+function checkTowns(towns: unknown, field: string) {
+	if (!isObject(towns)) wrong(field, "an object");
+	checkNumbers(towns, field, ["current"]);
+	checkList(towns.list, `${field}.list`, (town, name) => {
+		if (!isObject(town)) wrong(name, "an object");
+		checkNumbers(town, name, ["level"]);
+		if (!isOneOf(["humans", "trolls"], town.race)) wrong(`${name}.race`, "a race");
+	});
+	if (towns.offer === null) return;
+	if (!isObject(towns.offer)) wrong(`${field}.offer`, "an object or null");
+	checkNumbers(towns.offer, `${field}.offer`, ["level"]);
+	checkList(towns.offer.prices, `${field}.offer.prices`, checkPrice);
+}
+
 function checkNest(nest: unknown, field: string) {
 	if (nest === null) return;
 	if (!isObject(nest)) wrong(field, "an object");
@@ -283,6 +297,7 @@ function checkStatus(status: Fields, path: string) {
 	}
 	checkList(status.goals, `${prefix}goals`, checkGoal);
 	if (status.quest !== null) checkQuest(status.quest, `${prefix}quest`);
+	checkTowns(status.towns, `${prefix}towns`);
 	if (status.island !== null) checkIsland(status.island, `${prefix}island`);
 	if (daily !== null) {
 		if (!isObject(daily)) wrong(`${prefix}daily`, "an object");

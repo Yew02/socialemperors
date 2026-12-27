@@ -86,6 +86,10 @@ TOWERS_PER_LAND = 10
 _VIP = _ids("DIAMOND_CASTLE DRAGONKILLER_CASTLE")
 _SHOP_CATEGORIES = {1, 2, 3, 4, 5, 12}
 
+# The orcs belong to the trolls here. The config calls them human, and the server sells them to humans now and then.
+_ORC_BUILDINGS = {1433, 1435, 1436, 1437, 1438, 1439, 1441, 1442, 1443, 1444, 1445, 1474, 1475, 1482, 1483, 1484, 1485, 1486, 1491}
+_ORC_UNITS = {2027, 2029, 2030, 2031, 2046, 2047, 2054, 2056, 2061, 2062, 2068, 2074}	# trained there
+
 def price(resource, amount):
 	"""As the web client gets it"""
 	return {"resource": resource, "amount": amount}
@@ -129,7 +133,7 @@ def is_special(data):
 
 def is_own_kind(data, race):
 	"""IsoElement.<init>: everything else is an enemy or neutral, and can not be used."""
-	return data["race"] in (race, "a")
+	return data["race"] in (race, "a") or race == "t" and int(data["id"]) in _ORC_BUILDINGS | _ORC_UNITS
 
 def orientations(data):
 	return max(1, number(data, "max_frame"))
@@ -289,8 +293,9 @@ def is_own(item, data, town):
 
 def is_in_shop(data, town):
 	"""BuildingWindow.createButtons. Shows also what needs a higher level."""
-	return (not is_unit(data) and not is_special(data)
-		and number(data, "in_store") in ((2, 4) if town["race"] == "t" else (1, 3))
+	is_troll = town["race"] == "t"
+	is_sold = is_troll if int(data["id"]) in _ORC_BUILDINGS else number(data, "in_store") in ((2, 4) if is_troll else (1, 3))
+	return (not is_unit(data) and not is_special(data) and is_sold
 		and number(data, "category_id") in _SHOP_CATEGORIES
 		and number(data, "store_level") <= town["level"]
 		and int(data["id"]) not in _VIP

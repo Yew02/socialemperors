@@ -15,6 +15,7 @@ export interface ToolsOptions {
 	readonly collections: () => void;
 	readonly pieces: () => void;
 	readonly islands: () => void;
+	readonly towns: () => void;
 	/** Ends a battle on an island. */
 	readonly retreat: () => void;
 }
@@ -115,7 +116,7 @@ export function createTools(windows: Windows, options: ToolsOptions, signal: Abo
 			dispatch({ type: "select", ids: [] });
 		}));
 	const world = menu("world", texts.world, null,
-		later("tourney", texts.tourney), later("pvp", texts.pvp), item("quests", texts.quests, options.islands), expand);
+		later("tourney", texts.tourney), later("pvp", texts.pvp), item("quests", texts.quests, options.islands), item("towns", texts.towns, options.towns), expand);
 	const count = element("span", "ui-gift-count");
 	const gifts = menu("gift", texts.gifts, null,
 		item("pieces", texts.piecesShort, options.pieces), item("unit", texts.units, options.collections), item("gift", texts.gifts, options.storage));

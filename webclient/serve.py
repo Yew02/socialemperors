@@ -114,7 +114,8 @@ def open_late_village():
 
 @app.route("/api/catalog")
 def catalog():
-	return describe.catalog(find_save(request.args.get("player", "")), int(time.time()))
+	save = find_save(request.args.get("player", ""))
+	return describe.catalog(save, save["maps"][0], int(time.time()))
 
 @app.route("/late/api/catalog")
 def late_catalog():

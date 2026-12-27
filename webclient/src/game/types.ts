@@ -191,6 +191,9 @@ export interface Status {
 	readonly dragons: Nest | null;
 	readonly monsters: Nest | null;
 	readonly quest: Quest | null;
+	/** The villages of the player. offer: the second one can be bought, from this level on, for one of the prices. null: nothing more to buy */
+	readonly towns: { readonly current: number; readonly list: readonly { readonly race: "humans" | "trolls"; readonly level: number }[];
+		readonly offer: { readonly level: number; readonly prices: readonly Price[] } | null };
 	/** The player is on an island and not in the village, null: in the village */
 	readonly island: Island | null;
 }
@@ -425,6 +428,7 @@ export type Command =
 	/** A unit of the player stands next to a wild animal. */
 	| { readonly type: "capture"; readonly unit: ItemRef; readonly target: ItemRef }
 	| { readonly type: "claimDaily" }
+	| { readonly type: "buyTown"; readonly resource: "gold" | "cash" }
 	/** Who died since the last one. The client calculates the fights, the server only checks that they existed. */
 	| { readonly type: "fight"; readonly killed: readonly ItemRef[]; readonly lost: readonly ItemRef[] }
 	| { readonly type: "skipGoal"; readonly id: number }
@@ -518,6 +522,7 @@ export type Action =
 	| { readonly type: "sellStored" | "takeUnit"; readonly kind: number }
 	| { readonly type: "trade"; readonly resource: Resource; readonly buy: boolean }
 	| { readonly type: "enlargeStorage" | "claimDaily" }
+	| { readonly type: "buyTown"; readonly resource: "gold" | "cash" }
 	/** The battle is lost, but not all of the army. */
 	| { readonly type: "leaveIsland" }
 	/** The nearest selected unit walks to a wild animal and catches it. */

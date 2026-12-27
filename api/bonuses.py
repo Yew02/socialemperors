@@ -26,7 +26,7 @@ def did(village, command):
 
 def buy_pack(village, command):
 	"""Not op.cmd_buy_unit_pack: there the Flash client chooses the units, with random numbers that wait for it."""
-	pack, count = packs.find(village.save, village.now, command["id"]), command["count"]
+	pack, count = packs.find(village.save, village.town, village.now, command["id"]), command["count"]
 	if pack is None:
 		raise Refused("notFound")
 	if village.town["level"] < int(pack["min_level"]):
@@ -60,7 +60,7 @@ def buy_collected(village, command):
 	cost = collections.units(one).get(command["kind"]) if one else None
 	if cost is None or get_item_from_id(command["kind"]) is None:
 		raise Refused("notFound")
-	if command["kind"] in collections.owned(village.save):
+	if command["kind"] in collections.owned(village.save, village.town):
 		raise Refused("notAllowed")
 	check_price(village, {"c": cost})
 	pay(village, {"c": cost})
@@ -73,7 +73,7 @@ def claim_collection(village, command):
 		raise Refused("notFound")
 	if command["id"] in done:
 		raise Refused("notAllowed")
-	if not set(collections.units(one)) <= collections.owned(village.save):
+	if not set(collections.units(one)) <= collections.owned(village.save, village.town):
 		raise Refused("notReady")
 	done.append(command["id"])
 	reward(village, [collections.REWARD])
@@ -86,7 +86,7 @@ def finish_pieces(village, command):
 		raise Refused("notFound")
 	if village.race == "t":
 		raise Refused("notAllowed")
-	price, problem = trophies.state(save, number)
+	price, problem = trophies.state(save, village.town, number)
 	if command["buy"]:
 		if price is None:
 			raise Refused("notAllowed")

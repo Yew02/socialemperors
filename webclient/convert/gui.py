@@ -150,6 +150,7 @@ PARTS = """
 	menu-quests	GuiMC/bgBar/iconMenuWorld/questButton
 	menu-pvp	GuiMC/bgBar/iconMenuWorld/pvpButton
 	menu-tourney	GuiMC/bgBar/iconMenuWorld/tournamentButton
+	menu-towns	GuiMC/bgBar/iconMenuGames/herramientaSelectorMundo
 	cursor-attack	CursorMC frame=4
 	cursor-pick	CursorMC frame=5
 	cursor-repair	CursorMC frame=6
