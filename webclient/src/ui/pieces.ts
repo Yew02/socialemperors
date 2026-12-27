@@ -25,7 +25,7 @@ export function createPieces(windows: Windows, load: () => Promise<Collections>)
 				function line({ id, name, pieces, reward, price, problem, done }: Trophy) {
 					const known = data!.kinds[reward], kind = known ? { ...known, id: reward } : null, prize = kind?.name ?? texts.unknownValue;
 					const list = element("ul", "", ...pieces.map((piece, i) => {
-						const picture = element("span", "ui-piece"), title = piece.count ? piece.name : texts.unknownPiece;
+						const picture = element("span", "ui-fragment"), title = piece.count ? piece.name : texts.unknownPiece;
 						picture.style.backgroundPosition = `${-i * SIZE}px ${-(id - 1) * SIZE}px`;
 						const item = element("li", piece.count ? "" : "ui-missing", picture, element("span", "ui-hidden", title), " ", element("span", "ui-count", `×${texts.number(piece.count)}`));
 						item.title = title;
