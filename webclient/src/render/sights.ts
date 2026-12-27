@@ -2,6 +2,7 @@
 import { CanvasSource, Container, Sprite, Texture } from "pixi.js";
 import { tileX, tileY } from "./map.ts";
 import type { Sight, Tile } from "../game/types.ts";
+import { PICTURES } from "./effects.ts";
 import type { Effects } from "./effects.ts";
 
 interface Look {
@@ -39,7 +40,9 @@ export class Sights {
 
 	show(sight: Sight, x: Tile, y: Tile, size: number) {
 		if (this.#shown.length >= MOST) return;
-		const look = LOOKS[sight] ?? { picture: sight, seconds: null }, sprite = new Sprite();
+		const look = LOOKS[sight] ?? { picture: sight, seconds: null };
+		if (!(look.picture in PICTURES)) return;	// some types have none, also in Flash
+		const sprite = new Sprite();
 		sprite.visible = false;
 		sprite.position.set(tileX(x, y), tileY(x, y));
 		(look.ground ? this.ground : this.root).addChild(sprite);

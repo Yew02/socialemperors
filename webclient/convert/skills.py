@@ -2082,7 +2082,7 @@ def write(found):
 	"""Units with the same attacks, like dragons with and without rider, share them."""
 	books, kinds = [], {}
 	for kind, one in found.items():
-		text = json.dumps(one, separators=(",", ":"))
+		text = json.dumps(one, separators=(",", ":")).replace("fireBallDevil", "fireball_01")	# its file is lost
 		if text not in books:
 			books.append(text)
 		kinds[kind] = books.index(text)
@@ -2100,6 +2100,18 @@ def write(found):
 			+ "".join(f"\t{kind}: {tuple(sorted(minions))},\n" for kind, minions in summons.items() if minions) + "}\n")
 	with open(OUT, "w") as file:
 		file.write('{"kinds":' + json.dumps(kinds, separators=(",", ":")) + ',\n"books":[\n' + ",\n".join(books) + "\n]}\n")
+
+# Seconds until those that are called go away again: LIFE_SCARABS, DURATION_MINION_WHIRLWIND and so on of these classes
+LASTS = {"IsoMummy": {616: 10, 617: 20}, "IsoNeptune": {624: 10, 625: 20}, "IsoGodPoseidon": {624: 8}, "IsoLeonidas": {663: 20}, "IsoGreaterDemon": {659: 20},
+	"IsoSpikySpider": {783: 15}, "IsoScarabRider": {898: 15}, "IsoColossusForest": {2083: 15}, "IsoHeaven": {2298: 15}, "IsoGodElementalEarth": {2154: 12},
+	"IsoFourWingDragon": {2147: 11}, "IsoExtremeWindDragon": {2147: 11}, "IsoExtremeForestDragon": {2189: 15}, "IsoSwapMonster": {2146: 12}, "IsoCaesarGladiator": {2158: 20}}
+
+def expire(steps, name):
+	for step in steps.values() if isinstance(steps, dict) else steps:
+		if isinstance(step, (dict, list)):
+			expire(step, name)
+	if isinstance(steps, dict) and steps.get("call") in LASTS.get(name, {}):
+		steps["lasts"] = LASTS[name][steps["call"]]
 
 def main():
 	load(sys.argv[1])
@@ -2136,7 +2148,12 @@ def main():
 						del skill["does"]
 						lacks[str(i)] = why(error)
 			if "limit" in one:
-				lengths(one["limit"], images[kind])
+				try:
+					lengths(one["limit"], images[kind])
+				except Unknown as error:
+					del one["limit"]
+					lacks["limit"] = why(error)
+			expire(one, name)
 		except (Unknown, KeyError, TypeError, AttributeError, IndexError, ValueError, FileNotFoundError) as error:
 			missing[kind] = {"all": why(error)}
 			continue

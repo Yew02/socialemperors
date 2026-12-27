@@ -1,4 +1,5 @@
 // The rules of what can be seen of a fight.
+import { readFileSync } from "node:fs";
 import { expect, test } from "vitest";
 import { fireStage, numberColor, numberText, showsLife } from "../../src/render/damage.ts";
 import { pictureName, PICTURES } from "../../src/render/effects.ts";
@@ -38,6 +39,13 @@ test("names of projectiles", () => {
 
 test("every special attack and ailment has a picture", () => {
 	for (const name of [...Object.values(LOOKS).map(look => look!.picture), "burning", "poisoned", "electrified"]) expect(PICTURES[name], name).toBeDefined();
+});
+
+test("everything that the special attacks throw has a picture", () => {
+	const text = readFileSync(new URL("../../src/game/original/skills.json", import.meta.url), "utf8");
+	const names = new Set([...text.matchAll(/"(?:shoot|beams)":"(\w+)"/g)].map(([, name]) => name!));
+	expect(names.size).toBeGreaterThan(30);
+	expect([...names].filter(name => !PICTURES[name])).toEqual([]);
 });
 
 test("who is thrown is higher, but not behind others", () => {

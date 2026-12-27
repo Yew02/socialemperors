@@ -41,7 +41,11 @@ Flash runs with 30 ticks per second. Range and distance are in tiles, the interv
 
 ## Special attacks of the player (`IsoSpecialUnit`, `LimitDelegate`)
 
-`src/game/skills.ts` has the units, `conditions.ts` what happens to those who are hit, `battle.ts` what both need from the fights.
+Ten units are written by hand in `src/game/skills.ts`. The others are in `src/game/original/skills.json`, as steps that
+`src/game/recipes.ts` carries out. `convert/skills.py` makes that file from the ActionScript: it runs the methods with symbols instead of a
+fight and refuses what it does not know. `convert/by_hand.json` has about 230 skills that were read by a person or an agent instead. In those the
+targets are sometimes only similar: cones are circles, some random places are fixed, who is swallowed just dies, and minor bonuses are missing.
+Nobody has compared them with the running Flash game. `conditions.ts` has what happens to those who are hit, `battle.ts` what both need from the fights.
 
 - Some units have four skills in the panel. Only a click starts them, enemies never use theirs. All four wait together: 24 s, Manticora 25 s.
   The unit says the name in black, or in red why it is not possible: not ready, no target (a unit in its range), too many minions.
@@ -113,33 +117,25 @@ Read from the class (`IsoSpecialUnit`), the delegate and the numbers in `IsoUnit
 
 | In Flash | Kinds | Here | Missing |
 |---|---|---|---|
-| Skills in the panel, only by a click of the player | 260, 118 of them with a LIMIT | 10 | 250 |
+| Skills in the panel, only by a click of the player | 260, 118 of them with a LIMIT | all, most of them complete | single skills of the kinds below |
 | Special attacks by themselves, or something that happens when they hit, move or die | 195 | 38 | 157 |
 | Only normal attacks (or none); healers; another animation or projectile is not special | 316 | 316 | 0 |
 
 32 kinds of the first row also do something by themselves (for example 684 is only in the second, its rider 833 in the first).
 Without a click those of the first row fight with normal attacks, also in Flash. So enemies of these kinds are complete, except those 32.
 
-Skills, missing:
+Skills, missing (the button says "Not converted yet"; what they need is not in the fights yet):
 
-615, 623, 635, 654, 660, 661, 669, 694, 695, 708, 711, 715, 723, 736, 764-766, 773, 777, 778, 781, 782, 785, 787, 788, 793, 798, 826,
-828, 832-847, 851-853, 855, 862, 864, 872, 873, 875, 877, 886, 888, 889, 891, 893, 894, 896, 897, 2000, 2002, 2003, 2013, 2015, 2020,
-2023, 2026, 2036-2039, 2041, 2043, 2045, 2048, 2050, 2057, 2058, 2062, 2063, 2065, 2067-2069, 2071, 2075, 2077, 2079-2081, 2085-2087,
-2089, 2090, 2093, 2098, 2099, 2101, 2102, 2109, 2111, 2113, 2117, 2121, 2123, 2127, 2129, 2131, 2132, 2134, 2137, 2140, 2142, 2144,
-2148, 2151, 2152, 2156, 2157, 2160, 2162, 2167, 2169, 2171, 2173, 2174, 2176, 2177, 2179, 2180, 2182, 2183, 2185, 2186, 2188, 2190,
-2192, 2193, 2195, 2196, 2198, 2199, 2201, 2202, 2204, 2205, 2207, 2208, 2210, 2211, 2213, 2214, 2216, 2217, 2219, 2220, 2222, 2223,
-2225, 2226, 2228, 2229, 2231, 2232, 2234-2238, 2240, 2241, 2243, 2244, 2246, 2247, 2249, 2250, 2252, 2253, 2255, 2259, 2261, 2267-2269,
-2271, 2272, 2274, 2275, 2277, 2278, 2280, 2281, 2283, 2284, 2286, 2287, 2289, 2291, 2292, 2294, 2295, 2297, 2299, 2301, 2302, 2304,
-2305, 2307, 2308, 2313, 2315, 2317, 2318, 2320, 2321, 2323, 2324, 2326, 2327, 2329, 2330, 2332, 2333, 2335, 2336, 2338, 2339, 2341,
-2347, 2349-2351, 2353, 2354, 2356, 2357, 2359, 2360, 2362, 2363, 2365, 2366, 2368, 2369
-
-With a LIMIT, 118 (2210 and 2365 have none, the client asks for the id of another dragon there):
-
-832-845, 851, 852, 855, 864, 872, 873, 877, 886, 889, 893, 894, 2002, 2015, 2018, 2026, 2038, 2041, 2045, 2050, 2058, 2065, 2071, 2075,
-2077, 2079, 2080, 2085, 2086, 2089, 2090, 2093, 2094, 2113, 2123, 2131, 2134, 2142, 2148, 2156, 2160, 2167, 2169, 2173, 2176, 2179,
-2182, 2185, 2188, 2192, 2195, 2198, 2201, 2204, 2207, 2213, 2216, 2219, 2222, 2225, 2228, 2231, 2234, 2240, 2243, 2246, 2249, 2252,
-2255, 2258, 2261, 2268, 2271, 2274, 2277, 2280, 2283, 2286, 2287, 2291, 2294, 2297, 2301, 2304, 2307, 2313, 2317, 2320, 2323, 2326,
-2329, 2332, 2335, 2338, 2341, 2346, 2349, 2350, 2353, 2356, 2359, 2362, 2368, 2369, 2375
+| Units | Skill | Needs |
+|---|---|---|
+| 542, 543, 582, 583, 615, 669, 623, 708, 835 | Giant Mummy, Giant Neptune, Dragon Colosal | growing |
+| 660, 873, 2101 | Shield wall, ForceField, Energy Shelter | a shield |
+| 711, 2369 | Subidón de Moral, Demon Conversion | an aura that changes the attack |
+| 853, 855, 897, 2140, 2142 | Flies, Fly attack | flying to a place |
+| 2037, 2038 | all four of the Rainbow Dragon | becoming another unit |
+| 896, 2067, 2087, 2101, 2302, 2304 | Absorbe Powers, Invisible, Big Lure's Mega Slash, God Minions of 2101, Conversion Seal | powers of others, invisibility, a bait, copies, changing sides |
+| 2151 | the first one | never possible in Flash either, as far as the code says |
+| 872, 873, 2142, 2350, 2369 | LIMIT | only against dragons; flying; 2142 has no such animation |
 
 By themselves, missing:
 

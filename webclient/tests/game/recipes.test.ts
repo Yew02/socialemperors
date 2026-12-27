@@ -15,7 +15,7 @@ function summons(value: unknown): number[] {
 
 /** What can be seen of a special attack: somebody loses life, flies, is ill, is healed or is called. */
 function use(id: number, skill: number, called: readonly number[]) {
-	const kinds: VillageData["kinds"] = { ...KINDS, [FOE]: fighter(0, 400, 1, { fights: null, velocity: 0 }), [FRIEND]: fighter(0, 5000, 1, { fights: null, velocity: 0 }),
+	const kinds: VillageData["kinds"] = { ...KINDS, [FOE]: fighter(0, 300, 1, { fights: null, velocity: 0 }), [FRIEND]: fighter(0, 5000, 1, { fights: null, velocity: 0 }),
 		...Object.fromEntries(called.map(one => [one, fighter(0, 100, 1, { fights: null })])), [id]: fighter(100, 9000, 6, { interval: 1000, summons: called }) };
 	const { world, events } = connected([[id, 20, 20], [FOE, 22, 21, 0, null, false, null, true], [FOE, 21, 20, 0, null, false, null, true], [FRIEND, 19, 20], ...called.map((one): [number, number, number, number, null, boolean, null, boolean] => [one, 80, 80, 0, null, false, null, true])], { kinds }, { random: seeded(7) });
 	const unit = at(world, 0);

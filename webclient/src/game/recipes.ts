@@ -35,7 +35,7 @@ export interface Step {
 	readonly radius?: Amount; readonly most?: number; readonly units?: boolean; readonly friends?: boolean; readonly myself?: boolean; readonly bosses?: boolean;
 	readonly tests?: readonly Test[]; readonly all?: number;
 	readonly attack?: Amount; readonly times?: number; readonly every?: number; readonly spreads?: number;
-	readonly self?: boolean; readonly count?: number; readonly upTo?: number; readonly at?: string; readonly anyway?: boolean;
+	readonly self?: boolean; readonly count?: number; readonly upTo?: number; readonly lasts?: number; readonly at?: string; readonly anyway?: boolean;
 	readonly on?: Place; readonly delay?: number | readonly number[]; readonly falls?: number; readonly seconds?: number; readonly ticks?: readonly number[]; readonly heals?: boolean;
 }
 export type Steps = readonly Step[];
@@ -196,7 +196,9 @@ function one(step: Step, now: Now): void {
 		const count = step.upTo === undefined ? step.count ?? 1 : step.upTo - battle.summoned(by, null);
 		for (let i = 0; i < count; i++) {
 			const minion = battle.summon(by, step.call, by.x, by.y);
-			if (minion) battle.conditions.throwAway(minion, by, THROW);
+			if (!minion) continue;
+			battle.conditions.throwAway(minion, by, THROW);
+			if (step.lasts !== undefined) battle.later(step.lasts, () => battle.dismiss(minion));
 		}
 	} else if (step.heal !== undefined) battle.heal(step.self ? by : whom ?? by, much(now, step.heal));
 	else if (whom) onOne(step, now, whom);
