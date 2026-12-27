@@ -5,7 +5,7 @@ import { CommandQueue } from "./commands.ts";
 import { equal } from "./equal.ts";
 import { damage, Fights } from "./fight.ts";
 import { Errands, freePlaces } from "./errands.ts";
-import { Grid, SIZE, tileX, tileY } from "./grid.ts";
+import { Grid, SIZE, tileAt, tileX, tileY } from "./grid.ts";
 import { Pathfinder } from "./path.ts";
 import { Placing } from "./placement.ts";
 import { select } from "./selection.ts";
@@ -91,8 +91,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	}
 
 	/** `known`: by the server */
-	function add(item: ItemData, known = true): Entity | null {
-		const kind = kinds.get(item.kind);
+	function add(item: ItemData, known = true, kind = kinds.get(item.kind)): Entity | null {
 		if (!kind) return null;
 		let thing: Entity;
 		if (kind.unit) {
@@ -144,6 +143,27 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		events.push({ type: "selection" });
 	}
 
+	/** The same unit has another shape, the server does not know that. */
+	function swap(unit: Unit, item: ItemData, kind: Kind): Entity | null {
+		const selected = selection.delete(unit.id), next = add(item, false, kind) as Unit | null;
+		const added = next && events.pop()!;
+		if (next) {
+			next.server = unit.server;
+			next.summoned = unit.summoned;
+			next.turned = unit.turned;
+			next.direction = unit.direction;
+			next.mirrored = unit.mirrored;
+			unit.turned = null;
+		}
+		remove(unit, next);
+		if (added) events.push(added);
+		if (selected) {
+			if (next) selection.add(next.id);
+			events.push({ type: "selection" });
+		}
+		return next;
+	}
+
 	function setSelection(ids: readonly number[]) {
 		if (ids.length === selection.size && ids.every(id => selection.has(id))) return;
 		selection.clear();
@@ -153,7 +173,15 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 	// ---- walking ----
 
-	const walk = (group: readonly Unit[], target: Point) => follow(group, avoidSites(() => finder.spread(group, target)));
+	const walk = (group: readonly Unit[], target: Point) => {
+		const paths = avoidSites(() => finder.spread(group, target));
+		follow(group, paths.map((path, i) => {
+			const unit = group[i]!, { x, y } = target;
+			if (!fights.flies(unit)) return path;
+			if (path) return path.slice(-1);	// straight to there
+			return grid.hasRoom(unit.kind, x, y) ? [tileAt(x, y)] : null;
+		}));
+	};
 
 	/** Units do not stop where the player has already ordered a building. */
 	function avoidSites<T>(find: () => T): T {
@@ -170,7 +198,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			if (!path) return;
 			const unit = group[i]!, end = path.at(-1)!;
 			unit.walk(path, grid);
-			if (!unit.server || !unit.own || !queue || closed) return;
+			if (!unit.server || !unit.own || unit.turned || !queue || closed) return;
 			queue.forgetOrders(unit);
 			targets.set(unit, { x: tileX(end), y: tileY(end) });
 		});
@@ -229,6 +257,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	});
 
 	function died(thing: Entity) {
+		if (thing instanceof Unit) fights.turnBack(thing);
 		if (thing.server) {
 			dead.add(thing);
 			(thing.enemy ? killed : lost).push(thing);
@@ -252,6 +281,32 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			const unit = add({ kind, x, y, orientation: 0, ready: null, own: by.own, enemy: by.enemy, activity: null }, false) as Unit | null;
 			if (unit) unit.summoned = true;
 			return unit;
+		},
+		kind: id => kinds.get(id) ?? null,
+		exchange(unit, to) {
+			const kind = typeof to === "number" ? kinds.get(to) : to;
+			if (!kind) return null;
+			const { x, y, orientation, ready, own, enemy, activity } = unit;
+			return swap(unit, { kind: kind.id, x, y, orientation, ready, own, enemy, activity }, kind) as Unit | null;
+		},
+		convert(unit, by) {
+			const { kind, x, y, life } = unit, before = unit.server;
+			fights.turnBack(unit);
+			if (before) {	// for the server it is dead, like for the original
+				dead.add(unit);
+				(unit.enemy ? killed : lost).push(unit);
+			}
+			remove(unit);
+			const next = add({ kind: kind.id, x, y, orientation: 0, ready: null, own: by.own, enemy: by.enemy, activity: null }, false, kind) as Unit | null;
+			if (next) {
+				next.summoned = true;
+				next.life = life;
+			}
+			bosses.look();
+		},
+		changed(unit) {
+			if (!unit.own && selection.delete(unit.id)) events.push({ type: "selection" });
+			events.push({ type: "changed", thing: unit });
 		},
 		dismiss: unit => { remove(unit); },
 		did: noteDid,
@@ -298,7 +353,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		if (!resting.size) return;
 		const group: Unit[] = [], targets: Point[] = [], large: Unit[] = [];
 		for (const unit of resting) {
-			if (unit.removed || !unit.server || !unit.own || unit.wandering || unit.walking || unit.kind.velocity <= 0) continue;
+			if (unit.removed || !unit.server || !unit.own || unit.turned || unit.wandering || unit.walking || unit.kind.velocity <= 0) continue;
 			const x = Math.round(unit.x), y = Math.round(unit.y), known = queue!.placeOf(unit);
 			if (known.x === x && known.y === y && unit.x === x && unit.y === y) continue;
 			if (!grid.hasRoom(unit.kind, x, y)) {	// large units walk through gaps where they can not stay
@@ -348,7 +403,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	const isWild = (thing: Entity) => thing.kind.animal && !thing.own;
 	const canBeSent = (unit: Unit, target: Entity) => {
 		const { accepts } = target.kind;
-		return unit.own && unit.server !== null && unit.kind.velocity > 0 && (!isWork(target) || unit.kind.worker)
+		return unit.own && !unit.turned && unit.server !== null && unit.kind.velocity > 0 && (!isWork(target) || unit.kind.worker)
 			&& (!Array.isArray(accepts) || accepts.includes(unit.kind.id));
 	};
 	/** Next to where the server has the target. */
@@ -601,7 +656,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				if (thing) remove(thing);
 			} else if (!thing) {
 				add(change.item);
-			} else if (thing.kind.id !== change.item.kind) {
+			} else if ((thing.server?.kind ?? thing.kind.id) !== change.item.kind) {
 				replace(thing, change.item);
 			} else {
 				update(thing, change.item, job);
@@ -617,8 +672,10 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		}
 		thing.server = item;
 		thing.ready = ready;
-		thing.own = own;
-		thing.enemy = item.enemy;
+		if (!thing.turned) {
+			thing.own = own;
+			thing.enemy = item.enemy;
+		}
 		thing.activity = activity;
 		thing.orientation = orientation;
 		training.watch(thing);

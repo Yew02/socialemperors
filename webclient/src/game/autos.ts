@@ -23,6 +23,7 @@ interface Auto {
 	readonly zones?: readonly Zone[];
 	readonly enters?: Steps;
 	readonly died?: Steps;
+	readonly leaves?: Special["leaves"];
 	/** As long as it lives */
 	readonly always?: { readonly every: number; readonly does: Steps };
 }
@@ -30,7 +31,7 @@ const { kinds, books } = original as unknown as { readonly kinds: Readonly<Recor
 
 const play = (steps: Steps, by: Unit, battle: Battle) => run(steps, { by, battle, one: null, count: 1 });
 
-function special({ phases, zones = [], enters, died, always }: Auto): Special {
+function special({ phases, zones = [], enters, died, leaves, always }: Auto): Special {
 	return {
 		...phases ? { times: phases } : {},
 		attacks(by, target, battle, state, number) {
@@ -68,6 +69,7 @@ function special({ phases, zones = [], enters, died, always }: Auto): Special {
 			again();
 		} } : {},
 		...enters ? { enters: (by, battle) => play(enters, by, battle) } : {},
+		...leaves ? { leaves } : {},
 		...died ? { died: (by, battle) => play(died, by, battle) } : {},
 	};
 }

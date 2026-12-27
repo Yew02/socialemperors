@@ -102,5 +102,6 @@ def fields(data):
 		"projectile": _projectiles().get(kind, "arrow") if attacks and reach > 1 and fights != "healer" else None,
 		"population": rules.number(data, "population"),
 		"boss": rules.is_unit(data) and rules.subcat(data) == Constant.SUBCATFUNC_UNIT_BOSS,
+		"dragon": data.get("groups") == "dragon",	# DragonHunterDelegate.getDragonTarget
 		"summons": sorted({*_SUMMONS.get(kind, ()), *SUMMONS.get(kind, ()), *MINIONS.get(kind, ())}),
 	}

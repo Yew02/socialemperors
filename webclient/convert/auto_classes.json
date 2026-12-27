@@ -128,5 +128,6 @@
 "DevilGladiatorDelegate": [2150],
 "TinyFireGodDelegate": [2153],
 "TinyWaterGodDelegate": [2155],
-"IsoUnit": [554, 555, 556, 566, 567, 575, 604, 628, 650, 887, 1254, 1282]
+"IsoUnit": [554, 555, 556, 566, 567, 575, 604, 628, 650, 887, 1254, 1282],
+"ChariotGladiatorDelegate": [2151]
 }

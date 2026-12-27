@@ -31,6 +31,7 @@ const FAR = 12;	// tiles, for a free place
 const ALARM = 30, ALARM_DAMAGE = 50;
 const GUARD_ARROW = "arrow", GUARD_ATTACK = 1;	// FortressDelegate.DMG_ARROW, whoever it is
 const TOO_MANY = 2;	// attackers for every soldier
+const HATCHED = 1 / 4;	// PhoenixEggDelegate: of its life
 
 export const VARIANCE = 8, CRITICAL_CHANCE = 0.1, CRITICAL = 1.5;
 
@@ -91,6 +92,7 @@ interface Acting { readonly act: Act; readonly begun: number; loop: number; next
 
 export interface FightWorld {
 	readonly things: ReadonlyMap<number, Entity>;
+	readonly kind: (id: number) => Kind | null;
 	readonly finder: Pathfinder;
 	readonly random: Random;
 	readonly emit: (event: GameEvent) => void;
@@ -107,6 +109,11 @@ export interface FightWorld {
 	readonly bosses: Pick<Bosses, "behavior" | "isSafe" | "leave">;
 	/** A new unit of the same side, that the server does not know. */
 	readonly summon: (by: Unit, kind: number, x: number, y: number) => Unit | null;
+	/** The same unit as another kind */
+	readonly exchange: (unit: Unit, kind: Kind | number) => Unit | null;
+	/** It belongs to the side of the other one from now on. */
+	readonly convert: (unit: Unit, by: Unit) => void;
+	readonly changed: (unit: Unit) => void;
 	/** Away without dying. */
 	readonly dismiss: (unit: Unit) => void;
 	readonly did: (watch: Watch) => void;
@@ -121,6 +128,9 @@ export class Fights implements Battle {
 	readonly #acting = new Map<Unit, Acting>();
 	readonly #teleports = new Map<Unit, Teleport>();
 	readonly #summoned = new Map<Unit, Unit[]>();	// by whom
+	readonly #hatched = new WeakSet<Unit>();
+	/** Its skills are the same ones when it comes back. */
+	readonly #formerSkills = new WeakMap<Unit, { readonly kind: Kind; readonly skills: UnitSkills }>();
 	#later: { readonly at: number; readonly happens: () => void }[] = [];
 	readonly #fighters = new Map<Entity, Fighter>();
 	#shots: Shot[] = [];
@@ -550,7 +560,11 @@ export class Fights implements Battle {
 		}
 		if (to.kind.fights === "tower" && from.own && from.kind.projectile === "largeArrow" && from.kind.siege) did("scorpion");
 		if (!to.enemy && !isOurs(to)) return;
-		if (to instanceof Unit) this.#fighters.get(to)?.special?.died?.(to, this);
+		if (to instanceof Unit) {
+			const { special } = this.#fighters.get(to) ?? {};
+			if (special?.leaves && !this.#hatched.has(to) && this.#layEgg(to, special.leaves)) return;
+			special?.died?.(to, this);
+		}
 		died(to);
 	}
 
@@ -651,6 +665,81 @@ export class Fights implements Battle {
 	dismiss(unit: Unit) { if (!unit.removed) this.#world.dismiss(unit); }
 
 	empower(unit: Entity, power: Power, seconds: number) { if (unit instanceof Unit && !unit.removed && unit.life > 0) this.#powers.give(unit, power, seconds); }
+
+	flies(unit: Unit) { return this.#powers.flies(unit); }
+
+	turn(unit: Entity, by: Unit, seconds: number | null) {
+		if (!(unit instanceof Unit) || unit.kind.boss || unit.removed || unit.life <= 0) return false;
+		if (seconds === null) {
+			this.#world.convert(unit, by);
+			return true;
+		}
+		if (unit.turned) return false;
+		const { own, enemy } = unit;
+		unit.turned = { own, enemy };
+		this.#changeSide(unit, by.own, by.enemy);
+		this.later(seconds, () => this.turnBack(unit));
+		return true;
+	}
+
+	turnBack(unit: Unit) {
+		const { turned } = unit;
+		if (!turned) return;
+		unit.turned = null;
+		if (!unit.removed) this.#changeSide(unit, turned.own, turned.enemy);
+	}
+
+	#changeSide(unit: Unit, own: boolean, enemy: boolean) {
+		const fighter = this.#fighters.get(unit);
+		unit.own = own;
+		unit.enemy = enemy;
+		if (fighter) {
+			this.#forget(unit, fighter);
+			fighter.busy = false;
+			fighter.nextLook = this.#clock;
+		}
+		this.#world.changed(unit);
+	}
+
+	/** IsoUnit.transformTo and ChamaleonDelegate */
+	become(unit: Unit, to: Kind | number, seconds: number, keepsLife: boolean) {
+		const { kind } = unit, next = this.#exchange(unit, to, keepsLife);
+		if (next) this.later(seconds, () => {
+			if (!next.removed && next.life > 0) this.#exchange(next, kind, keepsLife);
+		});
+		return next;
+	}
+
+	#exchange(unit: Unit, to: Kind | number, keepsLife: boolean) {
+		const part = unit.life / unit.kind.life, skills = this.#skills.get(unit), former = this.#formerSkills.get(unit), target = this.#fighters.get(unit)?.target;
+		const wanted = typeof to === "number" ? this.#world.kind(to) : to;
+		const next = wanted && this.#world.exchange(unit, keepsLife ? { ...wanted, life: unit.kind.life } : wanted);
+		if (!next) return null;
+		next.life = Math.max(1, Math.round(next.kind.life * part));
+		if (former && former.kind.id === next.kind.id) {
+			former.skills.moveTo(next);
+			this.#skills.set(next, former.skills);
+			next.skills = former.skills;
+		} else if (skills) this.#formerSkills.set(next, { kind: unit.kind, skills });
+		this.#summoned.set(next, this.#living(unit));
+		if (target) this.#turnTo(this.#fighters.get(next)!, target);
+		return next;
+	}
+
+	/** PhoenixDelegate.spawnEgg: if nobody destroys the egg, it comes back, but only once. */
+	#layEgg(unit: Unit, { kind, seconds }: { readonly kind: number; readonly seconds: number }) {
+		const { kind: before } = unit, egg = this.#exchange(unit, kind, false);
+		if (!egg) return false;
+		egg.life = egg.kind.life;
+		this.later(seconds, () => {
+			if (egg.removed || egg.life <= 0) return;
+			const again = this.#exchange(egg, before, false);
+			if (!again) return;
+			again.life = Math.round(before.life * HATCHED);
+			this.#hatched.add(again);
+		});
+		return true;
+	}
 
 	lure(unit: Entity, to: Unit) {
 		const fighter = this.#fighters.get(unit);

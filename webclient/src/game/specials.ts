@@ -37,6 +37,8 @@ export interface Special {
 	/** Once, when it is there. */
 	readonly begins?: (by: Unit, battle: Battle) => void;
 	readonly died?: (by: Unit, battle: Battle) => void;
+	/** An egg instead of its body, from which it comes back */
+	readonly leaves?: { readonly kind: number; readonly seconds: number };
 	/** It walks to another tile. */
 	readonly enters?: (by: Unit, battle: Battle) => void;
 }
@@ -115,6 +117,18 @@ const redDragon: Special = {
 			state.count++;
 			throwEgg(battle, by, 638);
 		}
+		return true;
+	},
+};
+
+const MOST_CONVERTED = 4;	// Config.MONK_CONVERSION_LIMIT
+
+/** ClericMonkDelegate */
+const monk: Special = {
+	attacks(by, target, battle, state) {
+		if (state.count >= MOST_CONVERTED || !battle.turn(target, by, null)) return false;
+		state.count++;
+		battle.show("magic5", target.x, target.y, 1);
 		return true;
 	},
 };
@@ -372,7 +386,7 @@ const OF: Readonly<Record<number, Special>> = {
 	603: timed(105, 70, stamp(15)), 643: timed(105, 70, stamp(15)), 647: timed(105, 70, flames(4)), 676: timed(105, 70, flames(4)),
 	618: timed(60, 60, flames(5)), 534: timed(60, 60, flames(4)), 608: looks(120, 30), 609: looks(120, 30), 610: looks(120, 30),
 	649: redDragon, 671: redDragon, 652: redWizard, 691: redWizard, 662: wingedKnight, 722: fireLizard, 727: waterWizard, 728: whirlpool,
-	646: timed(100, 60, storm("fireArrow", 20)), 675: timed(100, 60, storm("fireArrow", 20)), 683: earthWizard, 690: earthWizard,
+	569: monk, 646: timed(100, 60, storm("fireArrow", 20)), 675: timed(100, 60, storm("fireArrow", 20)), 683: earthWizard, 690: earthWizard,
 	537: smallGolem, 641: goldenGolem, 665: goldenGolem, 653: viper, 668: viper, 612: doubles(30), 670: doubles(30), 557: doubles(70),
 	771: antimatterWizard, 824: dragonRider, 856: greenPhoenix,
 };

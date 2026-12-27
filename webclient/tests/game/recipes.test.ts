@@ -40,8 +40,8 @@ describe("special attacks from the Flash client", () => {
 		});
 	});
 	it("do something", () => {
-		// seen only in fights: tests/game/powers.test.ts, or only a picture (2101)
-		const quiet = /"power"|"lure"/;
+		// seen only in fights: tests/game/powers.test.ts and changes.test.ts, or only a picture (2101)
+		const quiet = /"power"|"lure"|"become"|"turn"/;
 		expect([refused, nothing.filter(name => !quiet.test(JSON.stringify(books[byKind[name.split(" ")[0]!]!])))]).toEqual([[], ["2101 Ultra Fireball"]]);
 	});
 });

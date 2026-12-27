@@ -2,7 +2,7 @@
 import type { Conditions } from "./conditions.ts";
 import type { Power } from "./powers.ts";
 import type { Entity, Random, Unit } from "./units.ts";
-import type { AnimationId, Sight } from "./types.ts";
+import type { AnimationId, Kind, Sight } from "./types.ts";
 
 /** An animation during which something happens. Frames count from 1, like in the Flash client. */
 export interface Act {
@@ -45,6 +45,10 @@ export interface Battle {
 	summon(by: Unit, kind: number, x: number, y: number): Unit | null;
 	/** How many of this kind (null: all) that it has called are alive */
 	summoned(by: Unit, kind: number | null): number;
+	/** It fights for the side of the other one. seconds null: forever. Returns false for bosses and buildings. */
+	turn(unit: Entity, by: Unit, seconds: number | null): boolean;
+	/** It is another kind for a while, with as much of its life. keepsLife: and with the same most life. */
+	become(unit: Unit, kind: Kind | number, seconds: number, keepsLife: boolean): Unit | null;
 	/** Goes away without dying. */
 	dismiss(unit: Unit): void;
 	/** For a while */

@@ -57,6 +57,8 @@ export interface Kind {
 	readonly population: number;
 	/** Can not be thrown, stunned or eaten. */
 	readonly boss: boolean;
+	/** Dragon hunters look for those. */
+	readonly dragon?: boolean;
 	/** Kinds of the units it can call in a fight. */
 	readonly summons: readonly number[];
 	/** What the player gets for selling it, null: can not be sold */

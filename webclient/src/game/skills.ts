@@ -26,6 +26,10 @@ export interface Book {
 	readonly cooldown: number;
 	readonly skills: readonly Skill[];
 	readonly limit?: Limit;
+	/** How much damage fills the LIMIT, default FULL */
+	readonly full?: number;
+	/** Whether the LIMIT can be used now, and what the unit says if not */
+	readonly canLimit?: { readonly can: (by: Unit, battle: Battle) => boolean; readonly refusal: string };
 }
 
 const hasTarget = (by: Unit, battle: Battle) => battle.target(by) !== null;
@@ -289,17 +293,19 @@ export class UnitSkills implements Skills {
 	readonly cooldown: number;
 	readonly limit: { value: number; readonly full: number } | null;
 	left = 0;
-	readonly #unit: Unit;
+	#unit: Unit;
+	readonly #canLimit: Book["canLimit"];
 	readonly #limit: Book["limit"];
 	#inLimit = false;
 	#counted = -Infinity;
 
-	private constructor(unit: Unit, { skills, cooldown, limit }: Book) {
+	private constructor(unit: Unit, { skills, cooldown, limit, canLimit, full = FULL }: Book) {
 		this.#unit = unit;
 		this.#limit = limit;
+		this.#canLimit = canLimit;
 		this.all = skills;
 		this.cooldown = cooldown;
-		this.limit = limit ? { value: 0, full: FULL } : null;
+		this.limit = limit ? { value: 0, full } : null;
 	}
 
 	static of(unit: Unit): UnitSkills | null {
@@ -307,19 +313,23 @@ export class UnitSkills implements Skills {
 		return book ? new UnitSkills(unit, book) : null;
 	}
 
+	/** The unit was another one for a while. */
+	moveTo(unit: Unit) { this.#unit = unit; }
+
 	update(seconds: number) { this.left = Math.max(0, this.left - seconds); }
 
 	/** LimitDelegate.onDealedDamage. clock: seconds */
 	did(damage: number, clock: number) {
 		if (!this.limit || this.#inLimit || clock - this.#counted <= COUNT_AGAIN) return;
 		this.#counted = clock;
-		this.limit.value = Math.min(this.limit.value + damage, FULL);
+		this.limit.value = Math.min(this.limit.value + damage, this.limit.full);
 	}
 
 	/** PortraitSpecialAttack.clickItem. Returns the words above the unit. */
 	use(number: number | "limit", battle: Battle, isBusy: boolean): { readonly text: string; readonly refused: boolean } | null {
 		if (number === "limit") {
-			if (!this.limit || !this.#limit || this.limit.value < FULL || isBusy) return null;
+			if (!this.limit || !this.#limit || this.limit.value < this.limit.full || isBusy) return null;
+			if (this.#canLimit && !this.#canLimit.can(this.#unit, battle)) return { text: this.#canLimit.refusal, refused: true };
 			this.limit.value = 0;
 			this.#inLimit = true;
 			this.#limit(this.#unit, battle, () => { this.#inLimit = false; });

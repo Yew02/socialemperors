@@ -16,6 +16,8 @@ export interface Power {
 	readonly size?: number;
 	/** Nobody attacks it, and the player sees that it is hard to see. */
 	readonly hidden?: boolean;
+	/** Buildings are not in its way. */
+	readonly flies?: boolean;
 }
 const FASTEST = 1 / 3;	// seconds between attacks
 
@@ -38,6 +40,7 @@ export class Powers {
 		const { interval } = unit.kind, less = this.#of(unit).reduce((most, { faster = 0 }) => Math.max(most, faster), 0);
 		return less ? Math.max(Math.min(FASTEST, interval), interval - less) : interval;
 	}
+	flies(unit: Entity) { return this.#of(unit).some(({ flies }) => flies); }
 	hides(unit: Entity) { return this.#of(unit).some(({ hidden }) => hidden); }
 
 	update(clock: number) {

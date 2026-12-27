@@ -110,14 +110,24 @@ many it begins again, and writes the steps (the same as for the skills) into `sr
 out, for enemies too. What it does not understand (random numbers, beams, swallowing) was read by hand: `convert/autos_by_hand.json`.
 Tests use every one of them once, only some were looked at in the browser. In those written by hand the following is only similar:
 
-- Who changes sides, becomes another unit, grows or can not be hurt meanwhile does not: 735, 791, 879, 2007, 2145, 801, 2055, 2128, 754.
-- 744, 775: the phoenix does not rise again. 742, 807: a fixed order instead of a random one. 702 and others: areas in front are circles.
+- Not there: what changes 735, 791, 879, 2007, 2145, 801, 2055, 2128, 754 for a while. 742, 807: a fixed order instead of a random one.
+  702 and others: areas in front are circles.
 - 755: its three large attacks come again after 12 attacks, not only once. 717, 741: grabbing or healing by chance, not in turn.
 - 731: a frog for 5 s is held. 749: stone for 3 s. 2126 pushes along 5 tiles but stays where it is.
 
 `src/game/powers.ts` has what lasts for a while: larger (giants), no or half the damage (660, 873), stronger (2344, 2346, and faster around 555 and
 711), weaker (2369), invisible (2067: enemies do not attack it). 2087 lures ten enemies, until something else happens. 853, 855, 2140, 2142
 fly twice their range ahead, if there is room. The shield of 2101 is only a picture in Flash, here only the animation.
+
+### Other sides, other units, eggs
+
+- `turn`: a unit fights for the other side, for some seconds or until it dies. The server never hears of it: after a reload it is an enemy
+  again, or back with the player. Who dies while it is turned counts for its real side. 569 (Cleric Monk, four times), the Conversion Seal of 2302 and 2304.
+- `become`: another kind at the same place for some seconds, the part of the life stays the same. The Rainbow Dragon 2037 and 2038, 896 Absorbe Powers.
+  896 keeps its own skills in the panel.
+- `leaves`: 744, 775, 1254 and 1282 leave an egg instead of dying. After 5 s they come back with a quarter of their life, once.
+- Flying (`powers.flies`): straight over everything. Only when the player sends them, not while they follow an enemy.
+- 2151: Flash never lets the first skill happen as far as the code says; here it tramples those ahead. 2142: the LIMIT without a picture of its own.
 
 ### Not ported
 
@@ -133,25 +143,14 @@ Read from the class (`IsoSpecialUnit`), the delegate and the numbers in `IsoUnit
 
 | In Flash | Kinds | Here | Missing |
 |---|---|---|---|
-| Skills in the panel, only by a click of the player | 260, 118 of them with a LIMIT | all, most of them complete | single skills of the kinds below |
-| Special attacks by themselves, or something that happens when they hit, move or die | 193 | 188 | 5 |
+| Skills in the panel, only by a click of the player | 260, 118 of them with a LIMIT | all | 0 |
+| Special attacks by themselves, or something that happens when they hit, move or die | 193 | 191 | 2 |
 | Only normal attacks (or none); healers; another animation or projectile is not special | 318 | 318 | 0 |
 
 32 kinds of the first row also do something by themselves (for example 684 is only in the second, its rider 833 in the first).
 Without a click those of the first row fight with normal attacks, also in Flash. So enemies of these kinds are complete, except those 32.
 
-Skills, missing (the button says "Not converted yet"; what they need is not in the fights yet):
-
-| Units | Skill | Needs |
-|---|---|---|
-| 2037, 2038 | all four of the Rainbow Dragon | becoming another unit |
-| 896 | Absorbe Powers | becoming another unit |
-| 2101 | God Minions | copies of itself |
-| 2302, 2304 | Conversion Seal | changing sides |
-| 2151 | the first one | never possible in Flash either, as far as the code says |
-| 872, 873, 2142, 2350, 2369 | LIMIT | only against dragons; flying; 2142 has no such animation |
-
-By themselves, missing: 569 (Cleric Monk) makes enemies change sides; 566 and 567 (`IARockdriller`); 1254 and 1282, eggs from which a phoenix comes back.
+By themselves, missing: 566 and 567 (`IARockdriller`, `IASandDriller`), the boss of the island 100000011.
 820 and 604 were in this list too, but have only normal attacks.
 
 Only normal attacks, all here:

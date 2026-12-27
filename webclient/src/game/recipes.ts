@@ -18,6 +18,9 @@ type Test = "aim" | "unit" | "boss" | {
 	readonly life?: Amount; readonly size?: Amount; readonly population?: number;
 	/** The place so many tiles in front of it is free. */
 	readonly free?: Amount;
+	readonly dragon?: boolean; readonly walks?: boolean;
+	/** Somebody of `near: self` */
+	readonly some?: Step;
 	readonly aim?: { readonly life?: Amount; readonly size?: Amount };
 };
 /** Every step has one of these. The others say more about it. */
@@ -30,6 +33,10 @@ export interface Step {
 	readonly power?: Power; readonly lure?: boolean;
 	/** Flies so many tiles, `back`: and back. `does`: around it on every tile */
 	readonly dash?: Amount; readonly back?: boolean;
+	/** Fights for the other side for so many seconds. */
+	readonly turn?: number;
+	/** Is another kind for `seconds`, "aim": the one of its target */
+	readonly become?: number | "aim";
 	readonly ail?: string;
 	readonly if?: Test;
 	readonly later?: number;
@@ -49,6 +56,8 @@ export type Steps = readonly Step[];
 interface Recipe {
 	readonly skills: readonly { readonly name: string; readonly image: string; readonly refusal?: string; readonly cooldown: number; readonly can?: Test; readonly does?: Steps }[];
 	readonly limit?: Steps;
+	readonly full?: number;
+	readonly limitIf?: { readonly can: Test; readonly refusal: string };
 }
 
 const { kinds, books } = original as unknown as { readonly kinds: Readonly<Record<string, number>>; readonly books: readonly Recipe[] };
@@ -56,6 +65,7 @@ const { kinds, books } = original as unknown as { readonly kinds: Readonly<Recor
 const TICKS = 30, TILE = 0.75;	// radius of what hits one tile
 const BEAMS = { hurt: 0.2, heal: 0.6, most: [20, 100] } as const;	// LimitDelegate, times the attack
 const THROW = 3;	// tiles, for those it calls
+const BESIDE = 5;	// tiles
 const DASH = 0.1;	// seconds for a tile
 const MISSING = "Not converted yet";
 
@@ -98,6 +108,9 @@ export function holds(test: Test, now: Now): boolean {
 		const { x, y } = placeOf(now, { of: "self", ahead: much(now, test.free) });
 		checks.push(battle.hasRoom(by, Math.round(x), Math.round(y)));
 	}
+	if (test.dragon) checks.push(about?.kind.dragon ?? false);
+	if (test.walks) checks.push(by.walking);
+	if (test.some) checks.push(group(now, test.some, by).length > 0);
 	if (test.aim) checks.push(aim !== null && holds(test.aim, { ...now, one: aim }));
 	return checks.length > 0 && checks.every(Boolean);
 }
@@ -214,14 +227,23 @@ function one(step: Step, now: Now): void {
 	else if (step.call !== undefined) {
 		const count = step.upTo === undefined ? step.count ?? 1 : step.upTo - battle.summoned(by, null);
 		for (let i = 0; i < count; i++) {
-			const minion = battle.summon(by, step.call, by.x, by.y);
+			const minion = battle.summon(by, step.call, by.x, by.y + (step.at === "beside" ? BESIDE * (i % 2 ? -1 : 1) : 0));
 			if (!minion) continue;
-			battle.conditions.throwAway(minion, by, THROW);
+			if (step.at !== "beside") battle.conditions.throwAway(minion, by, THROW);
+			if (step.at === "beside") {	// the copies of IsoMedievalEtherMessiah
+				minion.copy = true;
+				minion.direction = by.direction;
+				minion.mirrored = by.mirrored;
+				run(does, { ...now, by: minion, one: null });
+			}
 			if (step.lasts !== undefined) battle.later(step.lasts, () => battle.dismiss(minion));
 		}
 	} else if (step.dash !== undefined) dash(now, much(now, step.dash), step);
 	else if (step.power) battle.empower(step.self ? by : whom ?? by, step.power, step.seconds ?? 0);
-	else if (step.leave) battle.kill(by, by);
+	else if (step.become !== undefined) {
+		const kind = step.become === "aim" ? whom instanceof Unit ? whom.kind : null : step.become;
+		if (kind !== null) battle.become(by, kind, step.seconds ?? 0, step.become !== "aim");
+	} else if (step.leave) battle.kill(by, by);
 	else if (step.heal !== undefined) battle.heal(step.self ? by : whom ?? by, much(now, step.heal));
 	else if (whom) onOne(step, now, whom);
 }
@@ -229,6 +251,7 @@ function one(step: Step, now: Now): void {
 function onOne(step: Step, now: Now, whom: Entity) {
 	const { by, battle } = now, { then } = step, after = then && ((unit: Unit) => run(then, { ...now, one: unit }));
 	if (step.lure) battle.lure(whom, by);
+	else if (step.turn !== undefined) battle.turn(whom, by, step.turn);
 	else if (step.hit !== undefined) battle.hit(by, whom, much(now, step.hit));
 	else if (step.fly !== undefined) battle.conditions.throwAway(whom, by, much(now, step.fly), after);
 	else if (step.pull !== undefined) {
@@ -250,13 +273,15 @@ const begin = (by: Unit, battle: Battle): Now => ({ by, battle, one: null, count
 export function bookOf(kind: number): Book | null {
 	const recipe = books[kinds[kind] ?? -1];
 	if (!recipe) return null;
-	const { limit } = recipe;
+	const { limit, full, limitIf } = recipe;
 	return {
 		cooldown: recipe.skills[0]?.cooldown ?? 0,
 		skills: recipe.skills.map(({ name, image, refusal, can, does }): Skill => does ? {
 			name, image, ...refusal ? { refusal } : {}, ...can ? { can: (by, battle) => holds(can, begin(by, battle)) } : {},
 			does: (by, battle) => run(does, begin(by, battle)),
 		} : { name, image, refusal: MISSING, can: () => false, does() {} }),
+		...full ? { full } : {},
+		...limitIf ? { canLimit: { refusal: limitIf.refusal, can: (by: Unit, battle: Battle) => holds(limitIf.can, begin(by, battle)) } } : {},
 		...limit ? { limit: (by, battle, done) => {
 			run(limit, begin(by, battle));
 			battle.later(lasts(limit), done);

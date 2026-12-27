@@ -25,6 +25,7 @@ export class Building implements Thing {
 	readonly hidden = false;
 	readonly size = 1;
 	readonly recharging = false;
+	readonly turned = null;
 	removed = false;
 	/** How the server knows it. */
 	server: ItemRef;
@@ -66,6 +67,8 @@ export class Unit implements Thing {
 	summoned = false;
 	copy = false;
 	recharging = false;
+	/** It fights for the other side for a while: whose it was */
+	turned: { readonly own: boolean; readonly enemy: boolean } | null = null;
 	removed = false;
 	/** How the server knows it, not where it is shown. null: only for tests, the server does not know it. */
 	server: ItemRef | null;

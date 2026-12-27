@@ -2089,7 +2089,7 @@ def write(found):
 	summons = {}
 	def look(kind, steps):
 		if isinstance(steps, dict):
-			summons.setdefault(kind, set()).update(steps[name] for name in ("call", "egg") if name in steps)
+			summons.setdefault(kind, set()).update(steps[name] for name in ("call", "egg", "become") if type(steps.get(name)) is int)
 			steps = list(steps.values())
 		for step in steps if isinstance(steps, list) else ():
 			look(kind, step)
@@ -2135,7 +2135,9 @@ def main():
 			one, lacks, sights = ({"skills": hand.pop("skills")}, {}, []) if "skills" in hand else convert(name, kind, delegate, images[kind])
 			one["skills"] = [skill for skill in one["skills"][:4] if skill["image"]]
 			for part, more in hand.items():
-				if part != "limit":
+				if part in ("full", "limitIf"):
+					one[part] = more
+				elif part != "limit":
 					one["skills"][int(part)].update(more)
 				elif part in lacks or "limit" in one:
 					one["limit"] = more

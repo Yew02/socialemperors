@@ -309,6 +309,8 @@ def lengths(one, image):
 def look(one, summons):
 	if isinstance(one, dict):
 		summons.update(one[name] for name in ("call", "egg") if name in one)
+		if "leaves" in one:
+			summons.add(one["leaves"]["kind"])
 	for step in one.values() if isinstance(one, dict) else one if isinstance(one, list) else ():
 		look(step, summons)
 
