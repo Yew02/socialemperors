@@ -191,6 +191,47 @@ export interface Status {
 	readonly dragons: Nest | null;
 	readonly monsters: Nest | null;
 	readonly quest: Quest | null;
+	/** The player is on an island and not in the village, null: in the village */
+	readonly island: Island | null;
+}
+
+/** A battle on an island of the world. Nothing in the village changes before `result`. */
+export interface Island {
+	readonly id: string;
+	readonly name: string;
+	readonly text: string;
+	/** Stars, 1 to 3 */
+	readonly difficulty: number;
+	/** Name of the pictures of the ground, and the number of the one for each of 5 x 5 pieces, line by line. 5: the sea, nobody can walk there */
+	readonly terrain: string;
+	readonly ground: readonly number[];
+	/** Where the army goes on land */
+	readonly start: { readonly x: Tile; readonly y: Tile };
+	/** Units that have to be killed. 0: the treasure can be collected, that wins */
+	readonly enemies: number;
+	/** What the player will get */
+	readonly gold: number;
+	readonly xp: number;
+	/** The battle is over. lost: who does not come back, recovered: how many of the dead do */
+	readonly result: { readonly won: boolean; readonly honor: number; readonly lost: readonly { readonly kind: number; readonly count: number }[]; readonly recovered: number } | null;
+}
+
+/** The map of the world. x and y are pixels on its pages, a page is 723 wide. */
+export interface Islands {
+	readonly islands: readonly {
+		readonly id: string; readonly name: string; readonly x: number; readonly y: number;
+		readonly stars: number; readonly locked: boolean;
+		/** The player needs it, 0: any */
+		readonly level: number;
+		/** false: this client can not do it yet */
+		readonly playable: boolean;
+		readonly text: string;
+		/** For 1, 2 and 3 stars */
+		readonly gold: readonly number[];
+	}[];
+	/** Who can go there */
+	readonly army: readonly { readonly kind: number; readonly count: number }[];
+	readonly kinds: VillageData["kinds"];
 }
 
 /** A quest on the map of the village. Its activators and its treasure are items: they can be collected when they are `ready`. */
@@ -251,7 +292,7 @@ export interface Goal {
 	/** false: needs something this client can not do yet, like fights. */
 	readonly possible: boolean;
 }
-export type Watch = "zoom" | "doubleClick" | "box" | "repair" | "heal" | "scorpion";
+export type Watch = "zoom" | "doubleClick" | "box" | "repair" | "heal" | "scorpion" | "islands";
 
 /** Eggs are looked after step by step until a dragon (or monster) hatches. */
 export interface Nest {
@@ -398,7 +439,13 @@ export type Command =
 	| { readonly type: "finishPieces"; readonly id: number; readonly buy: boolean }
 	| { readonly type: "mix"; readonly item: ItemRef }
 	/** activate: resource says how to pay. step: skip pays to do it before it is ready. take: what hatched goes to the storage. */
-	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource };
+	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
+	/** Only on an island: a retreat. */
+	| { readonly type: "leaveIsland" };
+
+/** The answer is another world, so it is not one of the commands of a world. */
+export interface StartIsland { readonly type: "startIsland"; readonly island: string; readonly difficulty: number; readonly army: readonly { readonly kind: number; readonly count: number }[] }
+export type IslandStart = { readonly ok: true; readonly time: Time; readonly village: VillageData } | Extract<CommandResult, { ok: false }>;
 
 export type Refusal =
 	| "notFound" | "population" | "full" | "occupied" | "outside" | "notEnough" | "notReady" | "level" | "limit" | "notAllowed"
@@ -471,6 +518,8 @@ export type Action =
 	| { readonly type: "sellStored" | "takeUnit"; readonly kind: number }
 	| { readonly type: "trade"; readonly resource: Resource; readonly buy: boolean }
 	| { readonly type: "enlargeStorage" | "claimDaily" }
+	/** The battle is lost, but not all of the army. */
+	| { readonly type: "leaveIsland" }
 	/** The nearest selected unit walks to a wild animal and catches it. */
 	| { readonly type: "capture"; readonly id: number }
 	/** Selected units attack an enemy. Healers do nothing. */

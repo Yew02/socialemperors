@@ -1,0 +1,54 @@
+/* The map of the islands and the windows around a battle. Sizes and pictures as in PopupQuestsManagerMC, NewQuestIslandButtonMC, PopupLoadingQuestMC. */
+.ui .ui-islands { position: relative; width: 723px; height: 562px; max-width: 100%; max-height: 100%; padding: 0; overflow: hidden; border: 0; border-radius: 12px; border-image: none; background: #23baeb; box-shadow: 0 4px 18px #0009; }
+.ui-islands .ui-title { position: absolute; z-index: 2; left: 14px; top: 8px; color: #fff; -webkit-text-stroke: 4px #000; paint-order: stroke fill; }
+.ui .ui-islands .ui-close { z-index: 3; right: 6px; top: 6px; }
+.ui-isle-view { position: absolute; inset: 0; overflow: hidden; }
+.ui-isle-pages { display: flex; height: 100%; transition: transform .6s cubic-bezier(.16, 1, .3, 1); }
+.ui-isle-page { position: relative; flex: none; width: 723px; height: 562px; }
+.ui-isle-sea, .ui-isle-sea img { position: absolute; inset: 0; width: 723px; height: 562px; }
+.ui-isle-total { position: absolute; z-index: 2; right: 58px; top: 10px; padding-right: 27px !important; background: url("./original/isle-star.webp") right center / 23px auto no-repeat; color: #fff; -webkit-text-stroke: 4px #000; paint-order: stroke fill; font: 19px/26px var(--title); }
+.ui .ui-islands > .ui-arrow { z-index: 2; left: 6px; top: 50%; width: 34px; height: 56px; margin-top: -28px; background-size: 30px 50px; }
+.ui .ui-islands > .ui-arrow.ui-next { left: auto; right: 6px; }
+.ui .ui-isle { position: absolute; width: 146px; margin: -80px 0 0 -73px; display: grid; justify-items: center; gap: 1px; }
+.ui-isle-enter { min-width: 104px; min-height: 31px; border: solid transparent; border-width: 4px 12px 7px; color: #fff; font: 13px/20px "Game Text", var(--other-fonts); border-image: url("./original/blue.webp") 36 50 40 50 fill / 12px 17px 13px stretch; }
+.ui-isle-locked { width: 64px; min-width: 0; height: 90px; margin-top: -59px; border: 0; background: url("./original/isle-lock.webp") center / contain no-repeat; }
+.ui-isle-name { display: grid; place-items: center; width: 142px; min-height: 27px; padding: 0 14px 2px; background: url("./original/isle-plate.webp") center / 100% 100% no-repeat; color: #111; font: 12px/13px var(--title); text-align: center; }
+.ui-isle:not([aria-disabled="true"]):hover { filter: brightness(1.12); }
+.ui-isle-later .ui-isle-enter { filter: grayscale(1); opacity: .8; }
+.ui-isle-stars { display: inline-flex; gap: 2px; vertical-align: middle; }
+.ui-isle-stars i { width: 24px; height: 24px; background: url("./original/isle-no-star.webp") center / contain no-repeat; }
+.ui-isle-stars i.ui-on { background-image: url("./original/isle-star.webp"); }
+
+.ui-isle-start, .ui-isle-result { width: min(640px, 100%); }
+.ui-isle-info { display: flex; align-items: center; gap: 16px; }
+.ui-isle-info > :last-child { flex: 1; display: grid; gap: 5px; font: 15px/1.3 var(--title); }
+.ui-isle-info .ui-icon { height: 30px; vertical-align: -9px; }
+.ui-isle-photo img { display: block; max-width: 250px; max-height: 150px; border-radius: 8px; }
+.ui-isle-task { font-size: 19px; }
+.ui-isle-rule { color: #5a4630; font: 12.5px/1.35 "Game Text", var(--other-fonts); }
+.ui-isle-choice { display: inline-flex; gap: 4px; vertical-align: middle; }
+.ui .ui-isle-star { width: 38px; height: 38px; background: url("./original/isle-no-star.webp") center / contain no-repeat; }
+.ui .ui-isle-star.ui-on { background-image: url("./original/isle-star.webp"); }
+.ui .ui-isle-star:hover:not([aria-disabled="true"]) { filter: drop-shadow(0 0 2px #fff) brightness(1.08); }
+.ui-isle-army { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font: 14px var(--title); }
+.ui-isle-few { color: #b33c00; font: 12.5px "Game Text", var(--other-fonts); }
+.ui-isle-start .ui-grid { flex: 1; min-height: 120px; align-content: flex-start; }
+.ui-isle-start li, .ui-isle-result li { width: 92px; display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.ui-isle-start li.ui-missing .ui-thumb { filter: grayscale(1); opacity: .5; }
+.ui-isle-count { display: flex; gap: 4px; }
+.ui .ui-isle-count .ui-blue { min-width: 38px; }
+.ui-isle-count .ui-blue:disabled { filter: grayscale(1); }
+
+.ui-battle { position: absolute; left: 50%; top: 92px; transform: translateX(-50%); display: grid; justify-items: center; gap: 1px; pointer-events: none; color: #fff; -webkit-text-stroke: 4px #000; paint-order: stroke fill; font: 16px/1.3 var(--title); white-space: nowrap; }
+.ui-battle p, .ui-isle-gains > span { display: flex; align-items: center; gap: 5px; }
+.ui-battle strong { font: 21px/1.2 var(--title); }
+.ui-battle .ui-icon { height: 26px; }
+.ui .ui-battle .ui-brown { min-width: 110px; min-height: 38px; border-width: 6px 14px 10px; font-size: 14px; pointer-events: auto; -webkit-text-stroke: 0; }
+
+.ui-isle-gains { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 4px 18px; font: 17px/1.3 var(--title) !important; }
+.ui-isle-gains .ui-icon { height: 32px; }
+.ui-isle-end { display: grid; justify-items: center; gap: 4px; font: 15px var(--title); }
+.ui-isle-word { color: #fff; -webkit-text-stroke: 5px #000; paint-order: stroke fill; font: 25px/1.2 var(--title); }
+.ui-isle-result h3 { margin: 4px 0 0; text-align: center; font: 16px/1.3 var(--title); }
+.ui-isle-result .ui-grid { max-height: 150px; }
+@media (max-width: 779px) { .ui-isle-info { flex-direction: column; } .ui-isle-photo img { max-height: 90px; } }

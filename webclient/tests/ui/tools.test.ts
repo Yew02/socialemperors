@@ -49,9 +49,9 @@ test("the square tool", () => {
 
 test("what needs fights says so", () => {
 	open("world");
-	const quests = items("world")[2]!;
-	quests.click();
-	expect([quests.getAttribute("aria-disabled"), quests.dataset.tip]).toEqual(["true", "Not possible in this version yet"]);
+	const pvp = items("world")[1]!;
+	pvp.click();
+	expect([pvp.getAttribute("aria-disabled"), pvp.dataset.tip]).toEqual(["true", "Not possible in this version yet"]);
 	expect([t.actions(), t.dialog()]).toEqual([[], null]);
 });
 

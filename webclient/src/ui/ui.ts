@@ -6,6 +6,7 @@ import "./tools.css";
 import "./goals.css";
 import "./rewards.css";
 import "./quest.css";
+import "./islands.css";
 import { createDeveloperPanel, decimals } from "./developer.ts";
 import { createDialogs } from "./dialog.ts";
 import { openDaily } from "./daily.ts";
@@ -17,6 +18,7 @@ import { createNews } from "./news.ts";
 import { createNotices } from "./notices.ts";
 import { createPlacementBar } from "./placement.ts";
 import { choosePlayer } from "./players.ts";
+import { createIslands } from "./islands.ts";
 import { createQuest } from "./quest.ts";
 import { createResourceBar } from "./resources.ts";
 import { openRewards } from "./rewards.ts";
@@ -107,8 +109,10 @@ export const createUi: CreateUi = (parent, options) => {
 	const notices = createNotices(dialogs, over, options.onReload);
 	const collections = createCollections(windows, async () => options.loadCollections(), () => openUnits(windows));
 	const pieces = createPieces(windows, async () => options.loadCollections());
-	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows) }, signal);
+	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, islands: () => islands.open(), build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows) }, signal);
 	const quest = createQuest(windows, options, signal);
+	const islands = createIslands(windows, options, reason => notices.refuse(reason), signal);
+	main.append(islands.panel);
 	// The scroll at the bottom
 	const dock = element("div", "ui-dock", selection.panel, placement.panel, tools.root, quest.root);
 	dock.hidden = true;
@@ -156,6 +160,7 @@ export const createUi: CreateUi = (parent, options) => {
 		badge.hidden = !status.readOnly;
 		goals.update();
 		quest.update();
+		islands.update();
 	}
 	/** The lower part of the screen. */
 	function showBottom(game: World) {
@@ -180,7 +185,7 @@ export const createUi: CreateUi = (parent, options) => {
 			if (lifeTimer === undefined && game.selection.has(event.thing.id)) lifeTimer = setTimeout(() => { lifeTimer = undefined; selection.show(); }, LIFE_MS);
 			return;
 		}
-		if (event.type === "alarm") return quest.alarm(event.x, event.y);
+		if (event.type === "alarm") return game.status.island ? undefined : quest.alarm(event.x, event.y);
 		if (event.type === "status") showStatus(game);
 		if (event.type === "collected") notices.collect(event.gained);
 		if (event.type === "refused") {
@@ -225,7 +230,7 @@ export const createUi: CreateUi = (parent, options) => {
 	let loaded = false, offered: World | null = null;
 	/** Once for every village, after it was loaded. */
 	function offerDaily() {
-		if (!loaded || !world || offered === world) return;
+		if (!loaded || !world || world.status.island || offered === world) return;
 		offered = world;
 		news.add(() => openDaily(windows));
 		news.add(quest.introduce);

@@ -51,6 +51,7 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | `capture` | `animal`, the unit is next to it | the animal is `own` |
 | `fight` | every item exists; `killed`: is an enemy, `lost`: is own, a unit | see below. An item that does not exist is skipped, not refused |
 | `claimDaily` | `daily.ready` | rewards in `got` |
+| `startIsland`, `leaveIsland` | see Islands | |
 | `skipGoal` | an active goal, price | the goal is finished |
 | `did` | an active goal with this `watch` | counts for it, otherwise nothing happens |
 | `buyPack`, `buyOffer` | price, level, how many are left | units go to the storage, `got` says what was in it |
@@ -123,6 +124,21 @@ border when it loads a village. So `open` puts back what is not done yet; dead b
   Before that `ready` is null. `collect` removes it (with the decorations around it); after the last activator the boss comes.
 - `collect` of the treasure finishes the quest: `got` has gold, xp and units, `status.quest.next` says when the next one comes.
 - A `fight` can make an activator or treasure `ready`: it is in `changes` then.
+
+## Islands
+
+`GET /web/api/islands?player=` is the map of the world: all islands with stars and locks, the units that can go, and `playable` for those of which
+`api/islands.py` has the rules (`PLAYABLE` in `api/island_data.py`, which `webclient/convert/islands.py` reads from the Flash client).
+
+- `startIsland {island, difficulty, army: [{kind, count}]}` goes to `POST command` with the next number like any command, but its answer is
+  `{"ok": true, "time", "village"}`: a village as from `open`, with the island, the army and `status.island`. `notAllowed`: locked, or not enough stars.
+- The battle is only in the memory of the session. Nothing of it is in the save, until `status.island.result` is there: then gold, xp, honor and stars
+  are added and the dead that do not recover (40 %) are gone from the village. The server calculates all of it, the client only says who died.
+- On an island there are only `fight`, `collect` (the treasure, wins the battle) and `leaveIsland` (retreat), everything else is `notAllowed`.
+  Items are named by the place where they were at the beginning, `move` does not exist there.
+- The battle is lost when the whole army is dead. If the village is opened again, or the Flash client takes over, it counts as a retreat.
+  If the server itself stops, the battle never happened.
+- After `result` the client opens the village again.
 
 ## Differences to the Flash client
 

@@ -285,3 +285,23 @@ test.each(WRONG.map(([good, path, value]) => [path, value, good] as const))("a w
 test("a result can have unknown extra fields", async () => {
 	expect(await (await opened(() => json({ ...DONE, extra: 1 }))).api.send(collect(1))).toMatchObject(DONE);
 });
+
+test("a departure waits for the commands before it, and the island has the same session", async () => {
+	const { api, calls } = setup((url, count) => json(url.includes("islands") ? { islands: [], army: [], kinds: {} } : count === 1 ? OPENED : count === 2 ? { ok: false, time: 5, reason: "notReady" } : { ok: true, time: 7, village: VILLAGE }));
+	await api.open("p1");
+	const first = api.send({ type: "claimDaily" }), start = api.depart({ type: "startIsland", island: "6", difficulty: 1, army: [{ kind: 1, count: 2 }] });
+	expect((await first).ok).toBe(false);
+	expect(await start).toEqual({ ok: true, time: 7, village: VILLAGE });
+	expect(calls.length).toBe(3);
+	expect(calls[2]!.body).toMatchObject({ session: "s1", command: { type: "startIsland", island: "6" } });
+	expect(calls[2]!.body.number).toBe(calls[1]!.body.number + 1);
+	expect(await api.islands()).toEqual({ islands: [], army: [], kinds: {} });
+	expect(calls[3]!.url).toContain("islands?player=p1");
+});
+
+test("a departure can be refused", async () => {
+	const { api } = setup((_, count) => json(count === 1 ? OPENED : { ok: false, time: 5, reason: "notAllowed" }));
+	expect(await api.depart({ type: "startIsland", island: "6", difficulty: 1, army: [] })).toMatchObject({ ok: false });
+	await api.open("p1");
+	expect(await api.depart({ type: "startIsland", island: "6", difficulty: 1, army: [] })).toEqual({ ok: false, time: 5, reason: "notAllowed" });
+});

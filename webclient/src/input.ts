@@ -130,10 +130,12 @@ export function keyAction(key: string, world: Game): Action | null {
 	return null;
 }
 
-export function connectInput(world: World, renderer: Renderer) {
+/** Returns the function that ends it. */
+export function connectInput(world: World, renderer: Renderer): () => void {
+	const listeners = new AbortController();
 	const handler = createPointerHandler(world, undefined, cursor => { renderer.canvas.dataset.cursor = cursor; });
 	renderer.setPointerHandler(handler);
-	world.listen(event => {
+	const stop = world.listen(event => {
 		if (event.type === "selection" || event.type === "tool" || event.type === "placement" || event.type === "scene") handler.refresh();
 		else if (event.type === "life" || event.type === "removed") handler.changed(event.thing.id);
 	});
@@ -141,5 +143,6 @@ export function connectInput(world: World, renderer: Renderer) {
 		if (event.ctrlKey || event.metaKey || event.altKey || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
 		const action = keyAction(event.key, world);
 		if (action) world.dispatch(action);
-	});
+	}, { signal: listeners.signal });
+	return () => { listeners.abort(); stop(); renderer.setPointerHandler(null); };
 }

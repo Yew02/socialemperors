@@ -37,6 +37,8 @@ export const STATUS: Omit<Status, "player" | "readOnly"> = {
 	daily: { days: [[{ resource: "xp", amount: 5 }], [{ resource: "cash", amount: 1 }, { kind: 1, count: 2 }]], today: 1, ready: true },
 	quest: { id: 7, title: "Burning mill", text: "Help!", step: 1, steps: 4, place: { x: 10, y: 10 }, next: null,
 		bosses: [{ kind: 1, behavior: "flees" }, { kind: 1, behavior: null }], waves: [{ kinds: [1], door: { kind: 1, x: 3, y: 4 } }], says: "Ha!", damaged: [1] },
+	island: { id: "100000006", name: "Trolls", text: "Kill them", difficulty: 1, terrain: "desert", ground: [5, 1], start: { x: 9, y: 9 }, enemies: 3, gold: 0, xp: 0,
+		result: { won: true, honor: 10, lost: [{ kind: 1, count: 2 }], recovered: 1 } },
 	dragons: NEST,
 	monsters: structuredClone(NEST),	// change() keeps shared objects shared
 };
@@ -113,6 +115,8 @@ export const WRONG_STATUS: readonly (readonly [string, unknown])[] = [
 	["market.offers.0.buy", null], ["market.offers.0.sell", "1"], ["market.left", undefined], ["market.until", undefined],
 	["unitStorage.enlarge", undefined], ["unitStorage.enlarge.amount", null],
 	["goals", undefined], ["goals.0", null], ...WRONG_GOAL.map(([path, value]) => [`goals.0.${path}`, value] as const),
+	["island", undefined], ["island.id", 6], ["island.terrain", null], ["island.ground", undefined], ["island.ground.1", null], ["island.start", null], ["island.start.x", null],
+	["island.enemies", null], ["island.result", undefined], ["island.result.won", 1], ["island.result.honor", null], ["island.result.lost", null], ["island.result.lost.0.count", null],
 	["daily", undefined], ["daily.days", null], ["daily.days.0", {}], ["daily.days.1.0", 5], ["daily.days.0.0.resource", "luck"], ["daily.days.0.0.amount", null],
 	["daily.days.1.1.kind", "1"], ["daily.days.1.1.count", undefined], ["daily.today", null], ["daily.ready", undefined],
 	...["dragons", "monsters"].flatMap(nest => [[nest, undefined] as const, ...WRONG_NEST.map(([path, value]) => [`${nest}.${path}`, value] as const)]),

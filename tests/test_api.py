@@ -1807,6 +1807,166 @@ class ApiTest(unittest.TestCase):
 		self.assertTrue(result.json["ok"])
 		self.assertNotIn("Set-Cookie", result.headers)
 
+	# islands ----------------------------------------------------------------------------------------------------------
+	TROLLS, SECOND, THIRD, FOURTH = "100000006", "100000007", "100000008", "100000012"
+
+	def sail(self, count=3, island=TROLLS, difficulty=1):
+		"""To an island with soldiers, which stand in the village already."""
+		result = self.post({"type": "startIsland", "island": island, "difficulty": difficulty, "army": [{"kind": SOLDIER, "count": count}]})
+		self.assertEqual((result.status_code, result.json["ok"]), (200, True), result.json)
+		self.number += 1
+		return result.json["village"]
+
+	def on_island(self, command):
+		result = self.post(command)
+		self.assertEqual((result.status_code, result.json["ok"]), (200, True), result.json)
+		self.number += 1
+		self.assertEqual(self.disk(), json.loads(json.dumps(self.save)))
+		return result.json
+
+	@staticmethod
+	def on_board(items, unit=True, **wanted):
+		return [{key: item[key] for key in ("kind", "x", "y")} for item in items
+			if (get_item_from_id(item["kind"])["type"] == "u") == unit and all(item[key] == value for key, value in wanted.items())]
+
+	def test_island(self):
+		for n in range(5):
+			self.put(SOLDIER, 40 + n, 50)
+		self.put(PEASANT, 40, 51)
+		private, info = self.save["privateState"], self.save["playerInfo"]
+		overview = self.client.get("/web/api/islands?player=" + self.player).json
+		self.assertEqual(overview["army"], [{"kind": SOLDIER, "count": 5}])
+		first, second = overview["islands"][:2]
+		self.assertEqual((first["id"], first["locked"], first["playable"], first["stars"], first["gold"]), (self.TROLLS, False, True, 0, [2250, 3375, 4500]))
+		self.assertTrue(second["locked"])
+		self.assertEqual(len(overview["islands"]), 28)
+
+		for more, reason in (({"island": self.SECOND}, "notAllowed"), ({"difficulty": 2}, "notAllowed"), ({"difficulty": 0}, "notAllowed"), ({"island": "1"}, "notAllowed"),
+				({"army": [{"kind": SOLDIER, "count": 6}]}, "notFound"), ({"army": [{"kind": SOLDIER, "count": 3}] * 2}, "notFound"), ({"army": [{"kind": PEASANT, "count": 1}]}, "notFound"),
+				({"army": [{"kind": SOLDIER, "count": -1}]}, "notAllowed")):
+			self.refused({"type": "startIsland", "island": self.TROLLS, "difficulty": 1, "army": [{"kind": SOLDIER, "count": 1}], **more}, reason)
+		self.refused({"type": "leaveIsland"}, "notAllowed")
+
+		before, village = copy.deepcopy(self.town["items"]), self.sail()
+		self.assertEqual(self.town["items"], before)
+		island, items = village["island"], village["items"]
+		self.assertEqual((island["enemies"], island["gold"], island["terrain"], island["start"]), (6, 0, "desert", {"x": 72, "y": 40}))
+		own, enemies = self.on_board(items, own=True), self.on_board(items, enemy=True)
+		self.assertEqual((len(own), len(enemies)), (3, 6))
+		self.assertEqual(len({(ref["x"], ref["y"]) for ref in own}), 3)
+		self.assertTrue(all(abs(ref["x"] - 72) < 3 and abs(ref["y"] - 40) < 3 for ref in own))
+		self.assertIsNone(village["kinds"][str(SOLDIER)]["sell"])
+		chest = next(item for item in items if item["kind"] == 82)
+		self.assertEqual((chest["own"], chest["enemy"], chest["ready"]), (False, False, None))
+		chest = {"type": "collect", "item": {key: chest[key] for key in ("kind", "x", "y")}}
+
+		self.refused(chest, "notReady")
+		self.refused(self.build(HOUSE, 45, 50), "notAllowed")
+		coins, honor = self.town["coins"], info["honor_points"]
+		result = self.on_island({"type": "fight", "killed": enemies[:2] + enemies[:1] + own[:1], "lost": own[:2] + enemies[:1]})
+		self.assertEqual(len(result["changes"]), 4)
+		self.assertEqual((result["status"]["island"]["enemies"], self.town["coins"], self.town["items"]), (4, coins, before))
+		walls = self.on_board(items, unit=False, enemy=True)
+		result = self.on_island({"type": "fight", "killed": enemies[2:] + walls, "lost": []})
+		self.assertEqual([change["item"]["ready"] is None for change in result["changes"] if change["type"] == "changed"], [False])
+		self.assertIsNone(result["status"]["island"]["result"])
+		with mock.patch("random.sample", lambda dead, count: dead[:count]):
+			result = self.on_island(chest)
+		island = result["status"]["island"]
+		self.assertEqual(island["result"], {"won": True, "honor": 10, "lost": [], "recovered": 2})	# 60% of 2, rounded up
+		gold = result["status"]["resources"]["gold"]
+		self.assertEqual((self.town["coins"], self.town["items"], info["honor_points"]), (gold, before, honor + 10))
+		self.assertEqual(gold - coins, island["gold"])
+		self.assertTrue(2240 < island["gold"] <= 2250)
+		self.assertEqual((private["unlockedQuestIndex"], private["questsRank"][self.TROLLS]), (1, 1))
+		self.refused(chest, "notAllowed")
+		self.open()
+		overview = self.client.get("/web/api/islands?player=" + self.player).json["islands"]
+		self.assertEqual([island["locked"] for island in overview[:3]], [False, False, True])
+
+	def test_island_difficulty(self):
+		self.put(SOLDIER, 40, 50)
+		self.save["privateState"]["questsRank"][self.TROLLS] = 2
+		village = self.sail(1, difficulty=3)
+		enemies = self.on_board(village["items"], enemy=True)
+		self.assertEqual((village["island"]["enemies"], len(enemies)), (18, 18))
+		self.assertEqual(len({(ref["x"], ref["y"]) for ref in enemies}), 18)
+
+	def test_island_lost(self):
+		for n in range(5):
+			self.put(SOLDIER, 40 + n, 50)
+		own = self.on_board(self.sail(5)["items"], own=True)
+		result = self.on_island({"type": "fight", "killed": [], "lost": own})
+		result = result["status"]["island"]["result"]
+		self.assertEqual(result, {"won": False, "honor": 0, "lost": [{"kind": SOLDIER, "count": 2}], "recovered": 3})
+		self.assertEqual(sum(item[0] == SOLDIER for item in self.town["items"]), 3)
+		self.assertIsNone(self.save["privateState"]["questsRank"][self.TROLLS])
+
+	def test_island_retreat(self):
+		"""Also by closing the window, or with the Flash client."""
+		from api.routes import leave_island
+		def flash():
+			with storage.lock:
+				leave_island(self.player)
+		for end in (lambda: self.on_island({"type": "leaveIsland"}), self.open, flash):
+			self.open()
+			self.town["items"] = [item for item in self.town["items"] if item[0] != SOLDIER]
+			for n in range(5):
+				self.put(SOLDIER, 40 + n, 50)
+			items = self.sail(5)["items"]
+			own, enemies = self.on_board(items, own=True), self.on_board(items, enemy=True)
+			self.on_island({"type": "fight", "killed": enemies[:1], "lost": own[:4]})
+			coins = self.town["coins"]
+			end()
+			self.assertEqual(sum(item[0] == SOLDIER for item in self.disk()["maps"][0]["items"]), 4)
+			self.assertGreater(self.town["coins"], coins)
+			end = None
+
+	def test_island_guest(self):
+		"""Willy Wallace fights for the player, but does not belong to them."""
+		self.put(SOLDIER, 40, 50)
+		self.save["privateState"].update(unlockedQuestIndex=1)
+		own = self.on_board(self.sail(1, self.SECOND)["items"], own=True)
+		self.assertEqual({ref["kind"] for ref in own}, {SOLDIER, 555})
+		guest = [ref for ref in own if ref["kind"] == 555]
+		result = self.on_island({"type": "fight", "killed": [], "lost": guest})
+		self.assertIsNone(result["status"]["island"]["result"])
+		result = self.on_island({"type": "leaveIsland"})
+		self.assertEqual(result["status"]["island"]["result"]["lost"], [])
+
+	def test_island_without_the_one_before(self):
+		"""The Yeti is before the fourth one, it can not be played here."""
+		self.save["privateState"].update(unlockedQuestIndex=2)
+		locked = lambda: self.client.get("/web/api/islands?player=" + self.player).json["islands"][4]["locked"]
+		self.assertTrue(locked())
+		self.save["privateState"]["questsRank"][self.THIRD] = 1
+		self.assertFalse(locked())
+
+	def test_goal_of_an_island(self):
+		self.put(SOLDIER, 40, 50)
+		for goal in (82, 108):
+			for key in ("completedMissions", "rewardedMissions"):
+				self.save["privateState"][key].remove(goal)
+		items = self.sail(1)["items"]
+		self.on_island({"type": "fight", "killed": self.on_board(items, enemy=True), "lost": []})
+		result = self.on_island({"type": "collect", "item": self.on_board(items, unit=False, kind=82)[0]})
+		self.assertEqual([goal["id"] for goal in result["goals"]], [82])
+
+	def test_all_islands(self):
+		"""Everybody stands on land and nobody on a building."""
+		from api import islands
+		for number in islands.PLAYABLE:
+			for difficulty in (1, 3):
+				island = islands.Island(self.save, number, difficulty, {SOLDIER: 60})
+				used = {tile for thing in island.things if get_item_from_id(thing.kind)["type"] == "b"
+					for tile in islands.rules.footprint(thing.data, thing.x, thing.y)}
+				own = [thing for thing in island.things if thing.own and not thing.guest]
+				self.assertEqual(len(own), 60)
+				for thing in own:
+					self.assertFalse(island._is_sea(thing.x, thing.y), number)
+					self.assertNotIn((thing.x, thing.y), used)
+				self.assertEqual(sum(thing.ref[0] == 82 for thing in island.things), 1)
+
 	# files ------------------------------------------------------------------------------------------------------------
 	def test_files(self):
 		with tempfile.TemporaryDirectory() as folder:

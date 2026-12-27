@@ -12,7 +12,7 @@ from daily_bonus import daily_bonus_process
 from engine import timestamp_now
 from get_game_config import config_refresh
 
-from api import arrivals, commands, control, describe, files
+from api import arrivals, commands, control, describe, files, islands
 from api.village import Village
 
 MAX_BODY = 1024 * 1024
@@ -101,6 +101,12 @@ def unit_collections():
 		save = _find_save(request.args.get("player", ""))
 		return _NO_VILLAGE if save is None else describe.unit_collections(save)
 
+@web.route("/api/islands")
+def world_map():
+	with storage.lock:
+		save = _find_save(request.args.get("player", ""))
+		return _NO_VILLAGE if save is None else islands.overview(Village(save, timestamp_now()))
+
 @web.route("/api/open", methods=["POST"])
 def open_village():
 	body = _body()
@@ -110,10 +116,24 @@ def open_village():
 		save = _find_save(body.get("player", ""))
 		if save is None:
 			return _NO_VILLAGE
+		leave_island(save["playerInfo"]["pid"])
 		village = _open(save)
 		session = control.open_session(village["player"]["id"])
 		session.kinds = set(village["kinds"])
 		return {"session": session.token, "village": village}
+
+def leave_island(player):
+	"""Whoever has the village now loses it: a battle on an island ends with a retreat. Use it with storage.lock."""
+	session, save = control.close_session(str(player)), sessions.session(str(player))
+	if session is None or session.island is None or save is None:
+		return
+	before = pickle.dumps(save)
+	try:
+		if islands.abandon(session, save):
+			sessions.save_session(str(player))
+	except Exception:
+		_restore(save, before)
+		log.exception("[WEB] CRASH: end of a battle")
 
 def _open(save):
 	village = Village(save, timestamp_now(), neighbors=_neighbors(save))
@@ -172,6 +192,10 @@ def _run(player, save, session, data):
 	before = pickle.dumps(save)
 	try:
 		village = Village(save, timestamp_now(), session.harvests, _neighbors(save))
+		if session.island is not None:
+			return _run_island(player, village, session, data)
+		if data["type"] == "startIsland":
+			return _start_island(player, village, session, data)
 		result = commands.run(village, data, session.kinds)
 		sessions.save_session(player)
 		session.harvests = village.harvests
@@ -188,4 +212,21 @@ def _run(player, save, session, data):
 		except Exception:
 			log.exception("[WEB] CRASH: pvp pool")	# it is saved already
 	log.info(f"[WEB] OK: [{save['playerInfo']['name']}] -> {data['type']}")
+	return {"ok": True, "time": timestamp_now(), **result}
+
+def _start_island(player, village, session, data):
+	island = islands.start(village, data)
+	answer = {"ok": True, "time": timestamp_now(), "village": islands.describe_island(village, island)}
+	sessions.save_session(player)
+	session.island = island
+	log.info(f"[WEB] OK: [{village.save['playerInfo']['name']}] -> island {island.number}, {island.difficulty} stars")
+	return answer
+
+def _run_island(player, village, session, data):
+	island = session.island.copy()
+	result = commands.run_island(village, island, data)
+	if island.result is not None:
+		sessions.save_session(player)
+		log.info(f"[WEB] OK: [{village.save['playerInfo']['name']}] -> end of island {island.number}, won: {island.result['won']}")
+	session.island = island
 	return {"ok": True, "time": timestamp_now(), **result}

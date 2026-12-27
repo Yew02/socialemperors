@@ -166,6 +166,11 @@ PARTS = """
 	alarm		popUpMissionsMC/mcAvisoAttacking without=btnHelp
 	sign-key	IconResourcesMC frame=11
 	sign-gem	IconResourcesMC frame=9
+
+	isle-lock	NewQuestIslandButtonMC/lock
+	isle-plate	NewQuestIslandButtonMC without=lock,stars,enterQuestButton,mcLevelLock
+	isle-star	PopupLoadingQuestMC/star1 frame=2
+	isle-no-star	PopupLoadingQuestMC/star1 frame=1
 """
 # Pictures the Flash client loads: villagers at work, for the choice of the hours. They are small JPEGs already.
 PHOTOS = {f"{resource}-{n}.jpg": f"collect_{resource[0]}{n}.jpg" for resource in ("gold", "wood", "stone", "food") for n in range(4)}

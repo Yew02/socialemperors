@@ -11,12 +11,13 @@ from engine import add_map_currency
 from get_game_config import get_game_config, get_item_from_id
 
 from api import rules
+from api.island_data import PLAYABLE
 from api.rules import price
 
 MAX_ACTIVE = 15		# GoalsManager.MAX_ACTIVE_GOALS
 MAX_IMPOSSIBLE = 3
 WATCH = {"zoom": "zoom", "double_click": "doubleClick", "use_selection_tool": "box",
-	"repair_building": "repair", "heal_units_with_healing_spring": "heal", "kill_tower_with_scorpion": "scorpion"}
+	"repair_building": "repair", "heal_units_with_healing_spring": "heal", "kill_tower_with_scorpion": "scorpion", "popup_opened_quests": "islands"}
 
 def _numbers(value):
 	return {int(number) for number in (value if type(value) is list else [value])}
@@ -28,6 +29,8 @@ class _Goal:
 		self.kinds = _numbers(self.params.get("ids") or self.params.get("id") or [])	# or functions (subcat) of kinds
 		self.unit = int(self.params.get("unit_subcat") or 0)
 		amount = int(self.params.get("ammount") or 1)
+		if self.type == "complete_quest":
+			amount = 1	# the data has the stars there
 		self.needed, self.sells = max(1, abs(amount)), amount < 0
 
 _all = []
@@ -101,6 +104,7 @@ _EVENTS = {	# type of the goal -> (event, steps)
 	"player_stats_modified": ("spent", _always),
 	"killed_enemy": ("killed", lambda goal, amount, data: amount if -1 in goal.kinds or int(data["id"]) in goal.kinds else 0),	# only units
 	"market_trade": ("traded", lambda goal, amount, resource: abs(amount) if resource == goal.params["cost_type"] and (amount < 0) == goal.sells else 0),
+	"complete_quest": ("island", lambda goal, amount, island, difficulty: amount if island in goal.kinds and difficulty >= int(goal.params["difficulty"]) else 0),
 	**{kind: (watch, _always) for kind, watch in WATCH.items()},
 }
 
@@ -114,6 +118,8 @@ def _is_possible(goal, race):
 
 	if goal.type not in _STATES and goal.type not in _EVENTS:
 		return False
+	if goal.type == "complete_quest":
+		return all(str(island) in PLAYABLE for island in goal.kinds)
 	if goal.type == "built_id":
 		return bool(own(goal.kinds))
 	if goal.type == "contained_id":

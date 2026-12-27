@@ -63,7 +63,7 @@ public class RenderSwf {
 	/** What a timeline covers. One part of one unit is enlarged a million times in some frame, nobody could see all of that. */
 	static RECT visible(Timeline tl) {
 		RECT r = tl.getDisplayRectWithFilters();
-		int limit = 1500 * 20;
+		int limit = Integer.getInteger("limit", 1500) * 20;	// -Dlimit=... for the ground
 		return new RECT(Math.max(r.Xmin, -limit), Math.min(r.Xmax, limit), Math.max(r.Ymin, -limit), Math.min(r.Ymax, limit));
 	}
 

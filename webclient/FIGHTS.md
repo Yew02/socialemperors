@@ -234,3 +234,15 @@ the whole game: 1 s to get there, the thing disappears, the camera stays, 1 s ba
 - All others (13, 15, 17, 19, 21, 22, 27) simply die. Neptune 678, Balrog 682 and Ent 681 have no
   special attack in the Flash client, nor have the drillers 696 and 697: `IARockdriller` and `IASandDriller` are only for 566 and 567.
   The Evil Mummy 669 has the skills of the Mummy 615, but only a player can start them.
+
+## Islands of trolls (`QuestBase`, `QuestIslaTrollsGeneric`)
+
+- All units on the map are enemies, also the human ones, except the guests on the side of the player: 555 on 100000007, 556 on 100000008,
+  554 on 100000012. Towers and other buildings are enemies too, but only the units have to be killed. Then the treasure can be collected, that wins.
+- Difficulty n: every enemy unit is there n times. It needs n - 1 stars.
+- Gold: `QUEST_GOLD_REWARD` of the island times the factor of the difficulty, less if the player had these stars already. Half of it for the
+  enemies, half for the treasure. XP of the enemies, at most `MAX_XP_QUEST`.
+- 60 % of the dead come back (`PERCENT_UNITS_RECOVERED_ISLE`, rounded up). Those without attack do not count as dead. Enemies leave nothing on the ground.
+- The sea is blocked for everybody, also for units that fly.
+- Different from Flash: the player chooses who goes, Flash takes everybody. There is no waiting time after a battle, as long as the islands are tested.
+- An island that is not ported is not in the way of the next one.

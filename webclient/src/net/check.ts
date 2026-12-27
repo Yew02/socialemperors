@@ -1,5 +1,5 @@
 // Checks what the server sends, so that wrong data gives a clear message instead of a crash somewhere else.
-import type { Catalog, CatalogEntry, Collections, CommandResult, ItemData, Kind, Refusal, Resource, Reward, Status, VillageData, Watch } from "../game/types.ts";
+import type { Catalog, CatalogEntry, Collections, CommandResult, IslandStart, Islands, ItemData, Kind, Refusal, Resource, Reward, Status, VillageData, Watch } from "../game/types.ts";
 import type { AtlasData } from "../render/types.ts";
 import type { Player } from "./types.ts";
 
@@ -15,7 +15,7 @@ const REWARDS: readonly string[] = [...RESOURCES, "xp", "mana", "potions"];
 const ACCEPTS = ["workers", "units"];
 const FIGHTS = ["seeker", "civilian", "tower", "healer"];
 const WINDOWS: readonly Kind["window"][] = ["market", "unitStorage", "dragons", "monsters", "mixer"];
-const WATCHES: readonly Watch[] = ["zoom", "doubleClick", "box", "repair", "heal", "scorpion"];
+const WATCHES: readonly Watch[] = ["zoom", "doubleClick", "box", "repair", "heal", "scorpion", "islands"];
 /** Without "offline": only the client says that. */
 const BEHAVIORS = ["flees", "surrenders", "guarded"];
 const REFUSALS: readonly Refusal[] = ["notFound", "population", "full", "occupied", "outside", "notEnough", "notReady", "level", "limit", "notAllowed", "takenOver", "readOnly"];
@@ -215,6 +215,20 @@ function checkQuest(quest: unknown, field: string) {
 	});
 }
 
+function checkIsland(island: unknown, field: string) {
+	if (!isObject(island)) wrong(field, "an object");
+	checkTexts(island, field, ["id", "name", "text", "terrain"]);
+	checkNumbers(island, field, ["difficulty", "enemies", "gold", "xp"]);
+	checkList(island.ground, `${field}.ground`, checkNumber);
+	numbersIn(["x", "y"])(island.start, `${field}.start`);
+	if (island.result === null) return;
+	const result = island.result, name = `${field}.result`;
+	if (!isObject(result)) wrong(name, "an object or null");
+	checkFlags(result, name, ["won"]);
+	checkNumbers(result, name, ["honor", "recovered"]);
+	checkList(result.lost, `${name}.lost`, numbersIn(["kind", "count"]));
+}
+
 function checkNest(nest: unknown, field: string) {
 	if (nest === null) return;
 	if (!isObject(nest)) wrong(field, "an object");
@@ -269,6 +283,7 @@ function checkStatus(status: Fields, path: string) {
 	}
 	checkList(status.goals, `${prefix}goals`, checkGoal);
 	if (status.quest !== null) checkQuest(status.quest, `${prefix}quest`);
+	if (status.island !== null) checkIsland(status.island, `${prefix}island`);
 	if (daily !== null) {
 		if (!isObject(daily)) wrong(`${prefix}daily`, "an object");
 		checkList(daily.days, `${prefix}daily.days`, checkRewards);
@@ -519,4 +534,26 @@ export function checkAtlas(data: unknown): AtlasData | null {
 		}
 	}
 	return data as unknown as AtlasData;
+}
+
+/** The answer to "startIsland" */
+export function checkStart(data: unknown, known: KnownKinds = new Set()): IslandStart {
+	check(isObject(data), "the result", "an object");
+	if (data.ok !== true) return checkResult(data, known) as Extract<CommandResult, { ok: false }>;
+	checkNumbers(data, "", ["time"]);
+	return { ok: true, time: data.time as number, village: checkVillage(data.village, known) };
+}
+
+export function checkIslands(data: unknown): Islands {
+	check(isObject(data), "the answer", "an object");
+	checkList(data.islands, "islands", (island, field) => {
+		if (!isObject(island)) wrong(field, "an object");
+		checkTexts(island, field, ["id", "name", "text"]);
+		checkNumbers(island, field, ["x", "y", "stars", "level"]);
+		checkFlags(island, field, ["locked", "playable"]);
+		checkList(island.gold, `${field}.gold`, checkNumber);
+	});
+	checkList(data.army, "army", numbersIn(["kind", "count"]));
+	checkKinds(data.kinds, "kinds", new Set());
+	return data as unknown as Islands;
 }

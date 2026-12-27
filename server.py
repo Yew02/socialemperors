@@ -74,8 +74,7 @@ from version import version_name, quest_ids, survival_arenas
 from constants import Constant
 from server_hmac import construct_hash_and_payload, check_hmac
 from avatars import get_avatars
-from api.control import flash_takes_over
-from api.routes import web
+from api.routes import leave_island, web
 
 log.info(" [+] Configuring server routes...")
 
@@ -557,7 +556,7 @@ async def get_player_info_response():
 	map = int(request.values['map']) if 'map' in request.values else 0
 
 	with lock:
-		flash_takes_over(USERID)
+		leave_island(USERID)	# the Flash client takes over
 
 	log.info(f"get_player_info: USERID: {USERID}. user: {user} --", request.values)
 
@@ -665,7 +664,7 @@ async def command_response():
 	language = request.values['language']
 	client_id = request.values['client_id']
 	with lock:
-		flash_takes_over(USERID)
+		leave_island(USERID)	# the Flash client takes over
 	last_town_id = 0
 	if "TOWNID" in flasksession:
 		last_town_id = flasksession["TOWNID"]

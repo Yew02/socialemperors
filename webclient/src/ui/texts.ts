@@ -211,6 +211,38 @@ export interface Texts {
 	readonly goalsDone: (count: string) => string;
 	readonly goalReward: (reward: string) => string;
 
+	readonly stars: (count: number) => string;
+	readonly enterIsle: string;
+	readonly isleLater: string;
+	readonly isleLocked: string;
+	readonly islandsError: string;
+	readonly starLocked: (stars: string) => string;
+	readonly difficulty: string;
+	readonly isleRule: string;
+	readonly unitsChosen: (count: string) => string;
+	readonly everybody: string;
+	readonly nobody: string;
+	readonly allOrNone: string;
+	readonly fewer: string;
+	readonly more: string;
+	readonly fewUnits: string;
+	readonly noArmy: string;
+	readonly startBattle: string;
+	readonly back: string;
+	readonly retreat: string;
+	readonly retreatText: string;
+	readonly enemiesAlive: (count: string) => string;
+	readonly openChest: string;
+	readonly battleResult: string;
+	readonly battleWon: string;
+	readonly battleLost: string;
+	readonly collectedShort: string;
+	readonly honor: (points: string) => string;
+	readonly unitsLost: (count: string) => string;
+	readonly noUnitsLost: string;
+	readonly recovered: (count: string) => string;
+	readonly goHome: string;
+
 	readonly quest: string;
 	readonly questCompleted: string;
 	readonly showPlace: string;
@@ -509,6 +541,38 @@ export const zhTW: Texts = {
 	goalDone: title => `任務「${title}」完成！`,
 	goalsDone: count => `${count} 個任務完成！`,
 	goalReward: reward => `獎勵 ${reward}`,
+
+	stars: count => `${count} 顆星`,
+	enterIsle: "出發",
+	isleLater: "尚未開放",
+	isleLocked: "你還沒有解鎖這個任務！",
+	islandsError: "無法載入任務島。",
+	starLocked: stars => `先以${stars}完成這座島才能解鎖`,
+	difficulty: "難度",
+	isleRule: "陣亡的部隊有 60% 會康復，其餘不會回來。村莊不受影響。",
+	unitsChosen: count => `已選 ${count} 個單位`,
+	everybody: "全部",
+	nobody: "清空",
+	allOrNone: "全部或不帶",
+	fewer: "減少",
+	more: "增加",
+	fewUnits: "部隊不到 20 個，要小心！",
+	noArmy: "至少要帶 1 個單位",
+	startBattle: "開始戰鬥",
+	back: "返回",
+	retreat: "撤退",
+	retreatText: "確定要結束這場戰鬥嗎？",
+	enemiesAlive: count => `剩下 ${count} 個敵人`,
+	openChest: "打開寶箱！",
+	battleResult: "任務結果",
+	battleWon: "你贏了！",
+	battleLost: "戰鬥結束",
+	collectedShort: "獲得",
+	honor: points => `+${points} 榮譽`,
+	unitsLost: count => `損失 ${count} 個單位`,
+	noUnitsLost: "沒有損失任何單位",
+	recovered: count => `${count} 個單位已康復`,
+	goHome: "回到村莊",
 
 	quest: "冒險任務",
 	questCompleted: "完成！",
@@ -810,6 +874,38 @@ export const en: Texts = {
 	goalDone: title => `MISSION ${title} COMPLETED!`,
 	goalsDone: count => `${count} MISSIONS COMPLETED!`,
 	goalReward: reward => `${reward} reward`,
+
+	stars: count => count === 1 ? "1 star" : `${count} stars`,
+	enterIsle: "Enter Now",
+	isleLater: "Coming soon",
+	isleLocked: "You have not unlocked this mission yet!",
+	islandsError: "The islands could not be loaded.",
+	starLocked: stars => `Complete the quest with ${stars} to unlock`,
+	difficulty: "Difficulty",
+	isleRule: "60% of the units that fall will recover, the others are lost. Nothing happens to your village.",
+	unitsChosen: count => `${count} units`,
+	everybody: "All",
+	nobody: "None",
+	allOrNone: "all or none",
+	fewer: "Fewer",
+	more: "More",
+	fewUnits: "Less than 20 units, be careful!",
+	noArmy: "You must choose at least 1 unit",
+	startBattle: "Start Battle",
+	back: "Back",
+	retreat: "Retreat",
+	retreatText: "Do you want to finalize the battle?",
+	enemiesAlive: count => count === "1" ? "1 enemy alive" : `${count} enemies alive`,
+	openChest: "Open the chest!",
+	battleResult: "Quest Result",
+	battleWon: "You win!",
+	battleLost: "You haven't finished yet!",
+	collectedShort: "COLLECTED",
+	honor: points => `+${points} honor`,
+	unitsLost: count => `Your units lost: ${count}`,
+	noUnitsLost: "No units lost",
+	recovered: count => `Units recovered: ${count}`,
+	goHome: "Back to the village",
 
 	quest: "Quest",
 	questCompleted: "COMPLETED!",

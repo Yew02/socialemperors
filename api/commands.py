@@ -5,7 +5,7 @@ from constants import Constant
 from engine import add_mana, add_store_item, give_levelup_reward
 from get_game_config import get_game_config, get_item_from_id
 
-from api import arrivals, bonuses, buildings, describe, goals, rules, units
+from api import arrivals, bonuses, buildings, describe, goals, islands, rules, units
 from api.orders import Refused, add, remove
 
 MAX_ITEMS = 5000	# in the list of a command
@@ -44,6 +44,8 @@ _COMMANDS = {
 	"claimCollection": (bonuses.claim_collection, {"id": int}),
 	"finishPieces": (bonuses.finish_pieces, {"id": int, "buy": bool}),
 	"nest": (bonuses.nest, {"nest": str, "do": str}),
+	"startIsland": (None, {"island": str, "difficulty": int, "army": list}),
+	"leaveIsland": (None, {}),
 }
 _CHOICES = {
 	("did", "watch"): set(goals.WATCH.values()),
@@ -85,6 +87,9 @@ def check_format(command):
 			if len(command[name]) > MAX_ITEMS or not command[name] and command["type"] != "fight":
 				raise ValueError(f"wrong number of {name}")
 			for entry in command[name]:
+				if name == "army":
+					_check(entry, {"kind": int, "count": int})
+					continue
 				if name == "moves":
 					_check(entry, {"item": dict, "x": int, "y": int, "orientation": int})
 				_check_ref(entry["item"] if name == "moves" else entry)
@@ -132,6 +137,8 @@ def _level_up(village):
 
 def run(village, command, known_kinds=()):
 	"""Answers with everything of a CommandResult but `ok` and `time`. Raises Refused if the command is not possible."""
+	if _COMMANDS[command["type"]][0] is None:
+		raise Refused("notAllowed")	# only for islands
 	changes = _COMMANDS[command["type"]][0](village, command) + regenerate(village)
 	village.make_way()
 	finished, counts = goals.update(village)
@@ -143,3 +150,15 @@ def run(village, command, known_kinds=()):
 	numbers.update(kind for level in levels for kind in level["unlocked"])
 	numbers |= describe.rewarded_kinds(village.got)
 	return {"status": status, "changes": changes, "levels": levels, "goals": finished, "got": village.got, "drops": village.drops, "kinds": describe.kinds(numbers, village.race, known_kinds)}
+
+def run_island(village, island, command):
+	"""The same on an island. The village only changes at the end of the battle."""
+	was_over = island.result is not None
+	changes = islands.run(village, island, command)
+	finished, levels, status = [], [], island.status
+	if island.result is not None and not was_over:
+		finished, _ = goals.update(village)
+		levels = _level_up(village)
+		status = island.status = islands.status(village)
+	return {"status": {**status, "island": island.describe()}, "changes": changes, "levels": levels, "goals": finished, "got": [], "drops": [],
+		"kinds": describe.kinds({kind for level in levels for kind in level["unlocked"]}, village.race)}

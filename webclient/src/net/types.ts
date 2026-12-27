@@ -1,5 +1,5 @@
 // What main.ts knows about the network.
-import type { Catalog, Collections, Command, CommandResult, VillageData } from "../game/types.ts";
+import type { Catalog, Collections, Command, CommandResult, Islands, IslandStart, StartIsland, VillageData } from "../game/types.ts";
 import type { AssetSource } from "../render/types.ts";
 
 export type NetErrorReason = "offline" | "noVillage" | "badData";
@@ -18,6 +18,10 @@ export interface Api extends AssetSource {
 	open(player?: string): Promise<VillageData>;
 	/** One after the other, in the order of the calls. Never rejects and never sends a command twice. */
 	send(command: Command): Promise<CommandResult>;
+	/** After all commands that were sent before. Then the commands are for the island, until a village is opened. Never rejects. */
+	depart(order: StartIsland): Promise<IslandStart>;
+	/** Throws a NetError. */
+	islands(): Promise<Islands>;
 	/** Throws a NetError. */
 	catalog(): Promise<Catalog>;
 	/** Throws a NetError. */

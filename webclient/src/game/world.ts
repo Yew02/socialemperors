@@ -34,6 +34,7 @@ const MOST_REPEATED = 10;
 /** The player sees what came out of these. */
 const SURPRISES = ["buyPack", "buyOffer", "nest", "claimDaily", "collect", "buyCollected", "claimCollection", "finishPieces"] as const;
 const MOST_DROPS = 6;	// Token.<init>: if so many lie there, the next ones are picked up at once
+const PIECE = 20, PIECES = 5, SEA = 5;	// tiles of a piece of the ground, pieces in a line, number of the sea
 const COLLECT_DID = 1, COLLECT_DEAD = 1;	// seconds
 
 export const createWorld: CreateWorld = (village, { random = Math.random, now = () => Date.now() / 1000, send } = {}) => {
@@ -55,6 +56,8 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	let nextDrop = 1;
 	const resting = new Set<Unit>();	// after a fight, the server has them somewhere else
 	let status: Status = first;
+	const isIsland = first.island !== null;	// the server only knows where everybody was at the beginning
+	const isOver = () => !!status.island?.result;
 	let clock = opened - now();	// server clock - local clock
 	let nextId = 1;
 	let animation: AnimationId = 0;	// of units that are added
@@ -198,7 +201,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			if (!path) return;
 			const unit = group[i]!, end = path.at(-1)!;
 			unit.walk(path, grid);
-			if (!unit.server || !unit.own || unit.turned || !queue || closed) return;
+			if (isIsland || !unit.server || !unit.own || unit.turned || !queue || closed) return;
 			queue.forgetOrders(unit);
 			targets.set(unit, { x: tileX(end), y: tileY(end) });
 		});
@@ -207,6 +210,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 	/** Units that are not on the way to where the server has them go there, unless they have a newer order. */
 	function goBack(group: Iterable<Unit>) {
+		if (isIsland) return;
 		const lost = [...new Set(group)].filter(unit => !unit.removed && !unit.wandering && !fights.isFighting(unit) && !queue!.hasOrder(unit)
 			&& (unit.endX !== unit.server!.x || unit.endY !== unit.server!.y));
 		finder.routes(lost, lost.map(unit => unit.server!)).forEach((path, i) => {
@@ -354,7 +358,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		const group: Unit[] = [], targets: Point[] = [], large: Unit[] = [];
 		for (const unit of resting) {
 			if (unit.removed || !unit.server || !unit.own || unit.turned || unit.wandering || unit.walking || unit.kind.velocity <= 0) continue;
-			const x = Math.round(unit.x), y = Math.round(unit.y), known = queue!.placeOf(unit);
+			const x = Math.round(unit.x), y = Math.round(unit.y), known = isIsland ? unit : queue!.placeOf(unit);
 			if (known.x === x && known.y === y && unit.x === x && unit.y === y) continue;
 			if (!grid.hasRoom(unit.kind, x, y)) {	// large units walk through gaps where they can not stay
 				large.push(unit);
@@ -731,7 +735,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	}
 
 	function act(action: Action) {
-		if (bosses.scene && ORDERS.includes(action.type)) return;
+		if ((bosses.scene || isOver()) && ORDERS.includes(action.type)) return;
 		switch (action.type) {
 			case "select":
 				setSelection(select(selection, action.ids, action.add ?? false, things));
@@ -795,6 +799,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				else if (unit instanceof Unit && unit.own) fights.use(unit, action.skill);
 				break;
 			}
+			case "leaveIsland":
+				if (isIsland) order("leaveIsland", null, {}, {}, () => !isOver());
+				break;
 			case "enlargeStorage": case "claimDaily":
 				order(action.type, null);
 				break;
@@ -888,6 +895,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	const time = () => now() + clock;
 
 	learn(known);
+	first.island?.ground.forEach((piece, i) => {
+		if (piece === SEA) grid.add({ kind: { width: PIECE, height: PIECE }, x: (i % PIECES + 1) * PIECE - 1, y: (Math.floor(i / PIECES) + 1) * PIECE - 1 });
+	});
 	for (const item of items) add(item);
 	rehearse(finder);
 	events.length = 0;	// nobody can listen yet
@@ -913,7 +923,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 		update(seconds) {
 			bosses.update(seconds);
-			const isPaused = !!bosses.scene;
+			const isPaused = !!bosses.scene || isOver();
 			if (!isPaused) for (const unit of units) if (!fights.isStuck(unit)) unit.update(seconds, random, grid);
 			if (!queue || closed) return sendEvents();
 			training.update(time(), now(), finishTraining);

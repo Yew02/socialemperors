@@ -37,7 +37,7 @@ async function setup() {
 		size: 100, things, drops: new Map(), dispatch() {}, update() {}, time: () => 1000, selection: new Set(), placement: null, tool: "select", scene: null,
 		land: [{ x: 20, y: 20, width: 60, height: 60 }],
 		status: { player: null, readOnly: false, level: 1, xp: 0, levelStart: 0, nextLevel: null, resources: { gold: 0, wood: 0, stone: 0, food: 0, cash: 0 },
-			population: { used: 0, limit: 0 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null, goals: [], daily: null, dragons: null, monsters: null, quest: null },
+			population: { used: 0, limit: 0 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null, goals: [], daily: null, dragons: null, monsters: null, quest: null, island: null },
 		kind: () => null,
 		listen(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 	};

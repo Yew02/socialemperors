@@ -1,6 +1,6 @@
 // Everything that comes from the server.
-import type { Command, CommandResult, Refusal } from "../game/types.ts";
-import { checkAtlas, checkCatalog, checkCollections, checkOpened, checkPlayers, checkResult, type KnownKinds } from "./check.ts";
+import type { Command, CommandResult, Refusal, StartIsland } from "../game/types.ts";
+import { checkAtlas, checkCatalog, checkCollections, checkIslands, checkOpened, checkPlayers, checkResult, checkStart, type KnownKinds } from "./check.ts";
 import type { Api, CreateApi, NetErrorReason, NetErrorShape } from "./types.ts";
 
 const START_WAITS = [500, 1000, 2000, 4000, 5000, 5000, 5000];	// ms before the attempts 2 - 8
@@ -43,7 +43,7 @@ interface Session {
 	next: number;
 }
 
-const refused = (reason: Refusal): CommandResult => ({ ok: false, time: null, reason });
+const refused = (reason: Refusal): Extract<CommandResult, { ok: false }> => ({ ok: false, time: null, reason });
 
 /** Fails as "offline" after TIMEOUT, also if `work` ignores the signal. */
 async function limited<T>(url: string, work: (signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -142,7 +142,7 @@ export const createApi: CreateApi = (options = {}) => {
 	}
 
 	/** Exactly one request, whatever happens: after a failure it is not known if the server did the command. */
-	async function deliver(from: Session, command: Command): Promise<CommandResult> {
+	async function deliver<T extends { readonly ok: boolean }>(from: Session, command: Command | StartIsland, check: (data: unknown, known: KnownKinds) => T): Promise<T | ReturnType<typeof refused>> {
 		if (from.stopped) return refused(from.stopped);
 		const url = `${root}api/command`;
 		try {
@@ -154,9 +154,9 @@ export const createApi: CreateApi = (options = {}) => {
 				}
 				if (!response.ok) throw new Error(`status ${response.status}`);
 				from.next++;
-				return checkResult(JSON.parse(await response.text()), from.known);
+				return check(JSON.parse(await response.text()), from.known);
 			});
-			if (!result.ok && (result.reason === "takenOver" || result.reason === "readOnly")) from.stopped = result.reason;
+			if (!result.ok && "reason" in result && (result.reason === "takenOver" || result.reason === "readOnly")) from.stopped = result.reason;
 			return result;
 		} catch (error) {
 			console.warn(`${url}: no usable answer, the village has to be opened again`, error);
@@ -184,10 +184,21 @@ export const createApi: CreateApi = (options = {}) => {
 		send(command) {
 			const from = session;
 			if (!from) return Promise.resolve(refused("readOnly"));
-			const result = lastCommand.then(() => deliver(from, command));
+			const result = lastCommand.then(() => deliver(from, command, checkResult));
 			lastCommand = result;
 			return result;
 		},
+
+		depart(order) {
+			const from = session;
+			if (!from) return Promise.resolve(refused("readOnly"));
+			const result = lastCommand.then(() => deliver(from, order, checkStart));
+			lastCommand = result;
+			return result;
+		},
+
+		islands: () => share(`${root}api/islands?player=${encodeURIComponent(session?.player ?? "")}`,
+			async url => parse(url, await load(url, ASSET_WAITS, {}), checkIslands)),
 
 		catalog: () => share(`${root}api/catalog?player=${encodeURIComponent(session?.player ?? "")}`,
 			async url => parse(url, await load(url, ASSET_WAITS, {}), data => checkCatalog(data, catalogKinds))),

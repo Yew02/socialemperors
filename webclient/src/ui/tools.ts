@@ -12,6 +12,7 @@ export interface ToolsOptions {
 	readonly land: () => void;
 	readonly collections: () => void;
 	readonly pieces: () => void;
+	readonly islands: () => void;
 }
 
 /** All own units outside of buildings, a click selects those of a kind: PopupAllUnits. */
@@ -97,20 +98,21 @@ export function createTools(windows: Windows, options: ToolsOptions, signal: Abo
 	}
 
 	const expand = item("sign", texts.expand, options.land);
+	const fast = item("collect", texts.fastCollect, () => dispatch({ type: "tool", tool: "collect" }));
+	const remove = item("remove", texts.remove, () => dispatch({ type: "tool", tool: "remove" }));
 	const mouse = menu("mouse", texts.mouse, () => {
 		dispatch({ type: "select", ids: [] });	// Base.returnMouse
 		if ((windows.world()?.tool ?? "select") === "select") return false;
 		dispatch({ type: "tool", tool: "select" });
 		return true;
 	},
-		item("collect", texts.fastCollect, () => dispatch({ type: "tool", tool: "collect" })),
-		item("remove", texts.remove, () => dispatch({ type: "tool", tool: "remove" })),
+		fast, remove,
 		item("mouse", texts.multiTool, () => {	// Base.setMouseToInquire
 			dispatch({ type: "tool", tool: "select" });
 			dispatch({ type: "select", ids: [] });
 		}));
 	const world = menu("world", texts.world, null,
-		later("tourney", texts.tourney), later("pvp", texts.pvp), later("quests", texts.quests), expand);
+		later("tourney", texts.tourney), later("pvp", texts.pvp), item("quests", texts.quests, options.islands), expand);
 	const count = element("span", "ui-gift-count");
 	const gifts = menu("gift", texts.gifts, null,
 		item("pieces", texts.piecesShort, options.pieces), item("unit", texts.units, options.collections), item("gift", texts.gifts, options.storage));
@@ -140,6 +142,7 @@ export function createTools(windows: Windows, options: ToolsOptions, signal: Abo
 		update(game: World) {
 			root.hidden = game.status.readOnly || game.placement !== null;
 			if (root.hidden) closeMenus();
+			for (const one of [build, world.box, gifts.box, fast, remove]) one.hidden = game.status.island !== null;	// nothing of the village there
 			mouse.toggle.classList.toggle("ui-on", game.tool !== "select");
 			mouse.toggle.setAttribute("aria-label", game.tool === "select" ? texts.mouse : texts.cancel);
 			box.setAttribute("aria-pressed", String(game.tool === "box"));

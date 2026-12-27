@@ -7,6 +7,7 @@ import { Effects } from "./effects.ts";
 import { Guards, isFortress } from "./guards.ts";
 import { Fallen } from "./fallen.ts";
 import { cardName, defaultBudget } from "./graphicsCard.ts";
+import { createIslandGround, SEA } from "./island.ts";
 import { createGround, drawFootprints, drawForeignLand } from "./ground.ts";
 import { Destination } from "./destination.ts";
 import { Library } from "./library.ts";
@@ -47,9 +48,10 @@ const SHOT = 0.75, HIT = 0.5;	// of the height of the picture: DIST_ALTURA_TIRO 
 const LONGEST_FRAME = 100;	// ms, animations do not jump after the tab was in the background
 
 export const createRenderer: CreateRenderer = async (world, assets, parent) => {
+	const { island } = world.status, shore = island && createIslandGround(world.size, island);
 	const app = new Application<WebGLRenderer>();
 	await app.init({
-		resizeTo: window, background: 0x2f5d73, antialias: false, autoDensity: true, resolution: window.devicePixelRatio,
+		resizeTo: window, background: shore ? SEA : 0x2f5d73, antialias: false, autoDensity: true, resolution: window.devicePixelRatio,
 		preference: "webgl", powerPreference: "high-performance", autoStart: false,
 	});
 	app.ticker.stop();
@@ -72,7 +74,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const sights = new Sights(effects), words = new Words(), drops = new Drops(effects);
 	footprints.visible = false;
 	layer.sortableChildren = true;
-	root.addChild(createGround(world.size), foreign, footprints, placement.ground, marks.root, sights.ground, layer, sights.root, projectiles.root, bars.root, placement.root, signs.root, drops.root, numbers.root, words.root, destination.root);
+	root.addChild(shore?.root ?? createGround(world.size), foreign, footprints, placement.ground, marks.root, sights.ground, layer, sights.root, projectiles.root, bars.root, placement.root, signs.root, drops.root, numbers.root, words.root, destination.root);
 	stage.addChild(root, boxGraphics);
 	destination.load().catch((error: unknown) => console.warn("The arrow where units go can not be shown", error));
 	signs.load().catch((error: unknown) => console.warn("The signs above buildings can not be shown", error));
@@ -97,7 +99,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const miniatures = new Miniatures(renderer, app.renderer.resolution, miniature => forget(new Set([miniature])));
 	const previews = new Previews(assets, gpu, forget);
 	const camera = new Camera();
-	camera.look(START, START, app.screen.width, app.screen.height);
+	camera.look(island?.start.x ?? START, island?.start.y ?? START, app.screen.width, app.screen.height);
 	const scene = new ScenePlayer(camera);
 	root.addChild(scene.root);
 	stage.addChild(drops.flying, scene.bars);
@@ -161,16 +163,16 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const budgetNow = () => Math.min(budget ?? defaultBudget(card), small ? SMALL_BUDGET : Infinity);
 	/** Every frame, because releasing a gigabyte at once blocks the graphics card for a quarter of a second. */
 	const applyBudget = () => { library.budget.limit = Math.max(budgetNow(), library.budget.used - RELEASED); };
-	let land: typeof world.land | null = null, offer: typeof world.status.landOffer = null, drawnLand = "";
+	let drawn: typeof world.land | null = null, offer: typeof world.status.landOffer = null, drawnLand = "";
 	const drawLand = () => {
 		const { landOffer } = world.status;
-		if (land === world.land && offer === landOffer) return;
-		land = world.land;
+		if (drawn === world.land && offer === landOffer) return;
+		drawn = world.land;
 		offer = landOffer;
-		const pieces = offer?.pieces ?? [], key = JSON.stringify([land, pieces]);
+		const pieces = offer?.pieces ?? [], key = JSON.stringify([drawn, pieces]);
 		if (key === drawnLand) return;	// every answer of the server has new objects
 		drawnLand = key;
-		drawForeignLand(foreign, world.size, land, pieces);
+		drawForeignLand(foreign, world.size, drawn, pieces);
 	};
 
 	const removed = new Map<string, ThingView>();	// buildings, since the last frame
@@ -451,7 +453,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		},
 
 		stats: () => stats,
-		ready: () => library.ready(),
+		ready: async () => { await Promise.all([library.ready(), shore?.ready]); },
 		showFootprints(value) { footprints.visible = value; },
 		setBudget(bytes) { budget = bytes; },
 		setPointerHandler(value) {
@@ -488,6 +490,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			previews.destroy();
 			library.destroy();
 			gpu.destroy();
+			shore?.destroy();
 			app.destroy({ removeView: true }, { children: true });
 		},
 	};

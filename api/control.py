@@ -8,6 +8,7 @@ _sessions = {}	# player -> Session
 
 class Session:
 	def __init__(self):
+		self.island = None	# islands.Island while the player is on one
 		self.token = secrets.token_urlsafe(24)
 		self.number = 0		# of the last command
 		self.answer = None	# to it
@@ -25,5 +26,6 @@ def get_session(player, token):
 		return session
 	return None
 
-def flash_takes_over(player):
-	_sessions.pop(player, None)
+def close_session(player):
+	"""Nobody has the village then. Returns the session that ends, or None."""
+	return _sessions.pop(player, None)

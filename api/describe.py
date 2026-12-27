@@ -172,6 +172,7 @@ def status(village, counts=None):
 		"dragons": nests.describe(village, "dragons"),
 		"monsters": nests.describe(village, "monsters"),
 		"quest": quests.describe(village),
+		"island": None,	# see islands.py
 	}
 
 def _trainable(village):
