@@ -958,6 +958,28 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual((result["changes"][-1]["item"]["activity"]["inside"], self.number_of(HORSE, ARCHER)), ([], 0))
 		self.assertIn(str(RIDER), result["kinds"])
 
+	def test_fortress_as_in_flash(self):
+		"""The save after going in and out is the same as after push_unit and pop_unit of the old client"""
+		import op
+		self.put(FORTRESS, 50, 57)
+		for x in range(7):
+			self.put(ARCHER, 60 + x, 45)
+		old = copy.deepcopy(self.save)
+		command = lambda name, *args: self.assertTrue(getattr(op, "cmd_" + name)(old, name, list(args), VERSION, 0))
+		inside = lambda save: [item[6] for item in save["maps"][0]["items"] if item[0] == FORTRESS]
+		units = lambda save: sorted(item[:4] + item[5:] for item in save["maps"][0]["items"] if item[0] == ARCHER)
+		self.done(self.enter((FORTRESS, 50, 57), *((ARCHER, 60 + x, 45) for x in range(6))))
+		for x in range(6):
+			command("push_unit", 60 + x, 45, ARCHER, 50, 57, 0)
+		self.assertEqual((inside(self.save), units(self.save)), (inside(old), units(old)))
+		self.assertEqual(inside(old), [[ARCHER] * 6])
+		result = self.done(self.leave(FORTRESS, 50, 57))	# what the client sends when it has no life left, popAll
+		for change in result["changes"]:
+			if change["type"] == "added":
+				command("pop_unit", 50, 57, 0, ARCHER, change["item"]["x"], change["item"]["y"], 0)
+		self.assertEqual((inside(self.save), units(self.save)), (inside(old), units(old)))
+		self.assertEqual((inside(old), len(units(old))), ([[]], 7))
+
 	def test_nursery(self):
 		self.put(NURSERY, 50, 50)
 		for x, kind in enumerate((SHEEP, SHEEP, COW)):
@@ -1213,6 +1235,7 @@ class ApiTest(unittest.TestCase):
 			[("tower", "arrow", 0), ("tower", "cannonBall", 0), ("tower", "snow", 4), ("tower", "lightning", 0)])
 		self.assertEqual([fields(kind, "projectile")[0] for kind in (538, 545, 652, 530, 633)], [None, None, "fireBall", "axes", "royalArrow"])
 		self.assertEqual(fields(2094, "population", "boss", "summons"), (5, False, [2092]))
+		self.assertEqual((fields(641, "summons"), fields(665, "summons")), (([537],), ([537],)))
 		self.assertEqual([fields(kind, "boss")[0] for kind in (SOLDIER, HOUSE)], [False, False])
 		self.assertTrue({"2094", "2092"} <= set(describe.kinds([2094], "h")))	# who can be called is known before that
 		for data in get_game_config()["items"]:	# all can be described

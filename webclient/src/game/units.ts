@@ -21,6 +21,7 @@ export class Building implements Thing {
 	readonly ailments: readonly Ailment[] = [];
 	readonly skills = null;
 	readonly summoned = false;
+	readonly copy = false;
 	readonly recharging = false;
 	removed = false;
 	/** How the server knows it. */
@@ -58,6 +59,7 @@ export class Unit implements Thing {
 	ailments: readonly Ailment[] = [];
 	skills: Skills | null = null;
 	summoned = false;
+	copy = false;
 	recharging = false;
 	removed = false;
 	/** How the server knows it, not where it is shown. null: only for tests, the server does not know it. */

@@ -47,7 +47,8 @@ Flash runs with 30 ticks per second. Range and distance are in tiles, the interv
   The unit says the name in black, or in red why it is not possible: not ready, no target (a unit in its range), too many minions.
 - During most of them the unit stands still and does not attack; it can walk during the whirlwinds of 2094 and 2016.
 - LIMIT: is filled with the damage the unit does, 2000 is full, at most one hit in 30 ticks counts, and none during the attack itself. It does
-  not wait for the four others. Of the units here only 2094 has one.
+  not wait for the four others. The button is the fifth entry of `arAttacks`: for dragons only the kind with a rider has it, although
+  the delegate is the same.
 - Minions land around the unit or come out of an egg 4 to 8 tiles ahead. The server never hears of them, they are gone after a reload.
 - "Shared" damage is divided by the number of those who are hit. All damage goes through `calculateDamage`.
 
@@ -58,6 +59,7 @@ Flash runs with 30 ticks per second. Range and distance are in tiles, the interv
 | 786 Manticora | Tail: half damage and poison (a third, 6 times every 3 s, goes over to neighbours). Shout: half damage, stuns. Earthquake: half damage, push 2. Energy balls: 10 s |
 | 2370 Dark Horror Ancient Dragon | Calls 10 of 2371, 3 of 2372, 2 of 2373, 1 of 2374, never more than that |
 | 2256 Diamonds Savage Dragon | Diamond Block: up to 10 in range, shared, push 5. Crystal Rain. Boomerang: 8 times, up to 20 within 10 tiles, 1.6 shared, push 3. Draggy: at most 3 |
+| 2018, 2258, 2346, 2375 | The four dragons with a rider: the same skills and a LIMIT. 2018: 50 red beams, one every 0.1 s, 0.2 times the damage, each at one of the 20 nearest in range by chance. 2258: 50 green beams that heal own units, 0.6 times the attack. 2346 and 2375: up to 20 within 8 tiles, 2 times the damage, push 8 |
 | 2344 Wolf Ancient Dragon | Berserk Seal: friends in range do 1.5 times the damage for 12 s. X Scratch: 5 times, shared, push 4. Lunatic Explosion: 4 times the damage, shared, push 4. Draggy: at most 3 |
 
 ### What happens to units
@@ -75,6 +77,18 @@ some ticks, and the function of the unit takes the place of the normal attack. H
 649, 671 Furious Dragon; 652, 691 Merlin; 662 Winged Knight; 722 T-Rex; 727 Water Wizard with the whirlpool 728; 771 Antimatter Wizard; 824 Dragon
 Rider III; 856 Green Phoenix.
 
+From the quests, each with its kind for the player:
+
+- 675, 646: every 100 ticks for 60. Each attack is 10 burning arrows on different tiles up to 2 away from the target; who stands there is hit.
+- 690, 683 Earth Wizard: every 140 for 100, once each time. A crack in the ground (at most twice in its life) that kills units with less
+  than 500 life within 3 tiles, no bosses, and always those of the enemy side, also if an enemy makes it. Then 10 boulders.
+- 668, 653 Giant Viper: every 360. It eats 5 times, every 0.9 s, the nearest one within 10 tiles, if that is a unit with at most 350 life
+  and no boss. No normal attacks for 5.4 s.
+- 670, 612 every 210 for 30, 557 for 70: two half transparent copies for 20 s. Copies do not make copies.
+- 665, 641 Golden Golem: every 300 for 40, three in turn (`GolemBigDelegate`, `multip` 2). It shakes the ground: 100 damage and push 4 within
+  4 tiles, not those in a straight line with it. Stones: half of the 12 x 12 tiles in front of it, 100 damage each. Nine of 537.
+- 537 Stone Golem: every 140 for 35, up to four enemies diagonally next to it, push 2.
+
 The waiting time is in real seconds and the same for all four (`tTimer = new Timer(1000)`, `iTimer`, one `state` for the unit). It starts
 with the attack, not at its end. 2094 waits half as long while 2350 and 2093 are on the map (`initCombo`, `reduceCooldown`).
 
@@ -87,20 +101,76 @@ attack is the same, if the target is not in range. They never teleport by themse
 
 ### Not ported
 
-- Units inside a Fortress 469 stand on it and shoot (`FortressDelegate`).
-- The LIMIT of the dragons with a rider (2018, 2258, 2346, 2375); their four skills are here.
 - The Limit Wizard 883 (LIMIT twice as fast), `ElementsManager` (1.35 times
   the damage between some elements).
 - Some effects are only similar: the wave on the ground, the explosion of the Green Phoenix (a yellow light in Flash).
-- About 540 other kinds with a class or delegate of their own. They fight with normal attacks. From the quests: Golden Golem 665, Giant Viper 668,
-  Evil Mummy 669, Earth Wizard 683 and 690, Stormy Dragon 684, Infernal Kamikaze 686, Rhino Rider 687, Rockdriller 696 and the kinds from 694 to 814
-  that are not above. Then most dragons, titans, gods and riders from 500 to 897, and nearly everything from 2000 on.
+- `BossIA` (subcat 84 and 85): bosses do not come to help others in Flash.
+- The special attacks of the kinds in the next part.
+
+### All 771 kinds of units, 27 December 2026
+
+Read from the class (`IsoSpecialUnit`), the delegate and the numbers in `IsoUnit.checkUnitSpecial`. Not seen in the Flash game one by one.
+
+| In Flash | Kinds | Here | Missing |
+|---|---|---|---|
+| Skills in the panel, only by a click of the player | 260, 118 of them with a LIMIT | 10 | 250 |
+| Special attacks by themselves, or something that happens when they hit, move or die | 195 | 38 | 157 |
+| Only normal attacks (or none); healers; another animation or projectile is not special | 316 | 316 | 0 |
+
+32 kinds of the first row also do something by themselves (for example 684 is only in the second, its rider 833 in the first).
+Without a click those of the first row fight with normal attacks, also in Flash. So enemies of these kinds are complete, except those 32.
+
+Skills, missing:
+
+615, 623, 635, 654, 660, 661, 669, 694, 695, 708, 711, 715, 723, 736, 764-766, 773, 777, 778, 781, 782, 785, 787, 788, 793, 798, 826,
+828, 832-847, 851-853, 855, 862, 864, 872, 873, 875, 877, 886, 888, 889, 891, 893, 894, 896, 897, 2000, 2002, 2003, 2013, 2015, 2020,
+2023, 2026, 2036-2039, 2041, 2043, 2045, 2048, 2050, 2057, 2058, 2062, 2063, 2065, 2067-2069, 2071, 2075, 2077, 2079-2081, 2085-2087,
+2089, 2090, 2093, 2098, 2099, 2101, 2102, 2109, 2111, 2113, 2117, 2121, 2123, 2127, 2129, 2131, 2132, 2134, 2137, 2140, 2142, 2144,
+2148, 2151, 2152, 2156, 2157, 2160, 2162, 2167, 2169, 2171, 2173, 2174, 2176, 2177, 2179, 2180, 2182, 2183, 2185, 2186, 2188, 2190,
+2192, 2193, 2195, 2196, 2198, 2199, 2201, 2202, 2204, 2205, 2207, 2208, 2210, 2211, 2213, 2214, 2216, 2217, 2219, 2220, 2222, 2223,
+2225, 2226, 2228, 2229, 2231, 2232, 2234-2238, 2240, 2241, 2243, 2244, 2246, 2247, 2249, 2250, 2252, 2253, 2255, 2259, 2261, 2267-2269,
+2271, 2272, 2274, 2275, 2277, 2278, 2280, 2281, 2283, 2284, 2286, 2287, 2289, 2291, 2292, 2294, 2295, 2297, 2299, 2301, 2302, 2304,
+2305, 2307, 2308, 2313, 2315, 2317, 2318, 2320, 2321, 2323, 2324, 2326, 2327, 2329, 2330, 2332, 2333, 2335, 2336, 2338, 2339, 2341,
+2347, 2349-2351, 2353, 2354, 2356, 2357, 2359, 2360, 2362, 2363, 2365, 2366, 2368, 2369
+
+With a LIMIT, 118 (2210 and 2365 have none, the client asks for the id of another dragon there):
+
+832-845, 851, 852, 855, 864, 872, 873, 877, 886, 889, 893, 894, 2002, 2015, 2018, 2026, 2038, 2041, 2045, 2050, 2058, 2065, 2071, 2075,
+2077, 2079, 2080, 2085, 2086, 2089, 2090, 2093, 2094, 2113, 2123, 2131, 2134, 2142, 2148, 2156, 2160, 2167, 2169, 2173, 2176, 2179,
+2182, 2185, 2188, 2192, 2195, 2198, 2201, 2204, 2207, 2213, 2216, 2219, 2222, 2225, 2228, 2231, 2234, 2240, 2243, 2246, 2249, 2252,
+2255, 2258, 2261, 2268, 2271, 2274, 2277, 2280, 2283, 2286, 2287, 2291, 2294, 2297, 2301, 2304, 2307, 2313, 2317, 2320, 2323, 2326,
+2329, 2332, 2335, 2338, 2341, 2346, 2349, 2350, 2353, 2356, 2359, 2362, 2368, 2369, 2375
+
+By themselves, missing:
+
+538, 545, 554-556, 566, 567, 569, 575, 601, 604, 617, 625, 628, 630, 631, 640, 642, 650, 651, 684, 686, 687, 699, 700, 702, 704, 706,
+707, 709, 712-714, 716, 717, 721, 724, 731, 732, 735, 737-742, 744-746, 748, 749, 752-755, 757-759, 762, 769, 770, 772, 775, 776, 780,
+789, 791, 792, 794-796, 799, 801-803, 805-807, 809-812, 815-817, 820-823, 827, 829-831, 860, 861, 867, 869, 871, 879-881, 883, 884, 887,
+1254, 1282, 1532, 2007-2012, 2019, 2021, 2022, 2029-2031, 2035, 2042, 2047, 2052-2056, 2059-2061, 2072, 2073, 2083, 2104-2108, 2110,
+2112, 2114, 2116, 2120, 2125, 2126, 2128, 2135, 2138, 2139, 2143, 2145, 2147, 2150, 2153-2155, 2314
+
+Only normal attacks, all here:
+
+500-532, 535, 536, 539-544, 546-553, 558-565, 568, 570-574, 576-600, 602, 605-607, 611, 613, 614, 616, 619-622, 624, 626, 627, 633, 634,
+636-639, 655, 657-659, 663, 664, 666, 667, 672, 678-682, 685, 688, 689, 692, 693, 696-698, 701, 703, 705, 710, 718-720, 725, 726, 729,
+730, 733, 734, 743, 747, 750, 751, 756, 760, 761, 763, 767, 768, 774, 779, 783, 784, 790, 797, 800, 804, 808, 813, 814, 818, 819, 825,
+848-850, 854, 857-859, 863, 865, 866, 868, 870, 874, 876, 878, 882, 885, 890, 892, 895, 898, 899, 2001, 2004-2006, 2014, 2017, 2024,
+2025, 2027, 2028, 2032-2034, 2040, 2044, 2046, 2049, 2051, 2064, 2066, 2070, 2074, 2076, 2078, 2082, 2084, 2088, 2091, 2092, 2095-2097,
+2100, 2103, 2115, 2118, 2119, 2122, 2124, 2130, 2133, 2136, 2141, 2146, 2149, 2158, 2159, 2161, 2163-2166, 2168, 2170, 2172, 2175, 2178,
+2181, 2184, 2187, 2189, 2191, 2194, 2197, 2200, 2203, 2206, 2209, 2212, 2215, 2218, 2221, 2224, 2227, 2230, 2233, 2239, 2242, 2245,
+2248, 2251, 2254, 2257, 2260, 2276, 2279, 2282, 2285, 2288, 2290, 2293, 2296, 2303, 2306, 2309-2312, 2316, 2319, 2322, 2325, 2328, 2331,
+2334, 2337, 2340, 2342, 2343, 2345, 2348, 2352, 2355, 2358, 2361, 2364, 2367, 2371-2374, 2382, 50031; 608-610 with another animation
 
 ## Buildings
 
 - Towers (211), castles (231), town halls (135, not level I) and the dragon killer (1711) attack every `attack_interval` ticks.
   They look for the nearest enemy in range and give it up when it is further away than half the range (then they look again).
 - The healing spring (137) heals the nearest wounded own unit in range.
+- Fortress (469, `FortressDelegate`): attack 35, range 11, every 35 ticks. Up to 6 units with a range above 1 can go inside, no siege units.
+  They stand on the towers. With every shot of the fortress each of them shoots one arrow with damage 1 (`DMG_ARROW`), whatever its own attack is,
+  at an enemy of its own if there are enough. Enemies can only attack the building.
+- A building of the player that loses all of its life sends out everybody who is inside (`popAll`), nobody can go in until it is repaired. It is
+  the normal command for leaving, the save has the units in the list of the item as always.
 - Ice Tower (384): the target can not move or attack for a while.
 - Repair: a villager next to the building adds 25 life every 61 ticks (`updateRepair`), it costs nothing.
 - Fire: from 67%, 34% and 0% of the life down, FireMC 1 to 4 (`updateFlamesGraphics`).
@@ -122,7 +192,7 @@ rocks 18 / 0.6, cannon balls 40 / 0.5, boulders 30 / 1, magic 40 / 0.2 (`Project
 
 ## Quests on the map
 
-- `idCurrentTreasure` 0 to 29. A new one comes 4 hours after the last (`TIMER_OGRES_VILLAGE`). Numbers 0-6 and
+- `idCurrentTreasure` 0 to 29, 18 of them have content: 7 and 13 to 29. A new one comes 4 hours after the last (`TIMER_OGRES_VILLAGE`). Numbers 0-6 and
   8-12 have no content in this version, the next one with content comes instead.
 - A quest puts activators, a treasure, decorations and enemies on border land. An activator can be collected when all enemies near it
   (7 tiles) are dead. After all of them the boss comes, if there is one, and then the treasure can be collected.
@@ -139,4 +209,5 @@ the whole game: 1 s to get there, the thing disappears, the camera stays, 1 s ba
 - 24 and 25: when the last enemy of a wave is dead, its door fades for 1.5 s (camera stays 2 s in 24 and 3.5 s in 25).
 - 25, Corrupted Ent: hits show their damage, but he loses nothing until the door is gone. The server ignores his death before that too.
 - All others (13, 15, 17, 19, 21, 22, 27) simply die. Neptune 678, Balrog 682 and Ent 681 have no
-  special attack in the Flash client. The Rockdriller 696 has one (`IARockdriller`), it is not ported.
+  special attack in the Flash client, nor have the drillers 696 and 697: `IARockdriller` and `IASandDriller` are only for 566 and 567.
+  The Evil Mummy 669 has the skills of the Mummy 615, but only a player can start them.

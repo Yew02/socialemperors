@@ -147,7 +147,7 @@ export interface Skills {
 }
 
 /** What can be seen of a special attack for a moment, the renderer has a picture for each. */
-export type Sight = "fire" | "flames" | "diamonds" | "explosion" | "wave" | "hole" | "fireArrow" | "boulder" | "tail" | "crack";
+export type Sight = "fire" | "flames" | "diamonds" | "explosion" | "wave" | "hole" | "stone" | "fireArrow" | "boulder" | "tail" | "crack";
 
 // ---- server ----
 

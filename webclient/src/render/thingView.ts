@@ -82,6 +82,11 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 
 	hide() { this.root.visible = false; }
 
+	/** Where the picture of a building begins, relative to it. */
+	get corner(): { readonly x: number; readonly y: number } { return this.#body.position; }
+	/** Whether a building shows its other side. */
+	get turned() { return this.#state === 1; }
+
 	/** Direction or orientation, `count`: how many the atlas has */
 	stateOf(count: number) {
 		const { kind, direction, orientation } = this.thing;

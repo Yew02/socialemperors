@@ -240,6 +240,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		isOurs: thing => isOurs(thing),
 		hasWork: unit => errands.has(unit) || !!queue?.has(job => job.type === "enter" && job.units.includes(unit)),
 		died, bosses,
+		ruined(building) {	// IsoBuilding.popAll
+			if (queue && !closed && building.activity?.inside.length && building.kind.window !== "unitStorage") order("leave", building, { kind: null });
+		},
 		settled: unit => { resting.add(unit); },
 		summon(by, kind, x, y) {
 			const unit = add({ kind, x, y, orientation: 0, ready: null, own: by.own, enemy: by.enemy, activity: null }, false) as Unit | null;
@@ -312,7 +315,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 	const isWork = ({ kind }: Entity) => kind.harvest || kind.accepts === "workers";
 	const canEnter = (thing: Entity | undefined): thing is Building =>
-		thing instanceof Building && (thing.kind.harvest || isOurs(thing) && thing.kind.accepts !== null);
+		thing instanceof Building && (thing.kind.harvest || isOurs(thing) && thing.kind.accepts !== null && (thing.life > 0 || !thing.kind.life));
 	const isWild = (thing: Entity) => thing.kind.animal && !thing.own;
 	const canBeSent = (unit: Unit, target: Entity) => {
 		const { accepts } = target.kind;

@@ -1,8 +1,8 @@
 // The four special attacks and the LIMIT that the player starts in the panel: IsoSpecialUnit, LimitDelegate and the classes of the
 // units in the Flash client. The rules are in webclient/FIGHTS.md, with the list of the units that are not here yet.
 import type { Battle } from "./battle.ts";
-import type { Unit } from "./units.ts";
-import type { Skills } from "./types.ts";
+import type { Entity, Unit } from "./units.ts";
+import type { AnimationId, Skills } from "./types.ts";
 
 const NO_TARGET = "No valid target in range", NOT_READY = "Not ready yet!";
 const FULL = 2000;	// LimitDelegate.LIMIT_MAX
@@ -19,11 +19,12 @@ interface Skill {
 	readonly can?: (by: Unit, battle: Battle) => boolean;
 	readonly does: Does;
 }
+/** Has to call `done`: meanwhile the damage does not count for the next one. */
+type Limit = (by: Unit, battle: Battle, done: () => void) => void;
 interface Book {
 	readonly cooldown: number;
 	readonly skills: readonly Skill[];
-	/** Has to call `done`: meanwhile the damage does not count for the next one. */
-	readonly limit?: (by: Unit, battle: Battle, done: () => void) => void;
+	readonly limit?: Limit;
 }
 
 const hasTarget = (by: Unit, battle: Battle) => battle.target(by) !== null;
@@ -240,13 +241,46 @@ const wolfDragon: Book = {
 	}],
 };
 
+// ---- the LIMIT of the dragons with a rider ----
+
+const BEAMS = 50, BEAM = 0.1;	// how many, seconds between two
+
+/** initLightingBeamsAttack, initHealingBeamsAttack: they go on after the animation. Without somebody in range they go anywhere. */
+const beams = (projectile: string, animation: AnimationId, length: number, fps: number, at: number,
+	find: (by: Unit, battle: Battle) => readonly Entity[], does: (by: Unit, to: Entity, battle: Battle) => void): Limit =>
+	(by, battle, end) => battle.perform(by, { animation, length, fps, at: [at], happens() {
+		for (let i = 0; i < BEAMS; i++) battle.later(i * BEAM, () => {
+			if (i === BEAMS - 1) end();
+			if (by.removed || by.life <= 0) return;
+			const found = find(by, battle), to = found[Math.floor(battle.random() * found.length)], { range } = by.kind;
+			const near = (from: number) => Math.round(from + (battle.random() * 2 - 1) * range);
+			battle.throwTo(by, to?.x ?? near(by.x), to?.y ?? near(by.y), projectile, 0.25);
+			if (to) does(by, to, battle);
+		});
+	} });
+
+const lightning = beams("electricityRedBeam", SPECIAL + 4, 61, 24, 16,
+	(by, battle) => battle.enemies(by, by.x, by.y, by.kind.range, 20).filter(({ kind }) => kind.unit), (by, to, battle) => battle.hit(by, to, by.kind.attack * 0.2));
+const healing = beams("healingBeamGreen", SPECIAL + 3, 26, 30, 10,
+	(by, battle) => battle.friends(by, by.x, by.y, by.kind.range, 100).filter(({ life, kind }) => life < kind.life), (by, to, battle) => battle.heal(to, by.kind.attack * 0.6));
+
+/** initSmashAttack */
+const smash = (length: number, fps: number, at: number): Limit => (by, battle, end) => battle.perform(by, { animation: SPECIAL + 3, length, fps, at: [at], end, happens() {
+	for (const one of battle.enemies(by, by.x, by.y, 8, 20)) {
+		if (!one.kind.unit) continue;
+		battle.hit(by, one, by.kind.attack * 2);
+		battle.conditions.throwAway(one, by, 8);
+	}
+} });
+
 /** IsoSpecialUnit.initCombo, reduceCooldown: with one of each of these on the map it waits half as long. */
 export const COMBOS: Readonly<Record<number, readonly number[]>> = { 2094: [2350, 2093] };
 
-/** By kind. The dragons with a rider are the same, but their LIMIT is not here yet. */
+/** By kind. The dragons with a rider have the same skills and a LIMIT. */
 const BOOKS: Readonly<Record<number, Book>> = {
-	786: manticora, 2016: electricDragon, 2018: electricDragon, 2094: colossus, 2256: diamondDragon, 2258: diamondDragon,
-	2344: wolfDragon, 2346: wolfDragon, 2370: darkDragon, 2375: darkDragon,
+	786: manticora, 2016: electricDragon, 2018: { ...electricDragon, limit: lightning }, 2094: colossus,
+	2256: diamondDragon, 2258: { ...diamondDragon, limit: healing }, 2344: wolfDragon, 2346: { ...wolfDragon, limit: smash(78, 30, 28) },
+	2370: darkDragon, 2375: { ...darkDragon, limit: smash(64, 24, 30) },
 };
 
 export class UnitSkills implements Skills {

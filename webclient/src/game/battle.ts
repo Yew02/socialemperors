@@ -37,7 +37,7 @@ export interface Battle {
 	/** Hits when it arrives. */
 	shoot(by: Entity, to: Entity, projectile: string, attack: number): void;
 	/** To a tile. Returns the seconds until it is there. */
-	throwTo(by: Entity, x: number, y: number, projectile: string): number;
+	throwTo(by: Entity, x: number, y: number, projectile: string, seconds?: number): number;
 	perform(by: Unit, act: Act): void;
 	later(seconds: number, happens: () => void): void;
 	/** A new unit next to a tile, null: there is no place. */

@@ -3,6 +3,7 @@
 import { throwEgg } from "./skills.ts";
 import type { Battle } from "./battle.ts";
 import type { Entity, Unit } from "./units.ts";
+import type { Sight } from "./types.ts";
 
 const TICKS = 30, SPECIAL = 6;	// ANIMATION_ATTACKING_SPECIAL1
 
@@ -13,7 +14,7 @@ export class SpecialState {
 	/** Which one is next, or now if `active` */
 	index = 0;
 	active = false;
-	/** It has begun something that is not over yet. */
+	/** It has begun something that is not over yet, or has done what it does only once in this phase. */
 	busy = false;
 	/** Attacks, or units it has called */
 	count = 0;
@@ -23,6 +24,8 @@ export class SpecialState {
 export interface Special {
 	/** Ticks of normal attacks before every special one, and how long that lasts. The animations are the special ones in this order. */
 	readonly times?: { readonly every: readonly number[]; readonly lasts: readonly number[] };
+	/** `state.busy` ends with the special attack. */
+	readonly oncePerPhase?: boolean;
 	/** Instead of a normal attack. number: of the special one, null: it is time for a normal one. Returns false for the normal one. */
 	readonly attacks: (by: Unit, target: Entity, battle: Battle, state: SpecialState, number: number | null) => boolean;
 	/** Another one than `state.index` */
@@ -183,6 +186,7 @@ const antimatterWizard: Special = {
 };
 
 const fireLizard: Special = {
+	oncePerPhase: true,
 	times: { every: [105, 105, 105], lasts: [45, 70, 39] },
 	attacks(by, target, battle, state, number) {
 		if (number === null) return false;
@@ -233,6 +237,122 @@ const greenPhoenix: Special = {
 	},
 };
 
+/** Something that hits who stands exactly there. ticks: until it is on the ground */
+function falls(battle: Battle, by: Unit, sight: Sight, x: number, y: number, ticks: number, attack: number) {
+	battle.show(sight, x, y, 1);
+	battle.later(ticks / TICKS, () => {
+		const one = onTile(battle, by, x, y);
+		if (one) battle.hit(by, one, attack);
+	});
+}
+
+/** attackSpecialArrowStorm: on ten different tiles around the target, who stands exactly there is hit */
+const storm = (sight: Sight, ticks: number) => (by: Unit, target: Entity, battle: Battle) => {
+	const near = (from: number) => Math.round(from) - 2 + Math.round(battle.random() * 4), tiles = new Map<string, readonly [number, number]>();
+	for (let tries = 0; tiles.size < 10 && tries < 1000; tries++) {
+		const x = near(target.x), y = near(target.y);
+		tiles.set(`${x} ${y}`, [x, y]);
+	}
+	for (const [x, y] of tiles.values()) battle.later((20 + Math.round(battle.random() * 10)) / TICKS, () => falls(battle, by, sight, x, y, ticks, by.kind.attack));
+};
+
+const boulders = storm("boulder", 15);
+const CRACKS = 2;	// MerlinEarthDelegate.CRACKS_LIMIT, in its whole life
+/** MerlinEarthDelegate: a crack in the ground that swallows small units, later only boulders */
+const earthWizard: Special = {
+	times: { every: [140, 140], lasts: [100, 100] },
+	oncePerPhase: true,
+	attacks(by, target, battle, state, number) {
+		if (number === null) return false;
+		once(state, () => {
+			if (number !== 0 || !target.kind.unit || state.count >= CRACKS) return boulders(by, target, battle);
+			state.count++;
+			const { x, y } = target;
+			battle.show("crack", x, y, 2.5);
+			battle.later(10 / TICKS, () => {	// SpellCrack.doAttack always looks on the side of the enemy, also if the enemy does it
+				const near = by.enemy ? [by, ...battle.friends(by, x, y, 3, 25)].filter(one => Math.hypot(one.x - x, one.y - y) <= 3) : battle.enemies(by, x, y, 3, 25);
+				for (const one of near) if (one.kind.unit && !one.kind.boss && one.kind.life < 500) battle.kill(by, one);
+			});
+		});
+		return true;
+	},
+};
+
+/** SnakeDelegate: eats up to five units, one after the other */
+const MEALS = 5, MEAL = 0.9;	// seconds
+const viper: Special = {
+	times: { every: [360], lasts: [360] },
+	attacks(by, _, battle, state, number) {
+		if (number === null) return false;
+		state.ticks = Infinity;	// it counts from the beginning of the meal, not from its end
+		battle.perform(by, { animation: SPECIAL, length: 22, at: [], happens() {}, seconds: MEAL * (MEALS + 1) });
+		for (let i = 1; i <= MEALS; i++) battle.later(MEAL * i, () => {
+			if (by.removed || by.life <= 0) return;
+			const [one] = battle.enemies(by, by.x, by.y, 10, 1);
+			if (!one || !canBeEaten(one, battle)) return battle.show("tail", by.x - 5 + battle.random() * 10, by.y - 5 + battle.random() * 10, 1);
+			battle.show("tail", one.x, one.y, 1);
+			battle.conditions.pull(one as Unit, by.x, by.y, 1, unit => battle.kill(by, unit));
+		});
+		return true;
+	},
+};
+
+/** GolemBigDelegate with multip 2: the ground shakes, stones fall in front of it, it calls nine small ones */
+const GOLEM = 100, SMALL_GOLEM = 537;	// DAMAGE_SPECIAL_GOLEM * 2
+const goldenGolem: Special = {
+	times: { every: [300, 300, 300], lasts: [40, 40, 40] },
+	attacks(by, _, battle, state, number) {
+		if (number === null) return false;
+		const x = Math.round(by.x), y = Math.round(by.y), [aheadX, aheadY] = by.ahead;
+		if (number === 0) {	// not those in a straight line with it
+			for (let dy = -4; dy <= 4; dy++) for (let dx = -4; dx <= 4; dx++) {
+				const one = dx && dy ? onTile(battle, by, x + dx, y + dy) : undefined;
+				if (!one) continue;
+				battle.hit(by, one, GOLEM);
+				battle.conditions.throwAway(one, by, 4);
+			}
+		} else if (number === 1) {
+			const [dx, dy] = aheadY < 0 ? [0, -1] : aheadX ? [aheadX, 0] : [0, 1], middleX = x + dx * 4, middleY = y + dy * 4;
+			for (let atY = middleY - 6; atY < middleY + 6; atY++) for (let atX = middleX - 6; atX < middleX + 6; atX++) {
+				const chance = battle.random();
+				if (chance < 0.5) battle.later((60 + chance * 120) / TICKS, () => falls(battle, by, "stone", atX, atY, 30, GOLEM));
+			}
+		} else {
+			for (let dy = -4; dy <= 4; dy += 4) for (let dx = -4; dx <= 4; dx += 4) battle.summon(by, SMALL_GOLEM, x + dx, y + dy);
+		}
+		return true;
+	},
+};
+
+/** GolemDelegate: at most four of those diagonally next to it */
+const smallGolem = timed(140, 35, (by, _, battle) => {
+	for (let dy = -1; dy <= 1; dy += 2) for (let dx = -1; dx <= 1; dx += 2) {
+		const one = onTile(battle, by, Math.round(by.x) + dx, Math.round(by.y) + dy);
+		if (!one) continue;
+		battle.hit(by, one, by.kind.attack);
+		battle.conditions.throwAway(one, by, 2);
+	}
+});
+
+/** attackSpecialHighElf: two copies of itself that do not make more of them */
+const COPIES = 2, COPY = 21;	// seconds, with the one in which they fade away
+const doubles = (lasts: number): Special => ({
+	times: { every: [210], lasts: [lasts] },
+	attacks(by, _, battle, state, number) {
+		if (number === null || by.copy) return false;
+		once(state, () => {
+			for (let i = 0; i < COPIES; i++) {
+				const copy = battle.summon(by, by.kind.id, by.x + i, by.y + 1 - i);
+				if (!copy) continue;
+				copy.copy = true;
+				battle.later(COPY, () => battle.dismiss(copy));
+			}
+			battle.later(COPY, () => { state.busy = false; });
+		});
+		return false;
+	},
+});
+
 /** The animation is special, the attack is not. */
 const looks = (every: number, lasts: number): Special => ({ times: { every: [every], lasts: [lasts] }, attacks: () => false });
 const both = (by: Unit, target: Entity, battle: Battle) => {
@@ -246,6 +366,8 @@ const OF: Readonly<Record<number, Special>> = {
 	603: timed(105, 70, stamp(15)), 643: timed(105, 70, stamp(15)), 647: timed(105, 70, flames(4)), 676: timed(105, 70, flames(4)),
 	618: timed(60, 60, flames(5)), 534: timed(60, 60, flames(4)), 608: looks(120, 30), 609: looks(120, 30), 610: looks(120, 30),
 	649: redDragon, 671: redDragon, 652: redWizard, 691: redWizard, 662: wingedKnight, 722: fireLizard, 727: waterWizard, 728: whirlpool,
+	646: timed(100, 60, storm("fireArrow", 20)), 675: timed(100, 60, storm("fireArrow", 20)), 683: earthWizard, 690: earthWizard,
+	537: smallGolem, 641: goldenGolem, 665: goldenGolem, 653: viper, 668: viper, 612: doubles(30), 670: doubles(30), 557: doubles(70),
 	771: antimatterWizard, 824: dragonRider, 856: greenPhoenix,
 };
 
@@ -264,7 +386,7 @@ export function passTime(special: Special, state: SpecialState, seconds: number,
 		state.ticks = 0;
 		state.active = false;
 		state.index = (state.index + 1) % times.every.length;
-		if (special === fireLizard) state.busy = false;
+		if (special.oncePerPhase) state.busy = false;
 	}
 	return state.active ? state.index : null;
 }

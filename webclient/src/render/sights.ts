@@ -17,6 +17,8 @@ export const LOOKS: Readonly<Record<Sight, Look>> = {
 	diamonds: { picture: "blastDiamonds", seconds: 2.5 }, explosion: { picture: "blastExplosion", seconds: null },
 	wave: { picture: "blastEnergy", seconds: null, ground: true },
 	hole: { picture: "antimatter", seconds: 4, ground: true },
+	stone: { picture: "magicStone", seconds: null }, fireArrow: { picture: "magicFireArrow", seconds: null }, boulder: { picture: "magicBoulder", seconds: null }, tail: { picture: "magicTail", seconds: null },
+	crack: { picture: "magicCrack", seconds: null, ground: true },
 };
 const FADES = 0.25;	// seconds
 const RADIUS = Math.SQRT2 * (tileX(1, 0) - tileX(0, 0));	// px to the side, of an area of one tile

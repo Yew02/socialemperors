@@ -4,12 +4,12 @@ import { Conditions } from "./conditions.ts";
 import { SIZE, tileAt } from "./grid.ts";
 import { COMBOS, UnitSkills } from "./skills.ts";
 import { passTime, specialOf, SpecialState } from "./specials.ts";
-import { ATTACK, Unit } from "./units.ts";
+import { ATTACK, Building, Unit } from "./units.ts";
 import type { Act, Battle } from "./battle.ts";
 import type { Bosses } from "./bosses.ts";
 import type { Footprint } from "./grid.ts";
 import type { Path, Pathfinder, Point } from "./path.ts";
-import type { Building, Entity, Random } from "./units.ts";
+import type { Entity, Random } from "./units.ts";
 import type { Special } from "./specials.ts";
 import type { AnimationId, GameEvent, Kind, Sight, Watch } from "./types.ts";
 
@@ -27,6 +27,7 @@ const ANGRY = 1.5;	// times the damage
 const SPECIAL = 6;	// animation of the first special attack
 const FAR = 12;	// tiles, for a free place
 const ALARM = 30, ALARM_DAMAGE = 50;
+const GUARD_ARROW = "arrow", GUARD_ATTACK = 1;	// FortressDelegate.DMG_ARROW, whoever it is
 const TOO_MANY = 2;	// attackers for every soldier
 
 export const VARIANCE = 8, CRITICAL_CHANCE = 0.1, CRITICAL = 1.5;
@@ -68,6 +69,8 @@ interface Fighter {
 	/** Nobody can get there, until then. */
 	avoided: Entity | null;
 	avoidedUntil: number;
+	/** Of a fortress: whom those inside shoot at, by their place */
+	readonly guards: (Entity | null)[];
 	readonly homeX: number;
 	readonly homeY: number;
 }
@@ -101,6 +104,8 @@ export interface FightWorld {
 	readonly hasWork: (unit: Unit) => boolean;
 	/** It has no life left. Not for buildings of the player: they stay. */
 	readonly died: (thing: Entity) => void;
+	/** A building of the player has lost all of its life. */
+	readonly ruined: (building: Building) => void;
 	/** An own unit stands still after a fight, perhaps not where the server has it. */
 	readonly settled: (unit: Unit) => void;
 	readonly bosses: Pick<Bosses, "behavior" | "isSafe" | "leave">;
@@ -162,7 +167,7 @@ export class Fights implements Battle {
 		this.#fighters.set(thing, {
 			target: null, ordered: false, busy: false, chasing: false, repairing: false,
 			nextLook: this.#clock + chance(LOOK), nextAttack: this.#clock + chance(FIRST_DELAY),
-			nextWay: 0, special: thing.kind.unit ? specialOf(thing.kind.id) : null, state: new SpecialState(), avoided: null, avoidedUntil: 0, homeX: thing.x, homeY: thing.y,
+			nextWay: 0, special: thing.kind.unit ? specialOf(thing.kind.id) : null, state: new SpecialState(), avoided: null, avoidedUntil: 0, guards: [], homeX: thing.x, homeY: thing.y,
 		});
 	}
 
@@ -351,7 +356,27 @@ export class Fights implements Battle {
 		const frozen = target && tower.kind.freezes > 0 && this.conditions.has(target, "frozen");
 		if (!target || frozen || !this.#isValid(tower, fighter, target) || gap(tower, target) > range / 2) fighter.target = this.#find(tower, fighter, range);
 		fighter.nextAttack = this.#clock + (fighter.target ? interval : LOOK / 4);
-		if (fighter.target) this.#strike(tower, fighter.target);
+		if (!fighter.target) return;
+		this.#strike(tower, fighter.target);
+		if (Array.isArray(tower.kind.accepts)) this.#guard(tower, fighter);
+	}
+
+	/** FortressDelegate.onAttack: with every shot of the fortress each unit inside shoots an arrow too, at somebody else if there are enough. */
+	#guard(tower: Building, { guards }: Fighter) {
+		const { x, y, kind: { width, range } } = tower, half = Math.round(width / 2), count = tower.activity?.inside.length ?? 0;
+		const others = this.enemies(tower, x - half, y - half, range + half, count);
+		let next = 0;
+		for (let place = 0; place < count && next < others.length; place++) {
+			const target = guards[place];
+			if (!target || target.removed || gap(tower, target) > range / 2) guards[place] = others[next++]!;
+		}
+		for (let place = 0; place < count; place++) {
+			const target = guards[place];
+			if (!target || !this.#canBeAttacked(tower, target)) continue;
+			const seconds = flight(GUARD_ARROW, tower, target);
+			this.#world.emit({ type: "guard", from: tower, place, to: target, projectile: GUARD_ARROW, seconds });
+			this.#shots.push({ from: tower, to: target, x: target.x, y: target.y, at: this.#clock + seconds, attack: GUARD_ATTACK });
+		}
 	}
 
 	#updateUnit(unit: Unit, fighter: Fighter, chasers: Map<Entity, Unit[]>, seconds: number) {
@@ -519,6 +544,7 @@ export class Fights implements Battle {
 		if (!to.enemy) this.#warn(to, amount);
 		if (to.life > 0 || !to.kind.unit && !to.enemy) {
 			if (to.life > 0) this.#answer(to, from);
+			else if (to instanceof Building && before > 0 && isOurs(to)) this.#world.ruined(to);
 			return;
 		}
 		if (to.kind.fights === "tower" && from.own && from.kind.projectile === "largeArrow" && from.kind.siege) did("scorpion");
@@ -564,8 +590,7 @@ export class Fights implements Battle {
 		return target instanceof Unit && gap(of, target) <= of.kind.range ? target : null;
 	}
 
-	throwTo(by: Entity, x: number, y: number, projectile: string) {
-		const seconds = flight(projectile, by, { x, y });
+	throwTo(by: Entity, x: number, y: number, projectile: string, seconds = flight(projectile, by, { x, y })) {
 		this.#world.emit({ type: "throw", from: by, x, y, projectile, seconds });
 		return seconds;
 	}

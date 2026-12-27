@@ -29,10 +29,12 @@ TOOLS = os.environ.get("SE_CONVERT_TOOLS", os.path.join(os.path.dirname(REPO), "
 COMMON = set("""arrow fireArrow royalArrow largeArrow largeArrowGold goldArrow elfArrow rock boulder cannonBall fireBall axes destral
 	hugeFire napalm ink snow lightning chorrito chorrazo poisonSpit lightMiniBeam zombieHead lightBeam lightBall necroFire pumpkin
 	crystalBall energyBall spear""".split())
-# name: SWF, symbol, state (None: every state is a frame)
+# name: SWF, symbol, state (None: every state is a frame, up to 30)
 MAGIC, STATES = os.path.join(REPO, "assets", "swf", "20131010_magicParticles.swf"), os.path.join(REPO, "assets", "swf", "120608_dynamic.swf")
 SIGHTS = {
 	"magicFire": (MAGIC, "MagicParticleMC", 0), "magicFlames": (MAGIC, "MagicParticleMC", 11),
+	"magicStone": (MAGIC, "MagicParticleMC", 2), "magicFireArrow": (MAGIC, "MagicParticleMC", 20), "magicTail": (MAGIC, "MagicParticleMC", 23), "magicBoulder": (MAGIC, "MagicParticleMC", 25),
+	"magicCrack": (os.path.join(REPO, "assets", "buildingsprites", "magic_crack.swf"), "magic_crack", None),
 	"burning": (STATES, "FireUnitMC", 0), "poisoned": (STATES, "PoisonUnitMC", None), "electrified": (STATES, "ElectricityMC", 0),
 	"blastDiamonds": (os.path.join(FX, "b.diamondGrowFromGround.swf"), "b.diamondGrowFromGround", 0),
 	"blastExplosion": (os.path.join(FX, "b.explosion.swf"), "b.explosion", 0), "blastEnergy": (os.path.join(FX, "b.blueEnergy.swf"), "b.blueEnergy", 0),
@@ -45,6 +47,7 @@ PAD = 2
 QUALITY = [86, 78, 82]	# of a page
 # of a page: most frames of a picture, largest side, largest side of a beam
 LIMITS = [(8, 220, 400), (3, 110, 190), (16, 160, 400)]
+LARGE = {"magicBoulder": 420}	# largest side: it is small and falls from high above
 FIRES = 4
 
 def render(raw, files):
@@ -75,6 +78,7 @@ def choose(states, upright):
 def picture(name, fps, frames, page):
 	"""The entry in the JSON, and its images."""
 	most, largest, longest = LIMITS[page]
+	largest = LARGE.get(name, largest)
 	frames = [frame for frame in frames if frame[3]]
 	if not frames:
 		return None

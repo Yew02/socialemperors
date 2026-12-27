@@ -55,7 +55,7 @@ async function setup() {
 	};
 	let last = 0;
 	const add = (image: string, x = 50, y = 50) => {
-		const thing: Writable<Thing> = { id: ++last, kind: kind(image, !BUILDINGS.includes(image)), enemy: false, life: 1, x, y, orientation: 0, direction: 3, mirrored: false, animation: 0, ready: null, own: true, activity: null, lift: 0, ailments: [], skills: null, summoned: false, recharging: false };
+		const thing: Writable<Thing> = { id: ++last, kind: kind(image, !BUILDINGS.includes(image)), enemy: false, life: 1, x, y, orientation: 0, direction: 3, mirrored: false, animation: 0, ready: null, own: true, activity: null, lift: 0, ailments: [], skills: null, summoned: false, copy: false, recharging: false };
 		things.set(thing.id, thing);
 		for (const listener of listeners) listener({ type: "added", thing });
 		return thing;
@@ -536,6 +536,42 @@ test("a fight: life bars, numbers, something that flies, fire, and those who fal
 	send({ type: "died", thing: last });
 	send({ type: "attack", from: archer, to: last, projectile: "rock", seconds: 1 });	// both are gone
 	await run(1);
+	renderer.destroy();
+	expect(gl.errors).toEqual([]);
+});
+
+test("units inside a fortress stand on it, shoot from there, and are freed with it", async () => {
+	const { renderer, world, run, add, gl, send, remove } = await setup(), drawn = drawnBy(gl, run);
+	world.kind = () => kind("archer", true);
+	renderer.look(50, 50, 1);
+	await run();
+	const before = await drawn(), enemy = add("archer", 53, 50);
+	enemy.enemy = true;
+	const fortress = add("tower");
+	fortress.kind = { ...fortress.kind, fights: "tower", accepts: [1] };
+	await run();
+	const empty = await drawn();
+	fortress.activity = makeActivity({ inside: [1, 1, 1], capacity: 6 });
+	await run();
+	expect(await drawn()).toBe(empty + 3);
+	send({ type: "guard", from: fortress, place: 2, to: enemy, projectile: "arrow", seconds: 0.5 });
+	await run(3);
+	expect(await drawn()).toBe(empty + 4);
+	await run(20);
+	fortress.activity = makeActivity({ inside: [1], capacity: 6 });
+	expect(await drawn()).toBe(empty + 1);
+	renderer.setBudget(0);
+	fortress.x = 500;
+	await run();
+	fortress.x = 50;
+	renderer.setBudget(null);
+	await run();
+	expect(await drawn()).toBe(empty + 1);
+	remove(fortress);
+	remove(enemy);
+	await run();
+	expect(await drawn()).toBe(before);
+	expect(renderer.stats().atlases).toBe(1);
 	renderer.destroy();
 	expect(gl.errors).toEqual([]);
 });
