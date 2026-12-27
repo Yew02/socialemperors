@@ -43,6 +43,11 @@ export function createResourceBar(badge: HTMLElement) {
 	};
 	return {
 		bar,
+		/** Middle of the picture, on the screen */
+		placeOf(token: "gold" | "xp") {
+			const { left, top, width, height } = (token === "xp" ? star : counters.find(({ resource }) => resource === token)!.item).getBoundingClientRect();
+			return { x: left + (token === "xp" ? width / 2 : Math.min(width, height) / 2), y: top + height / 2 };
+		},
 		show(status: Status) {
 			bar.hidden = false;
 			setText(name, status.player?.name || texts.noName);

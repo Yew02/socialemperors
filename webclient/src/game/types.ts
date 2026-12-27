@@ -388,10 +388,25 @@ export type Change =
 	| { readonly type: "changed"; readonly from: ItemRef; readonly item: ItemData };
 
 export type CommandResult =
-	| { readonly ok: true; readonly time: Time; readonly status: Omit<Status, "player" | "readOnly">; readonly changes: readonly Change[]; readonly levels: readonly LevelUp[]; readonly goals: readonly Goal[]; readonly got: readonly Reward[]; readonly kinds: VillageData["kinds"] }	// goals: finished now, got: rewards, packs... (not of goals and levels), kinds: only new ones
+	| { readonly ok: true; readonly time: Time; readonly status: Omit<Status, "player" | "readOnly">; readonly changes: readonly Change[]; readonly levels: readonly LevelUp[]; readonly goals: readonly Goal[]; readonly got: readonly Reward[]; readonly drops: readonly Left[]; readonly kinds: VillageData["kinds"] }	// goals: finished now, got: rewards, packs... (not of goals and levels), drops: of dead enemies, in the resources already, kinds: only new ones
 	| { readonly ok: false; readonly time: Time | null; readonly reason: Refusal; readonly resource?: Resource };	// notEnough: of what
 
+/** A part of a collection. owned: how many different ones of it the player has now, of count */
+export interface Piece { readonly collection: number; readonly place: number; readonly name: string; readonly of: string; readonly owned: number; readonly count: number }
+/** What a dead enemy left behind. */
+export interface Left { readonly item: ItemRef; readonly gold: number; readonly xp: number; readonly piece: Piece | null }
+
 // ---- game ----
+
+/** Lies on the ground until the player touches it. It is in the resources already. */
+export interface Drop {
+	readonly id: number;
+	readonly token: "gold" | "xp" | "piece";
+	readonly amount: number;
+	readonly piece: Piece | null;
+	readonly x: Tile;
+	readonly y: Tile;
+}
 
 /** Something that is being placed: a new building, or one that is moved. */
 export interface Placement {
@@ -445,6 +460,8 @@ export type Action =
 	| { readonly type: "skipGoal"; readonly goal: number }
 	/** Only sent to the server if there is a goal for it. */
 	| { readonly type: "did"; readonly watch: Watch }
+	/** What a dead enemy left behind */
+	| { readonly type: "pickUp"; readonly id: number }
 	| { readonly type: "buyPack"; readonly pack: number; readonly count: number }
 	| { readonly type: "buyOffer"; readonly offer: number; readonly picks: readonly number[] }
 	| { readonly type: "buyCollected"; readonly collection: number; readonly kind: number }
@@ -467,6 +484,8 @@ export type GameEvent =
 	| { readonly type: "added"; readonly thing: Thing }
 	| { readonly type: "removed"; readonly thing: Thing }
 	| { readonly type: "status" }
+	| { readonly type: "dropped"; readonly drop: Drop }
+	| { readonly type: "pickedUp"; readonly drop: Drop }
 	/** activity, ready, own, orientation or position of a building */
 	| { readonly type: "changed"; readonly thing: Thing }
 	| { readonly type: "levelUp"; readonly levels: readonly LevelUp[] }
@@ -512,6 +531,7 @@ export interface World {
 	readonly status: Status;
 	/** In the order they were added. */
 	readonly things: ReadonlyMap<number, Thing>;
+	readonly drops: ReadonlyMap<number, Drop>;
 	readonly selection: ReadonlySet<number>;
 	readonly placement: Placement | null;
 	readonly tool: Tool;

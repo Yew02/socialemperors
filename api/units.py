@@ -7,12 +7,11 @@ from engine import (add_map_currency, building_activate, map_pop_unit_short, pla
 from constants import Constant
 from get_game_config import get_game_config, get_item_from_id
 
-from api import buildings, describe, quests, rules
+from api import buildings, describe, drops, quests, rules
 from api.orders import (Refused, add, are_neighbors, changed, check_price, check_unit, find, find_building, give, let_out, pay, places_near, ref_key,
 	remove)
 from api.village import MAX_QUEUE, item_ref
 
-GOLD_PER_KILL = 5	# as in engine.map_kill_item
 _REGENERATING = {rules.STONE: Constant.ID_BUILDING_REGEN_STONE, rules.GOLD: Constant.ID_BUILDING_REGEN_GOLD}
 
 # work -----------------------------------------------------------------------------------------------------------------
@@ -188,9 +187,8 @@ def _remove_dead(village, command):
 		if id(item) in safe:
 			continue
 		dead.append(item)
+		drops.leave(village, item, data)
 		if rules.is_unit(data):
-			add_map_currency(village.town, "coins", GOLD_PER_KILL)
-			add_map_currency(village.town, "xp", rules.number(data, "collect_xp"))
 			village.note("killed", 1, data)
 	for item, data in take(command["lost"], lambda item, data: rules.is_unit(data) and village.is_own(item, data)):
 		dead.append(item)

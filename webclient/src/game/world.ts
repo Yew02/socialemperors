@@ -16,6 +16,7 @@ import type { Footprint } from "./grid.ts";
 import type { Path, Point } from "./path.ts";
 import type { Entity } from "./units.ts";
 import type {
+	Drop, Left,
 	Action, AnimationId, Change, CommandResult, CreateWorld, GameEvent, ItemData, Kind, Refusal, Status, Tool, VillageData, Watch,
 } from "./types.ts";
 
@@ -32,6 +33,7 @@ const REPEATED: readonly Order["type"][] = ["train", "hire", "trade", "cancelTra
 const MOST_REPEATED = 10;
 /** The player sees what came out of these. */
 const SURPRISES = ["buyPack", "buyOffer", "nest", "claimDaily", "collect", "buyCollected", "claimCollection"] as const;
+const MOST_DROPS = 6;	// Token.<init>: if so many lie there, the next ones are picked up at once
 const COLLECT_DID = 1, COLLECT_DEAD = 1;	// seconds
 
 export const createWorld: CreateWorld = (village, { random = Math.random, now = () => Date.now() / 1000, send } = {}) => {
@@ -49,6 +51,8 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	const dead = new Set<Entity>();	// the server does not know it yet
 	const killed: Entity[] = [], lost: Entity[] = [];	// not sent yet
 	let deadFor = 0;	// seconds since the first of them
+	const drops = new Map<number, Drop>();
+	let nextDrop = 1;
 	const resting = new Set<Unit>();	// after a fight, the server has them somewhere else
 	let status: Status = first;
 	let clock = opened - now();	// server clock - local clock
@@ -260,6 +264,31 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		if (deadFor < COLLECT_DEAD || queue!.has(job => job.type === "fight")) return;
 		deadFor = 0;
 		queue!.add({ type: "fight", killed: killed.splice(0), lost: lost.splice(0) });
+	}
+
+	/** Where they died, the server only knows where they were before the fight. */
+	function drop(left: readonly Left[], fallen: readonly Entity[]) {
+		const bodies = [...fallen];
+		for (const { item, gold, xp, piece } of left) {
+			const index = bodies.findIndex(({ server }) => server && server.kind === item.kind && server.x === item.x && server.y === item.y);
+			const { x, y } = index < 0 ? item : bodies.splice(index, 1)[0]!;
+			const put = (token: Drop["token"], amount: number) => {
+				if (!amount) return;
+				const drop: Drop = { id: nextDrop++, token, amount, piece: token === "piece" ? piece : null, x, y };
+				const isFull = drops.size >= MOST_DROPS;
+				drops.set(drop.id, drop);
+				events.push({ type: "dropped", drop });
+				if (isFull) pickUp(drop.id);
+			};
+			put("gold", gold);
+			put("xp", xp);
+			put("piece", piece ? 1 : 0);
+		}
+	}
+
+	function pickUp(id: number) {
+		const drop = drops.get(id);
+		if (drop && drops.delete(id)) events.push({ type: "pickedUp", drop });
 	}
 
 	const forgetDead = (job: Extract<Job, { type: "fight" }>) => { for (const thing of [...job.killed, ...job.lost]) dead.delete(thing); };
@@ -522,6 +551,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		const before = status;
 		status = { ...status, ...result.status };
 		learn(result.kinds);
+		if (job.type === "fight") drop(result.drops, job.killed);	// before the status: the numbers wait until it is picked up
 		if (!equal(before, status)) {
 			events.push({ type: "status" });
 			training.retry();
@@ -729,6 +759,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			case "nest":
 				order("nest", null, { nest: action.nest, do: action.do, ...(action.resource && { resource: action.resource }) });
 				break;
+			case "pickUp":
+				pickUp(action.id);
+				break;
 			case "did":
 				noteDid(action.watch);
 				break;
@@ -804,6 +837,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		get land() { return status.land; },
 		kind: id => kinds.get(id) ?? null,
 		get status() { return status; },
+		drops,
 		things,
 		selection,
 		get placement() { return placing.current; },

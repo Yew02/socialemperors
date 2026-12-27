@@ -22,11 +22,12 @@ import { createGlow, createRedGlow } from "./glow.ts";
 import { Previews } from "./previews.ts";
 import { Projectiles } from "./projectiles.ts";
 import { ScenePlayer } from "./scene.ts";
+import { Drops } from "./drops.ts";
 import { Sights, Words } from "./sights.ts";
 import { progressOf, signOf, Signs } from "./signs.ts";
 import { DYING, ThingView } from "./thingView.ts";
 import type { WebGLRenderer } from "pixi.js";
-import type { GameEvent, Thing } from "../game/types.ts";
+import type { Drop, GameEvent, Thing } from "../game/types.ts";
 import type { StillOrMoving, Subject } from "./thingView.ts";
 import type { CreateRenderer, Modifiers, Pick, PointerHandler, RenderStats } from "./types.ts";
 
@@ -67,10 +68,10 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const root = new Container(), foreign = new Graphics(), footprints = new Graphics(), layer = new Container(), boxGraphics = new Graphics();
 	const marks = new Marks(renderer), placement = new PlacementView(), signs = new Signs(), destination = new Destination();
 	const effects = new Effects(), projectiles = new Projectiles(effects), bars = new LifeBars(), numbers = new Numbers();
-	const sights = new Sights(effects), words = new Words();
+	const sights = new Sights(effects), words = new Words(), drops = new Drops(effects);
 	footprints.visible = false;
 	layer.sortableChildren = true;
-	root.addChild(createGround(world.size), foreign, footprints, placement.ground, marks.root, sights.ground, layer, sights.root, projectiles.root, bars.root, placement.root, signs.root, numbers.root, words.root, destination.root);
+	root.addChild(createGround(world.size), foreign, footprints, placement.ground, marks.root, sights.ground, layer, sights.root, projectiles.root, bars.root, placement.root, signs.root, drops.root, numbers.root, words.root, destination.root);
 	stage.addChild(root, boxGraphics);
 	destination.load().catch((error: unknown) => console.warn("The arrow where units go can not be shown", error));
 	signs.load().catch((error: unknown) => console.warn("The signs above buildings can not be shown", error));
@@ -98,14 +99,15 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	camera.look(START, START, app.screen.width, app.screen.height);
 	const scene = new ScenePlayer(camera);
 	root.addChild(scene.root);
-	stage.addChild(scene.bars);
+	stage.addChild(drops.flying, scene.bars);
 
 	let handler: PointerHandler | null = null;
 	/** (x, y) on the screen. */
 	const pick = (x: number, y: number): Pick => {
 		const worldX = camera.worldX(x), worldY = camera.worldY(y);
 		const thing = signs.at(worldX, worldY) ?? pickFront(views.values(), worldX, worldY, TOLERANCE / camera.zoom)?.thing.id ?? null;
-		return { ...tileAt(worldX, worldY), thing };
+		const drop = drops.at(worldX, worldY, camera.zoom);
+		return { ...tileAt(worldX, worldY), thing, ...drop !== null && { drop } };
 	};
 	const tracker = new PointerTracker(camera, {
 		click(x, y, modifiers) { handler?.click(pick(x, y), modifiersOf(modifiers)); },
@@ -254,6 +256,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		const thrower = views.get(from.id);
 		if (thrower) projectiles.shoot(projectile, seconds, thrower.x, thrower.y - thrower.height() * SHOT, tileX(x, y), tileY(x, y));
 	};
+	let purse: (token: Drop["token"]) => { readonly x: number; readonly y: number } = () => ({ x: app.screen.width / 2, y: 0 });
 	const stopListening = world.listen(event => {
 		if (event.type === "added") add(event.thing);
 		else if (event.type === "removed") remove(event.thing);
@@ -263,7 +266,12 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		else if (event.type === "guard") guardShoots(event);
 		else if (event.type === "act") views.get(event.thing.id)?.playOnce(event.thing.animation);
 		else if (event.type === "sight") sights.show(event.sight, event.x, event.y, event.size);
-		else if (event.type === "says") {
+		else if (event.type === "dropped") {
+			drops.show(event.drop);
+			hovered.x = NaN;
+		} else if (event.type === "pickedUp") {
+			drops.pickUp(event.drop, ({ x, y }) => ({ x: x * camera.zoom + camera.x, y: y * camera.zoom + camera.y }), purse(event.drop.token));
+		} else if (event.type === "says") {
 			const view = views.get(event.thing.id);
 			if (view) words.say(event.text, event.refused, view.x, Math.max(view.y - view.height(), camera.worldY(BELOW_STATUS)));
 		} else if (event.type === "life") {
@@ -421,6 +429,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			projectiles.update(step);
 			numbers.update(step, camera.zoom);
 			sights.update(step);
+			drops.update(step, camera.zoom);
 			words.update(step, camera.zoom);
 			destination.update(step, camera.zoom);
 			drawBox();
@@ -448,6 +457,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			handler = value;
 			hovered.x = NaN;	// tell the new one where the mouse is
 		},
+		setPurse(place) { purse = place; },
 		look(x, y, zoom) { if (!world.scene) camera.look(x, y, app.screen.width, app.screen.height, zoom); },
 
 		destroy() {
@@ -468,6 +478,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			projectiles.destroy();
 			numbers.destroy();
 			sights.destroy();
+			drops.destroy();
 			words.destroy();
 			for (const view of views.values()) view.fire?.destroy();
 			effects.destroy();

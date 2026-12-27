@@ -39,6 +39,7 @@ SIGHTS = {
 	"magicCrack": (os.path.join(REPO, "assets", "buildingsprites", "magic_crack.swf"), "magic_crack", None),
 	"burning": (STATES, "FireUnitMC", 0), "poisoned": (STATES, "PoisonUnitMC", None), "electrified": (STATES, "ElectricityMC", 0),
 	"blastDiamonds": (os.path.join(FX, "b.diamondGrowFromGround.swf"), "b.diamondGrowFromGround", 0),
+	"tokenGold": (SWF, "TokenMC", 0), "tokenXp": (SWF, "TokenMC", 1),	# what the dead leave behind
 	"blastExplosion": (os.path.join(FX, "b.explosion.swf"), "b.explosion", 0), "blastEnergy": (os.path.join(FX, "b.blueEnergy.swf"), "b.blueEnergy", 0),
 }
 # those of the special attacks that skills.py has found, by the number of the type

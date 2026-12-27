@@ -3,7 +3,7 @@ import type { Dialogs } from "./dialog.ts";
 import { button, element, setText } from "./dom.ts";
 import { icon } from "./icons.ts";
 import { texts } from "./texts.ts";
-import type { Price, Refusal, Resource } from "../game/types.ts";
+import type { Piece, Price, Refusal, Resource } from "../game/types.ts";
 
 const REFUSED_MS = 4500;
 const COLLECTED_MS = 2500;
@@ -22,8 +22,9 @@ export function createNotices(dialogs: Dialogs, over: HTMLElement, onReload: () 
 	const hideRefused = () => refused.remove();
 	const hideCollected = () => { sums.clear(); collected.remove(); };
 
-	function say(text: string) {
+	function say(text: string, isBad = true) {
 		setText(refused, text);
+		refused.classList.toggle("ui-refused", isBad);
 		(dialogs.layer.hidden ? box : over).append(refused);
 		clearTimeout(refusedTimer);
 		refusedTimer = setTimeout(hideRefused, REFUSED_MS);
@@ -31,7 +32,7 @@ export function createNotices(dialogs: Dialogs, over: HTMLElement, onReload: () 
 
 	return {
 		box,
-		say,
+		say: (text: string) => say(text),
 		refuse(reason: Refusal, resource?: Resource) {
 			if (reason === "takenOver" || reason === "offline") {
 				// Several commands can fail together. That the village is open elsewhere explains more.
@@ -59,6 +60,8 @@ export function createNotices(dialogs: Dialogs, over: HTMLElement, onReload: () 
 			clearTimeout(collectedTimer);
 			collectedTimer = setTimeout(hideCollected, COLLECTED_MS);
 		},
+		/** Part of a collection */
+		found({ name, of, owned, count }: Piece) { say(texts.found(name, of, `${texts.number(owned)}/${texts.number(count)}`), false); },
 		stop() {
 			clearTimeout(refusedTimer);
 			clearTimeout(collectedTimer);

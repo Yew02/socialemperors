@@ -389,3 +389,19 @@ test("destroy while a dialog is open gives the keys back", () => {
 	t.ui.destroy();
 	expect(press(document.body, "Escape")).toBe(true);
 });
+
+test("the numbers wait until what enemies left has arrived at the top", () => {
+	attach({ resources: { gold: 100, wood: 0, stone: 0, food: 0, cash: 0 } });
+	const drop = { id: 1, token: "gold", amount: 5, piece: null, x: 1, y: 1 } as const;
+	world.emit({ type: "dropped", drop });
+	world.change({ resources: { ...world.status.resources, gold: 105 } });
+	expect(amount("gold").textContent).toBe("100");
+	world.emit({ type: "pickedUp", drop });
+	expect(amount("gold").textContent).toBe("100");
+	vi.advanceTimersByTime(700);
+	expect(amount("gold").textContent).toBe("105");
+	const piece = { id: 2, token: "piece", amount: 1, x: 1, y: 1, piece: { collection: 6, place: 1, name: EVIL, of: "Hunt", owned: 2, count: 5 } } as const;
+	world.emit({ type: "dropped", drop: piece });
+	world.emit({ type: "pickedUp", drop: piece });
+	expect(t.text(".ui-notice")).toContain(`${EVIL} (Hunt, 2/5)`);
+});

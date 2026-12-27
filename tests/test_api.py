@@ -1,6 +1,7 @@
 """The API of the web client, with the real server code and made up saves in a temporary folder."""
 import copy
 import json
+import math
 import os
 import shutil
 import sys
@@ -1267,6 +1268,27 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual(self.post({"type": "fight", "killed": [{"kind": TROLL}], "lost": []}).status_code, 400)
 		self.assertEqual(self.post({"type": "fight", "killed": [{"kind": TROLL, "x": 1, "y": 1}] * 5001, "lost": []}).status_code, 400)
 		self.assertEqual(self.post({"type": "fight", "killed": []}).status_code, 400)
+
+	def test_what_enemies_leave(self):
+		from unittest.mock import patch
+		boss = next(int(data["id"]) for data in get_game_config()["items"] if data["type"] == "u" and data["subcat_functional"] == "84" and data["race"] not in ("h", "t", "n"))
+		tower = next(data for data in get_game_config()["items"] if data["type"] == "b" and data["race"] == "t" and data["cost_type"] == "s" and int(data["attack"]) > 0)
+		self.save["privateState"]["collections"] = [[], [0] * 6]	# from an old save
+		def kill(kind, luck, race="h"):
+			self.town["race"] = race
+			self.put(kind, 10, 10)
+			self.open()
+			with patch("api.drops.random.random", return_value=luck), patch("api.drops.random.choice", side_effect=lambda found: found[0]):
+				return self.done(self.fight([(kind, 10, 10)]))["drops"]
+		xp = int(get_item_from_id(TROLL)["collect_xp"])
+		self.assertEqual(kill(TROLL, 0.5), [{"item": {"kind": TROLL, "x": 10, "y": 10}, "gold": 5, "xp": xp, "piece": None}])
+		piece, = kill(TROLL, 0.01)	# 1 of 100: a rare one
+		self.assertEqual(piece["piece"], {"collection": 6, "place": 1, "name": "Leather Bracers", "of": "The Hunting Threat", "owned": 1, "count": 5})
+		self.assertEqual([kill(TROLL, luck)[0]["piece"]["collection"] for luck in (0.004, 0.039)], [9, 15])
+		self.assertEqual(self.save["privateState"]["collections"][6], [0, 1, 0, 0, 0, 0])
+		self.assertEqual([kill(boss, luck)[0]["piece"]["name"] for luck in (0.1, 0.9)], ["Scimitar", "Sharp Axe"])	# always
+		self.assertEqual((kill(int(tower["id"]), 0)[0]["xp"], kill(307, 0)), (math.ceil(int(tower["cost"]) // 4 * 0.02), []))	# a house has nothing
+		self.assertEqual(kill(SOLDIER, 0, "t")[0]["piece"], None)
 
 	def test_goals_of_fights(self):
 		goals = self.with_goals(19, 76, 101, 136, 208)	# 3 enemies, 5 of a kind, repair, scorpion, healing spring

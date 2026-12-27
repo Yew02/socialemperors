@@ -1,7 +1,7 @@
 import { expect } from "vitest";
 import { createWorld } from "../../src/game/world.ts";
 import type {
-	Activity, Change, Command, CommandResult, GameEvent, Goal, ItemData, Kind, LevelUp, Refusal, Resource, Reward, Status, Thing, VillageData, World, WorldOptions,
+	Activity, Change, Command, CommandResult, GameEvent, Goal, ItemData, Kind, Left, LevelUp, Refusal, Resource, Reward, Status, Thing, VillageData, World, WorldOptions,
 } from "../../src/game/types.ts";
 
 export type Item = [kind: number, x: number, y: number, orientation?: number, ready?: number | null, own?: boolean, activity?: Activity | null, enemy?: boolean];
@@ -99,8 +99,8 @@ export function connected(items: Item[], more: Partial<VillageData> = {}, option
 		const { player, readOnly, ...rest } = { ...world.status, ...change };
 		return rest;
 	};
-	const accept = (changes: Change[], change: Partial<Status> = {}, more: { time?: number; kinds?: VillageData["kinds"]; levels?: readonly LevelUp[]; goals?: readonly Goal[]; got?: readonly Reward[] } = {}) =>
-		answer({ ok: true, time: TIME + clock, status: status(change), changes, levels: [], goals: [], got: [], kinds: {}, ...more });
+	const accept = (changes: Change[], change: Partial<Status> = {}, more: { time?: number; kinds?: VillageData["kinds"]; levels?: readonly LevelUp[]; goals?: readonly Goal[]; got?: readonly Reward[]; drops?: readonly Left[] } = {}) =>
+		answer({ ok: true, time: TIME + clock, status: status(change), changes, levels: [], goals: [], got: [], drops: [], kinds: {}, ...more });
 	return {
 		world, commands, accept, events: record(world),
 		waiting: () => open.length,

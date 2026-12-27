@@ -208,6 +208,17 @@ test("a box does nothing while placing", () => {
 	expect(actions).toEqual([]);
 });
 
+test("touching what an enemy left picks it up", () => {
+	const { handler, actions, world } = setup({ selection: [UNIT] });
+	handler.hover({ x: 4, y: 5, thing: null, drop: 8 });
+	expect(actions).toEqual([{ type: "pickUp", id: 8 }]);
+	handler.click({ x: 4, y: 5, thing: null, drop: 9 }, NONE);	// nobody walks there
+	expect(actions).toEqual([{ type: "pickUp", id: 8 }, { type: "pickUp", id: 9 }]);
+	world.scene = {} as Scene;
+	handler.hover({ x: 4, y: 5, thing: null, drop: 8 });
+	expect(actions.length).toBe(2);
+});
+
 test("hover moves the placement, but only to another tile", () => {
 	const { handler, actions } = setup({ placement: PLACEMENT });
 	handler.hover({ x: 4, y: 5, thing: null });

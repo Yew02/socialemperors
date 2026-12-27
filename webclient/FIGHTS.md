@@ -181,6 +181,21 @@ Only normal attacks, all here:
   beginning). In the atlases it runs on from one direction to the next, so only direction 0 is used.
 - Life is never in a save: after a reload everything has its full life.
 
+## What enemies leave behind
+
+`IsoFightingElement.kill`, `Token` and `CollectableManager.getLoot`; `api/drops.py`, `api/pieces.py`, `src/render/drops.ts`.
+
+- Every enemy unit: 5 gold, `collect_xp` and perhaps a piece of a collection. Buildings that can fight: 5 gold and 2% of a quarter of their price
+  in stone as xp, no piece. Other buildings leave nothing.
+- They jump out for 1 s and stay until the mouse touches them, then fly to the numbers at the top (0.7 s). If 6 things lie there already, the next
+  ones are picked up at once.
+- Pieces: an enemy of the other race (and 548, 549) has an epic one with 0.5%, a rare one with 2%, an uncommon one with 1.5%. A boss of
+  neither race always has one: 20% epic, otherwise rare. Trolls as players find none.
+- Different here: the server gives everything when the enemy dies, only the numbers on the screen wait. So nothing is lost when the page is
+  closed. Things appear when the server has answered, up to about a second after the death.
+- Not yet: pieces from trees, stones, gold and chests, and the window of the collections with its rewards. What is found is already kept in
+  `privateState.collections`, where the Flash client looks for it.
+
 ## Projectiles
 
 `webclient/convert/projectiles.py` has the pictures. Speed in pixels per tick and height of the curve: arrows 30 / 0.3, axes 20 / 0.6,
@@ -190,6 +205,7 @@ rocks 18 / 0.6, cannon balls 40 / 0.5, boulders 30 / 1, magic 40 / 0.2 (`Project
 
 - `idCurrentTreasure` 0 to 29, 18 of them have content: 7 and 13 to 29. A new one comes 4 hours after the last (`TIMER_OGRES_VILLAGE`). Numbers 0-6 and
   8-12 have no content in this version, the next one with content comes instead.
+  After 29 it begins again: humans 7, 13, 14 ... 29, 7 ..., trolls only 13 and 14.
 - A quest puts activators, a treasure, decorations and enemies on border land. An activator can be collected when all enemies near it
   (7 tiles) are dead. After all of them the boss comes, if there is one, and then the treasure can be collected.
 - Reward by level (`finalizeQuest`): up to 5: 250 gold 50 xp, 10: 350/60, 15: 450/70, 20: 550/80, 25: 650/90, 26: 750/100, above: 0 gold.

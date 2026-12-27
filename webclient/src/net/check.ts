@@ -428,6 +428,16 @@ function checkChange(change: unknown, field: string) {
 	}
 }
 
+function checkLeft(left: unknown, field: string) {
+	if (!isObject(left)) wrong(field, "an object");
+	checkRef(left.item, `${field}.item`);
+	checkNumbers(left, field, ["gold", "xp"]);
+	if (left.piece === null) return;
+	if (!isObject(left.piece)) wrong(`${field}.piece`, "an object or null");
+	checkNumbers(left.piece, `${field}.piece`, ["collection", "place", "owned", "count"]);
+	checkTexts(left.piece, `${field}.piece`, ["name", "of"]);
+}
+
 /** `known` is the one of the village, new kinds are added. */
 export function checkResult(data: unknown, known: KnownKinds = new Set()): CommandResult {
 	check(isObject(data), "the result", "an object");
@@ -440,6 +450,7 @@ export function checkResult(data: unknown, known: KnownKinds = new Set()): Comma
 		checkList(data.levels, "levels", checkLevelUp);
 		checkList(data.goals, "goals", checkGoal);
 		checkRewards(data.got, "got");
+		checkList(data.drops, "drops", checkLeft);
 		checkKinds(data.kinds, "kinds", known);
 		const { status, changes, levels, got } = data as unknown as Extract<CommandResult, { ok: true }>;
 		const items = changes.flatMap(change => change.type === "removed" ? [] : [change.item]);

@@ -46,7 +46,7 @@ export function fakeWorld(status: Partial<Status> = {}): FakeWorld {
 	const kinds = new Map([kind(), knight, villager].map(one => [one.id, one]));
 	return {
 		kinds, kind: id => kinds.get(id) ?? null,
-		size: 100, land: [], status: { ...STATUS, ...status }, things, selection: new Set(), placement: null, tool: "select", scene: null, listeners,
+		size: 100, land: [], status: { ...STATUS, ...status }, things, drops: new Map(), selection: new Set(), placement: null, tool: "select", scene: null, listeners,
 		time: () => Date.now() / 1000,
 		dispatch: () => { throw new Error("the ui must use options.dispatch"); },
 		update() {},

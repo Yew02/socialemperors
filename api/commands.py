@@ -141,4 +141,4 @@ def run(village, command, known_kinds=()):
 	numbers = describe.named_kinds(status, [change["item"] for change in changes if change["type"] != "removed"])
 	numbers.update(kind for level in levels for kind in level["unlocked"])
 	numbers |= describe.rewarded_kinds(village.got)
-	return {"status": status, "changes": changes, "levels": levels, "goals": finished, "got": village.got, "kinds": describe.kinds(numbers, village.race, known_kinds)}
+	return {"status": status, "changes": changes, "levels": levels, "goals": finished, "got": village.got, "drops": village.drops, "kinds": describe.kinds(numbers, village.race, known_kinds)}

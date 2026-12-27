@@ -263,6 +263,7 @@ export interface Texts {
 	readonly place: string;
 
 	readonly gained: (amount: string, resource: string) => string;
+	readonly found: (name: string, collection: string, owned: string) => string;
 	readonly and: string;
 	readonly refusals: Readonly<Record<Refusal, string>>;
 	readonly missingResource: (resource: string) => string;
@@ -555,6 +556,7 @@ export const zhTW: Texts = {
 	place: "放這裡",
 
 	gained: (amount, resource) => `+${amount} ${resource}`,
+	found: (name, collection, owned) => `你找到了：${name}（${collection}，${owned}）`,
 	and: "、",
 	refusals: {
 		notFound: "找不到這個東西，它可能已經不在村莊裡了。",
@@ -846,6 +848,7 @@ export const en: Texts = {
 	place: "Place",
 
 	gained: (amount, resource) => `+${amount} ${resource}`,
+	found: (name, collection, owned) => `You found: ${name} (${collection}, ${owned})`,
 	and: ", ",
 	refusals: {
 		notFound: "This is not there any more.",

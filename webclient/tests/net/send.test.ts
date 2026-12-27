@@ -8,6 +8,7 @@ const DONE: CommandResult = {
 	ok: true, time: 1001, status: STATUS, kinds: { 5: KIND },
 	levels: [{ level: 8, name: "Baron", reward: { resource: "cash", amount: 1 }, unlocked: [1, 5] }, { level: 9, name: "Count", reward: null, unlocked: [] }],
 	goals: [GOAL], got: [{ resource: "potions", amount: 1 }, { kind: 1, count: 2 }],
+	drops: [{ item: { kind: 5, x: 1, y: 1 }, gold: 5, xp: 2, piece: { collection: 6, place: 1, name: "Horn", of: "Hunt", owned: 1, count: 5 } }, { item: { kind: 5, x: 1, y: 1 }, gold: 5, xp: 0, piece: null }],
 	changes: [
 		{ type: "added", item: { kind: 5, x: 1, y: 1, orientation: 0, ready: null, own: true, enemy: false, activity: null } },
 		{ type: "removed", item: { kind: 1, x: 2, y: 2 } },

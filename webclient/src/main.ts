@@ -28,6 +28,7 @@ async function start(ui: Ui) {
 	const village = await api.open(player === null ? await ui.choosePlayer(players) : player?.id);
 	const game = world = createWorld(village, { send: village.readOnly ? undefined : api.send });
 	const drawing = renderer = await createRenderer(game, api, root);
+	drawing.setPurse(token => ui.placeOf(token));
 	connectInput(game, drawing);
 	root.addEventListener("wheel", ({ target }) => { if (target instanceof HTMLCanvasElement) game.dispatch({ type: "did", watch: "zoom" }); }, { passive: true });
 	ui.attach(game);

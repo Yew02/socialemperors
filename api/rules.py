@@ -99,6 +99,14 @@ def max_warehouse():
 # kinds ----------------------------------------------------------------------------------------------------------------
 # `data` is an item of the game config, its numbers are texts
 
+@functools.cache
+def _literals():
+	return {str(text["id"]): str(text["text"]) for text in get_game_config()["localization_strings"]}
+
+def literal(number):
+	"""Language.getLiteral"""
+	return _literals().get(str(number), "")
+
 def number(data, key):
 	value = data.get(key) or 0
 	try:

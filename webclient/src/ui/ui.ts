@@ -27,11 +27,12 @@ import { texts } from "./texts.ts";
 import { createPictures, createThumbnails } from "./thumbnail.ts";
 import { createTools, openUnits } from "./tools.ts";
 import { createWindows } from "./windows.ts";
-import type { Action, GameEvent, Price, World } from "../game/types.ts";
+import type { Action, Drop, GameEvent, Price, World } from "../game/types.ts";
 import type { CreateUi, Message } from "./types.ts";
 
 const NAMES = 5;	// missing pictures in a message
 const LOADED_MS = 5000;
+const FLIGHT_MS = 700;	// as in render/drops.ts
 const LIFE_MS = 100;	// between two changes of the life in the panel
 
 // What the canvas or its parent could react to. Not pointerup and pointermove: a drag that
@@ -123,8 +124,28 @@ export const createUi: CreateUi = (parent, options) => {
 	}, { signal });
 	parent.append(root);
 
-	function showStatus({ status }: World) {
-		resources.show(status);
+	/** Still on the ground or on its way up. It belongs to the player already, only the numbers wait for it. */
+	const waiting = { gold: 0, xp: 0 };
+	const landings = new Set<ReturnType<typeof setTimeout>>();
+	function forgetWaiting() {
+		for (const landing of landings) clearTimeout(landing);
+		landings.clear();
+		waiting.gold = waiting.xp = 0;
+	}
+	function pickedUp({ token, amount, piece }: Drop) {
+		if (token === "piece") return notices.found(piece!);
+		const landing = setTimeout(() => {
+			landings.delete(landing);
+			waiting[token] -= amount;
+			if (world) showResources(world);
+		}, FLIGHT_MS);
+		landings.add(landing);
+	}
+	const showResources = ({ status }: World) => resources.show({ ...status, xp: Math.max(status.levelStart, status.xp - waiting.xp),
+		resources: { ...status.resources, gold: Math.max(0, status.resources.gold - waiting.gold) } });
+	function showStatus(game: World) {
+		const { status } = game;
+		showResources(game);
 		dock.hidden = false;
 		badge.hidden = !status.readOnly;
 		goals.update();
@@ -144,6 +165,11 @@ export const createUi: CreateUi = (parent, options) => {
 	let lifeTimer: ReturnType<typeof setTimeout> | undefined;
 	function hear(game: World, event: GameEvent) {
 		if (event.type === "added" || event.type === "attack" || event.type === "died") return;	// not in the panel, and there can be many
+		if (event.type === "dropped") {
+			if (event.drop.token !== "piece") waiting[event.drop.token] += event.drop.amount;
+			return;
+		}
+		if (event.type === "pickedUp") return pickedUp(event.drop);
 		if (event.type === "life") {
 			if (lifeTimer === undefined && game.selection.has(event.thing.id)) lifeTimer = setTimeout(() => { lifeTimer = undefined; selection.show(); }, LIFE_MS);
 			return;
@@ -186,6 +212,7 @@ export const createUi: CreateUi = (parent, options) => {
 		selection.stop();
 		notices.stop();
 		resources.stop();
+		forgetWaiting();
 	}
 
 	let loaded = false, offered: World | null = null;
@@ -232,6 +259,7 @@ export const createUi: CreateUi = (parent, options) => {
 			offerDaily();
 		},
 		showStats: developer.show,
+		placeOf: token => token === "piece" ? { x: window.innerWidth / 2, y: window.innerHeight * 0.8 } : resources.placeOf(token),
 		showMessage,
 		destroy() {
 			clearTimeout(timer);

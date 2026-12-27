@@ -32,6 +32,7 @@ class Village:
 		self._harvesting = self._find_harvesting()
 		self.events = []	# what a command did, for the goals
 		self.got = []		# rewards of the command
+		self.drops = []		# what dead enemies left behind, see drops.py
 
 	def note(self, *event):
 		"""(name, how many, details), see goals.py"""

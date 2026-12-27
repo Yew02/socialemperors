@@ -1,5 +1,5 @@
 // What main.ts knows about the user interface. It is plain HTML on top of the canvas.
-import type { Action, Catalog, Collections, World } from "../game/types.ts";
+import type { Drop, Action, Catalog, Collections, World } from "../game/types.ts";
 
 /** Numbers to show, the same as RenderStats. */
 export interface PanelStats {
@@ -47,6 +47,8 @@ export interface Ui {
 	/** Shows resources, selection, placement and refusals of this world from now on. */
 	attach(world: World): void;
 	showStats(stats: PanelStats): void;
+	/** Middle of where something from the ground goes, on the screen. */
+	placeOf(token: Drop["token"]): { readonly x: number; readonly y: number };
 	/** Text at the bottom of the screen, null removes it. */
 	showMessage(message: Message | null): void;
 	destroy(): void;

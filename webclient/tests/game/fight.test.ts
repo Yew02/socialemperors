@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { damage, gap } from "../../src/game/fight.ts";
 import { at, connected, KINDS, kind, kindOf, run, seeded } from "./helpers.ts";
 import type { Item } from "./helpers.ts";
-import type { Quest, VillageData } from "../../src/game/types.ts";
+import type { GameEvent, Quest, VillageData } from "../../src/game/types.ts";
 
 const TROLL = 50, KNIGHT = 51, BOW = 52, TOWER = 53, MEDIC = 54, PEASANT = 55, HALL = 56, ORC_TOWER = 57, ICE = 58;
 const kinds: VillageData["kinds"] = {
@@ -57,6 +57,24 @@ describe("fights", () => {
 		const first = commands.find(({ type }) => type === "fight");
 		if (!first) { while (waiting()) await accept([]); run(world, 3); }
 		expect(commands.find(({ type }) => type === "fight")).toEqual({ type: "fight", killed: [{ kind: TROLL, x: 25, y: 20 }], lost: [] });
+	});
+
+	it("what enemies leave lies where they died until it is picked up, but only 6 things", async () => {
+		const { world, events, commands, accept, waiting } = start([[KNIGHT, 20, 20], [KNIGHT, 21, 20], foe(TROLL, 25, 20)]);
+		for (let i = 0; i < 100 && !commands.some(({ type }) => type === "fight"); i++) {
+			while (waiting()) await accept([]);
+			run(world, 0.5);
+		}
+		const item = { kind: TROLL, x: 25, y: 20 }, { thing: troll } = of(events, "died")[0] as Extract<GameEvent, { type: "died" }>;
+		const piece = { collection: 6, place: 1, name: "Horn", of: "Hunt", owned: 1, count: 5 };
+		await accept([{ type: "removed", item }], {}, { drops: [{ item, gold: 5, xp: 3, piece }, { item, gold: 5, xp: 0, piece: null }] });
+		expect([...world.drops.values()].map(({ token, amount }) => [token, amount])).toEqual([["gold", 5], ["xp", 3], ["piece", 1], ["gold", 5]]);
+		const [gold] = [...world.drops.values()];
+		expect([gold!.x, gold!.y]).toEqual([troll.x, troll.y]);
+		world.dispatch({ type: "pickUp", id: gold!.id });
+		world.dispatch({ type: "pickUp", id: gold!.id });
+		expect(of(events, "pickedUp")).toEqual([{ type: "pickedUp", drop: gold }]);
+		expect(world.drops.size).toBe(3);
 	});
 
 	it("does not see enemies far away, but goes there if it is told to", () => {

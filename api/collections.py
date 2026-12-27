@@ -17,8 +17,7 @@ def units(one):
 		for index, kind in enumerate(one["units"]) if kind is not None}
 
 def _name(one):
-	number = str(one["category_lang_id"])
-	return next((str(text["text"]) for text in get_game_config()["localization_strings"] if str(text["id"]) == number), "")
+	return rules.literal(one["category_lang_id"])
 
 def owned(save):
 	"""What the player had once also counts."""

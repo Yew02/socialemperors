@@ -1,5 +1,5 @@
 // What the other layers know about drawing.
-import type { World } from "../game/types.ts";
+import type { Drop, World } from "../game/types.ts";
 
 /** Where atlases come from. net/ implements it, tests can use a fake. */
 export interface AssetSource {
@@ -59,6 +59,8 @@ export interface Pick {
 	readonly y: number;
 	/** Id of the thing whose picture is there (the front one), null: only ground */
 	readonly thing: number | null;
+	/** Id of what a dead enemy left there, in front of everything */
+	readonly drop?: number;
 }
 
 export interface Modifiers { readonly shift: boolean; readonly ctrl: boolean }
@@ -89,6 +91,8 @@ export interface Renderer {
 	/** null: choose by the graphics card */
 	setBudget(bytes: number | null): void;
 	setPointerHandler(handler: PointerHandler | null): void;
+	/** Where on the screen something flies to when it is picked up. */
+	setPurse(place: (token: Drop["token"]) => { readonly x: number; readonly y: number }): void;
 	/** Moves the camera to a tile. */
 	look(x: number, y: number, zoom?: number): void;
 	destroy(): void;

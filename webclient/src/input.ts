@@ -48,6 +48,12 @@ export function createPointerHandler(world: Game, now = () => performance.now(),
 		if (use !== "enter") return use;
 		return !thing.kind.harvest ? "enter" : thing.kind.collect?.resource === "wood" ? "axe" : "pick";
 	};
+	/** Touching is enough, like in the original. */
+	const pickUp = ({ drop }: Spot) => {
+		if (drop === undefined || world.scene) return false;
+		world.dispatch({ type: "pickUp", id: drop });
+		return true;
+	};
 	let under: Spot | null = null;	// the mouse
 	const refresh = () => { if (under) showCursor(cursorFor(under)); };
 	return {
@@ -56,6 +62,7 @@ export function createPointerHandler(world: Game, now = () => performance.now(),
 		changed(id) { if (under?.thing === id) refresh(); },
 		click(at, { shift, ctrl }) {
 			if (world.scene) return;	// everything stands still
+			if (pickUp(at)) return;	// a finger does not hover
 			const { x, y } = at;
 			if (world.placement) {
 				world.dispatch({ type: "place", x, y });
@@ -98,6 +105,7 @@ export function createPointerHandler(world: Game, now = () => performance.now(),
 			const { x, y } = under = at;
 			refresh();
 			if (world.scene) return;
+			pickUp(at);
 			if (world.tool === "collect" && !world.placement) {	// like the hand of the original: touching is enough
 				const thing = thingAt(at);
 				if (thing && isReady(thing)) world.dispatch({ type: "collect", id: thing.id });
