@@ -43,8 +43,11 @@ SIGHTS = {
 	"blastExplosion": (os.path.join(FX, "b.explosion.swf"), "b.explosion", 0), "blastEnergy": (os.path.join(FX, "b.blueEnergy.swf"), "b.blueEnergy", 0),
 }
 # those of the special attacks that skills.py has found, by the number of the type
-with open(os.path.join(REPO, "webclient", "src", "game", "original", "skills.json")) as file:
-	SIGHTS.update({f"magic{number}": (MAGIC, "MagicParticleMC", int(number) - 1) for number in sorted(set(re.findall(r'"(?:show|storm|drops)":(\d+)', file.read())), key=int)})
+ATTACKS = ""
+for name in ("skills", "autos"):
+	with open(os.path.join(REPO, "webclient", "src", "game", "original", name + ".json")) as file:
+		ATTACKS += file.read()
+SIGHTS.update({f"magic{number}": (MAGIC, "MagicParticleMC", int(number) - 1) for number in sorted(set(re.findall(r'"(?:show|storm|drops)":(\d+)', ATTACKS)), key=int)})
 UPRIGHT = {"barril", "violetSkull", "iceWhirlwind", "necroTornado"}	# never turned: EightDirectionProjectile and ZeroRotationProjectile
 SIDE = 2	# direction of those that have a picture for each
 

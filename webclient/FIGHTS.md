@@ -103,6 +103,22 @@ walk when the player sends them somewhere, one click is enough. Animation 6, 0.2
 also over walls. After that they glow red for 3 s. Who is sent somewhere meanwhile walks and says "Teleport not ready yet", once. An order to
 attack is the same, if the target is not in range. They never teleport by themselves.
 
+### Read by a program
+
+`convert/autos.py` runs `onAttack` of a delegate 72 times for every distance to the target, sees which attacks are special ones and after how
+many it begins again, and writes the steps (the same as for the skills) into `src/game/original/autos.json`; `src/game/autos.ts` carries them
+out, for enemies too. What it does not understand (random numbers, beams, swallowing) was read by hand: `convert/autos_by_hand.json`.
+Tests use every one of them once, only some were looked at in the browser. In those written by hand the following is only similar:
+
+- Who changes sides, becomes another unit, grows or can not be hurt meanwhile does not: 735, 791, 879, 2007, 2145, 801, 2055, 2128, 754.
+- 744, 775: the phoenix does not rise again. 742, 807: a fixed order instead of a random one. 702 and others: areas in front are circles.
+- 755: its three large attacks come again after 12 attacks, not only once. 717, 741: grabbing or healing by chance, not in turn.
+- 731: a frog for 5 s is held. 749: stone for 3 s. 2126 pushes along 5 tiles but stays where it is.
+
+`src/game/powers.ts` has what lasts for a while: larger (giants), no or half the damage (660, 873), stronger (2344, 2346, and faster around 555 and
+711), weaker (2369), invisible (2067: enemies do not attack it). 2087 lures ten enemies, until something else happens. 853, 855, 2140, 2142
+fly twice their range ahead, if there is room. The shield of 2101 is only a picture in Flash, here only the animation.
+
 ### Not ported
 
 - The Limit Wizard 883 (LIMIT twice as fast), `ElementsManager` (1.35 times
@@ -118,8 +134,8 @@ Read from the class (`IsoSpecialUnit`), the delegate and the numbers in `IsoUnit
 | In Flash | Kinds | Here | Missing |
 |---|---|---|---|
 | Skills in the panel, only by a click of the player | 260, 118 of them with a LIMIT | all, most of them complete | single skills of the kinds below |
-| Special attacks by themselves, or something that happens when they hit, move or die | 195 | 38 | 157 |
-| Only normal attacks (or none); healers; another animation or projectile is not special | 316 | 316 | 0 |
+| Special attacks by themselves, or something that happens when they hit, move or die | 193 | 188 | 5 |
+| Only normal attacks (or none); healers; another animation or projectile is not special | 318 | 318 | 0 |
 
 32 kinds of the first row also do something by themselves (for example 684 is only in the second, its rider 833 in the first).
 Without a click those of the first row fight with normal attacks, also in Flash. So enemies of these kinds are complete, except those 32.
@@ -128,22 +144,15 @@ Skills, missing (the button says "Not converted yet"; what they need is not in t
 
 | Units | Skill | Needs |
 |---|---|---|
-| 542, 543, 582, 583, 615, 669, 623, 708, 835 | Giant Mummy, Giant Neptune, Dragon Colosal | growing |
-| 660, 873, 2101 | Shield wall, ForceField, Energy Shelter | a shield |
-| 711, 2369 | Subidón de Moral, Demon Conversion | an aura that changes the attack |
-| 853, 855, 897, 2140, 2142 | Flies, Fly attack | flying to a place |
 | 2037, 2038 | all four of the Rainbow Dragon | becoming another unit |
-| 896, 2067, 2087, 2101, 2302, 2304 | Absorbe Powers, Invisible, Big Lure's Mega Slash, God Minions of 2101, Conversion Seal | powers of others, invisibility, a bait, copies, changing sides |
+| 896 | Absorbe Powers | becoming another unit |
+| 2101 | God Minions | copies of itself |
+| 2302, 2304 | Conversion Seal | changing sides |
 | 2151 | the first one | never possible in Flash either, as far as the code says |
 | 872, 873, 2142, 2350, 2369 | LIMIT | only against dragons; flying; 2142 has no such animation |
 
-By themselves, missing:
-
-538, 545, 554-556, 566, 567, 569, 575, 601, 604, 617, 625, 628, 630, 631, 640, 642, 650, 651, 684, 686, 687, 699, 700, 702, 704, 706,
-707, 709, 712-714, 716, 717, 721, 724, 731, 732, 735, 737-742, 744-746, 748, 749, 752-755, 757-759, 762, 769, 770, 772, 775, 776, 780,
-789, 791, 792, 794-796, 799, 801-803, 805-807, 809-812, 815-817, 820-823, 827, 829-831, 860, 861, 867, 869, 871, 879-881, 883, 884, 887,
-1254, 1282, 1532, 2007-2012, 2019, 2021, 2022, 2029-2031, 2035, 2042, 2047, 2052-2056, 2059-2061, 2072, 2073, 2083, 2104-2108, 2110,
-2112, 2114, 2116, 2120, 2125, 2126, 2128, 2135, 2138, 2139, 2143, 2145, 2147, 2150, 2153-2155, 2314
+By themselves, missing: 569 (Cleric Monk) makes enemies change sides; 566 and 567 (`IARockdriller`); 1254 and 1282, eggs from which a phoenix comes back.
+820 and 604 were in this list too, but have only normal attacks.
 
 Only normal attacks, all here:
 

@@ -42,7 +42,7 @@ test("every special attack and ailment has a picture", () => {
 });
 
 test("everything that the special attacks throw has a picture", () => {
-	const text = readFileSync(new URL("../../src/game/original/skills.json", import.meta.url), "utf8");
+	const text = ["skills", "autos"].map(name => readFileSync(new URL(`../../src/game/original/${name}.json`, import.meta.url), "utf8")).join();
 	const names = new Set([...text.matchAll(/"(?:shoot|beams)":"(\w+)"/g)].map(([, name]) => name!));
 	expect(names.size).toBeGreaterThan(30);
 	expect([...names].filter(name => !PICTURES[name])).toEqual([]);

@@ -13,7 +13,7 @@ export type PixiAtlas = Atlas<Page, Corners, Clip>;
 export type PixiAnimation = Animation<Page, Corners, Clip>;
 
 /** What is drawn: a thing, or a building that is being placed. */
-export type Subject = Pick<Thing, "kind" | "x" | "y" | "orientation" | "direction" | "mirrored" | "animation"> & { readonly lift?: number };
+export type Subject = Pick<Thing, "kind" | "x" | "y" | "orientation" | "direction" | "mirrored" | "animation"> & { readonly lift?: number; readonly size?: number };
 
 /** A small picture that is shown instead of an animation. Everything is relative to the thing. */
 export interface StillOrMoving {
@@ -101,7 +101,8 @@ export class ThingView<T extends Subject = Thing> implements Candidate {
 		const { thing, root } = this;
 		root.position.set(this.x, this.y);
 		root.zIndex = sortKey(thing.kind, this.#tileX, this.#tileY) - (this.fallen ? FALLEN : 0);
-		root.scale.set(thing.mirrored ? -this.size : this.size, this.size);
+		const size = this.size * (thing.size ?? 1);
+		root.scale.set(thing.mirrored ? -size : size, size);
 	}
 
 	/** From its first frame to the last one, which stays. If it is still playing it goes on, and begins again at its end. */

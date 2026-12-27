@@ -11,6 +11,12 @@ export const tileY = (tile: number): Tile => (tile / ROW | 0) - 1;
 
 export type Footprint = Pick<Thing, "x" | "y"> & { readonly kind: Pick<Kind, "width" | "height"> };
 
+/** Tiles between two footprints: 0 if they overlap, 1 if they touch. */
+export function gap(a: Footprint, b: Footprint): number {
+	const ax = Math.round(a.x), ay = Math.round(a.y), bx = Math.round(b.x), by = Math.round(b.y);
+	return Math.max(0, ax - a.kind.width + 1 - bx, bx - b.kind.width + 1 - ax, ay - a.kind.height + 1 - by, by - b.kind.height + 1 - ay);
+}
+
 export const onMap = (x: Tile, y: Tile) => x >= 0 && y >= 0 && x < SIZE && y < SIZE;
 
 export class Grid {

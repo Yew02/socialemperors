@@ -3,6 +3,7 @@
 import original from "./original/skills.json" with { type: "json" };
 import { throwEgg } from "./skills.ts";
 import type { Battle } from "./battle.ts";
+import type { Power } from "./powers.ts";
 import type { Book, Skill } from "./skills.ts";
 import type { AnimationId, Ailment, Sight } from "./types.ts";
 import { Unit } from "./units.ts";
@@ -14,7 +15,10 @@ interface Place { readonly of: "self" | "aim" | "one" | "land"; readonly dx?: nu
 type Test = "aim" | "unit" | "boss" | {
 	readonly all?: readonly Test[]; readonly any?: readonly Test[]; readonly not?: Test;
 	readonly near?: Amount; readonly within?: Amount; readonly minions?: number; readonly chance?: number;
-	readonly life?: Amount; readonly size?: Amount; readonly population?: number; readonly aim?: { readonly life?: Amount; readonly size?: Amount };
+	readonly life?: Amount; readonly size?: Amount; readonly population?: number;
+	/** The place so many tiles in front of it is free. */
+	readonly free?: Amount;
+	readonly aim?: { readonly life?: Amount; readonly size?: Amount };
 };
 /** Every step has one of these. The others say more about it. */
 export interface Step {
@@ -22,7 +26,10 @@ export interface Step {
 		readonly moves?: boolean; readonly does?: Steps; readonly each?: readonly Steps[]; readonly end?: Steps };
 	readonly near?: "aim" | Place;
 	readonly line?: number;
-	readonly hit?: Amount; readonly fly?: Amount; readonly pull?: number; readonly stun?: number; readonly heal?: Amount; readonly kill?: boolean; readonly dismiss?: boolean;
+	readonly hit?: Amount; readonly fly?: Amount; readonly pull?: number; readonly stun?: number; readonly heal?: Amount; readonly kill?: boolean; readonly dismiss?: boolean; readonly leave?: boolean;
+	readonly power?: Power; readonly lure?: boolean;
+	/** Flies so many tiles, `back`: and back. `does`: around it on every tile */
+	readonly dash?: Amount; readonly back?: boolean;
 	readonly ail?: string;
 	readonly if?: Test;
 	readonly later?: number;
@@ -49,6 +56,7 @@ const { kinds, books } = original as unknown as { readonly kinds: Readonly<Recor
 const TICKS = 30, TILE = 0.75;	// radius of what hits one tile
 const BEAMS = { hurt: 0.2, heal: 0.6, most: [20, 100] } as const;	// LimitDelegate, times the attack
 const THROW = 3;	// tiles, for those it calls
+const DASH = 0.1;	// seconds for a tile
 const MISSING = "Not converted yet";
 
 /** Who and what a step is about */
@@ -86,6 +94,10 @@ export function holds(test: Test, now: Now): boolean {
 	if (test.life !== undefined) checks.push(about !== null && about.life <= much(now, test.life));
 	if (test.size !== undefined) checks.push(about !== null && about.kind.life <= much(now, test.size));
 	if (test.population !== undefined) checks.push(about !== null && about.kind.population <= test.population);
+	if (test.free !== undefined) {
+		const { x, y } = placeOf(now, { of: "self", ahead: much(now, test.free) });
+		checks.push(battle.hasRoom(by, Math.round(x), Math.round(y)));
+	}
 	if (test.aim) checks.push(aim !== null && holds(test.aim, { ...now, one: aim }));
 	return checks.length > 0 && checks.every(Boolean);
 }
@@ -133,6 +145,13 @@ function beams(now: Now, projectile: string, { count = 0, every = 0, seconds = 0
 		if (to && heals) battle.heal(to, attack * BEAMS.heal);
 		else if (to) battle.hit(by, to, attack * BEAMS.hurt);
 	});
+}
+
+function dash(now: Now, tiles: number, { back, does = [] }: Step) {
+	const { by, battle } = now, { x: x0, y: y0 } = by, { x, y } = placeOf(now, { of: "self", ahead: tiles }), seconds = tiles * DASH;
+	if (!battle.hasRoom(by, Math.round(x), Math.round(y))) return;
+	for (let i = 1; i <= tiles * (back ? 2 : 1); i++) battle.later(i * DASH, () => { if (canAct(now)) run(does, now); });
+	battle.conditions.pull(by, Math.round(x), Math.round(y), seconds, () => { if (back) battle.conditions.pull(by, x0, y0, seconds, () => {}); });
 }
 
 function ail(now: Now, unit: Entity, step: Step) {
@@ -200,13 +219,17 @@ function one(step: Step, now: Now): void {
 			battle.conditions.throwAway(minion, by, THROW);
 			if (step.lasts !== undefined) battle.later(step.lasts, () => battle.dismiss(minion));
 		}
-	} else if (step.heal !== undefined) battle.heal(step.self ? by : whom ?? by, much(now, step.heal));
+	} else if (step.dash !== undefined) dash(now, much(now, step.dash), step);
+	else if (step.power) battle.empower(step.self ? by : whom ?? by, step.power, step.seconds ?? 0);
+	else if (step.leave) battle.kill(by, by);
+	else if (step.heal !== undefined) battle.heal(step.self ? by : whom ?? by, much(now, step.heal));
 	else if (whom) onOne(step, now, whom);
 }
 
 function onOne(step: Step, now: Now, whom: Entity) {
 	const { by, battle } = now, { then } = step, after = then && ((unit: Unit) => run(then, { ...now, one: unit }));
-	if (step.hit !== undefined) battle.hit(by, whom, much(now, step.hit));
+	if (step.lure) battle.lure(whom, by);
+	else if (step.hit !== undefined) battle.hit(by, whom, much(now, step.hit));
 	else if (step.fly !== undefined) battle.conditions.throwAway(whom, by, much(now, step.fly), after);
 	else if (step.pull !== undefined) {
 		if (battle.conditions.canBePulled(whom)) battle.conditions.pull(whom, by.x, by.y, step.pull, unit => after?.(unit));

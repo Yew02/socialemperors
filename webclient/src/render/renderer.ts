@@ -39,6 +39,7 @@ const SMALL_BUDGET = 450e6;	// bytes for normal pictures while the small ones ar
 const RELEASED = 20e6;	// bytes per frame at most
 const SECOND = 1000;
 const ATTACK = 2, SPECIAL = 6;	// animations
+const HIDDEN = 0.25;	// goInvisible
 const COPY = 0.5, BLUE = 0x9090ff;	// addDoppleganger
 const LARGE_BOSS = 1.2;	// CQuestNeptunoCleopatra
 const BELOW_STATUS = 110;	// px on the screen, words of large units are not higher
@@ -360,7 +361,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 					} else if (previous.shown) library.choose(previous.atlas, previous.shown.layout.number, previous.shown, distance);
 				}
 				if (thing.kind.unit) {
-					view.root.alpha = thing.copy ? COPY : 1;	// a scene can be over before it has faded away
+					view.root.alpha = thing.copy ? COPY : thing.hidden ? HIDDEN : 1;	// a scene can be over before it has faded away
 					showAilments(view, effects, seconds);
 					if (thing.copy) view.root.tint = BLUE;
 					if (thing.recharging !== recharging.has(view) && (thing.recharging || recharging.delete(view))) {

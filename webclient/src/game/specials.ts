@@ -1,5 +1,6 @@
 // What some units do by themselves while they attack, also those of the enemy: IsoUnit.updateAttack, animationSpecialUnits and the
 // delegates of the Flash client. The rules are in webclient/FIGHTS.md, with the list of the units that are not here yet.
+import { autoOf } from "./autos.ts";
 import { throwEgg } from "./skills.ts";
 import type { Battle } from "./battle.ts";
 import type { Entity, Unit } from "./units.ts";
@@ -19,6 +20,9 @@ export class SpecialState {
 	/** Attacks, or units it has called */
 	count = 0;
 	tile = "";
+	/** src/game/autos.ts: attacks at every distance, and which of those that need time are ready */
+	readonly counts = new Map<number, number>();
+	readonly ready = new Map<number, boolean>();
 }
 
 export interface Special {
@@ -30,6 +34,8 @@ export interface Special {
 	readonly attacks: (by: Unit, target: Entity, battle: Battle, state: SpecialState, number: number | null) => boolean;
 	/** Another one than `state.index` */
 	readonly choose?: (by: Unit, battle: Battle, index: number) => number;
+	/** Once, when it is there. */
+	readonly begins?: (by: Unit, battle: Battle) => void;
 	readonly died?: (by: Unit, battle: Battle) => void;
 	/** It walks to another tile. */
 	readonly enters?: (by: Unit, battle: Battle) => void;
@@ -371,7 +377,7 @@ const OF: Readonly<Record<number, Special>> = {
 	771: antimatterWizard, 824: dragonRider, 856: greenPhoenix,
 };
 
-export const specialOf = (kind: number): Special | null => OF[kind] ?? null;
+export const specialOf = (kind: number): Special | null => OF[kind] ?? autoOf(kind);
 
 /** Time goes on while it attacks. Returns the number of the special attack now, null: normal ones. IsoUnit.animationSpecialUnits */
 export function passTime(special: Special, state: SpecialState, seconds: number, by: Unit, battle: Battle): number | null {

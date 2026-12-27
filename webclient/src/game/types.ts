@@ -128,6 +128,10 @@ export interface Thing {
 	readonly summoned: boolean;
 	/** One of the copies that some units make of themselves. */
 	readonly copy: boolean;
+	/** Enemies do not see it for a while. */
+	readonly hidden: boolean;
+	/** How much larger than others of its kind it is now */
+	readonly size: number;
 	/** It has teleported and can not do it again yet. */
 	readonly recharging: boolean;
 }

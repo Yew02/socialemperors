@@ -22,6 +22,8 @@ export class Building implements Thing {
 	readonly skills = null;
 	readonly summoned = false;
 	readonly copy = false;
+	readonly hidden = false;
+	readonly size = 1;
 	readonly recharging = false;
 	removed = false;
 	/** How the server knows it. */
@@ -56,6 +58,9 @@ export class Unit implements Thing {
 	/** Shown instead of everything else, for special attacks and for those who lie on the ground. */
 	pose: AnimationId | null = null;
 	lift = 0;
+	/** src/game/powers.ts: how much larger it is, and whether it is invisible for enemies */
+	size = 1;
+	hidden = false;
 	ailments: readonly Ailment[] = [];
 	skills: Skills | null = null;
 	summoned = false;

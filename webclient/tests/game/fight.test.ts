@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { damage, gap } from "../../src/game/fight.ts";
+import { damage } from "../../src/game/fight.ts";
+import { gap } from "../../src/game/grid.ts";
 import { at, connected, KINDS, kind, kindOf, run, seeded } from "./helpers.ts";
 import type { Item } from "./helpers.ts";
 import type { GameEvent, Quest, VillageData } from "../../src/game/types.ts";

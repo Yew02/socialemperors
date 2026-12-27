@@ -1,5 +1,6 @@
 // What special attacks need from the fights. Only types, src/game/fight.ts does it.
 import type { Conditions } from "./conditions.ts";
+import type { Power } from "./powers.ts";
 import type { Entity, Random, Unit } from "./units.ts";
 import type { AnimationId, Sight } from "./types.ts";
 
@@ -46,5 +47,11 @@ export interface Battle {
 	summoned(by: Unit, kind: number | null): number;
 	/** Goes away without dying. */
 	dismiss(unit: Unit): void;
+	/** For a while */
+	empower(unit: Entity, power: Power, seconds: number): void;
+	/** Everybody attacks this one instead of the others. */
+	lure(unit: Entity, to: Unit): void;
+	/** Whether it can stand there */
+	hasRoom(unit: Unit, x: number, y: number): boolean;
 	show(sight: Sight, x: number, y: number, size: number): void;
 }

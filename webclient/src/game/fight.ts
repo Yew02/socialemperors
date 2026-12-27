@@ -7,7 +7,9 @@ import { passTime, specialOf, SpecialState } from "./specials.ts";
 import { ATTACK, Building, Unit } from "./units.ts";
 import type { Act, Battle } from "./battle.ts";
 import type { Bosses } from "./bosses.ts";
-import type { Footprint } from "./grid.ts";
+import { gap } from "./grid.ts";
+import { Powers } from "./powers.ts";
+import type { Power } from "./powers.ts";
 import type { Path, Pathfinder, Point } from "./path.ts";
 import type { Entity, Random } from "./units.ts";
 import type { Special } from "./specials.ts";
@@ -31,12 +33,6 @@ const GUARD_ARROW = "arrow", GUARD_ATTACK = 1;	// FortressDelegate.DMG_ARROW, wh
 const TOO_MANY = 2;	// attackers for every soldier
 
 export const VARIANCE = 8, CRITICAL_CHANCE = 0.1, CRITICAL = 1.5;
-
-/** Tiles between two footprints: 0 if they overlap, 1 if they touch. */
-export function gap(a: Footprint, b: Footprint): number {
-	const ax = Math.round(a.x), ay = Math.round(a.y), bx = Math.round(b.x), by = Math.round(b.y);
-	return Math.max(0, ax - a.kind.width + 1 - bx, bx - b.kind.width + 1 - ax, ay - a.kind.height + 1 - by, by - b.kind.height + 1 - ay);
-}
 
 type Side = Pick<Entity["kind"], "attack" | "defense" | "siege" | "unit">;
 
@@ -119,6 +115,7 @@ export interface FightWorld {
 export class Fights implements Battle {
 	readonly random: Random;
 	readonly conditions: Conditions;
+	readonly #powers = new Powers();
 	readonly #world: FightWorld;
 	readonly #skills = new Map<Unit, UnitSkills>();
 	readonly #acting = new Map<Unit, Acting>();
@@ -169,12 +166,14 @@ export class Fights implements Battle {
 			nextLook: this.#clock + chance(LOOK), nextAttack: this.#clock + chance(FIRST_DELAY),
 			nextWay: 0, special: thing.kind.unit ? specialOf(thing.kind.id) : null, state: new SpecialState(), avoided: null, avoidedUntil: 0, guards: [], homeX: thing.x, homeY: thing.y,
 		});
+		if (thing instanceof Unit) this.#fighters.get(thing)!.special?.begins?.(thing, this);
 	}
 
 	remove(thing: Entity) {
 		this.#fighters.delete(thing);
 		this.conditions.forget(thing);
 		if (!(thing instanceof Unit)) return;
+		this.#powers.forget(thing);
 		this.#skills.delete(thing);
 		this.#acting.delete(thing);
 		this.#teleports.delete(thing);
@@ -285,7 +284,7 @@ export class Fights implements Battle {
 		return a.enemy && isOurs(b) && !b.enemy || b.enemy && isOurs(a) && !a.enemy;
 	}
 
-	#canBeAttacked(by: Entity, target: Entity) { return !target.removed && target.life > 0 && this.#areEnemies(by, target); }
+	#canBeAttacked(by: Entity, target: Entity) { return !target.removed && target.life > 0 && this.#areEnemies(by, target) && !this.#powers.hides(target); }
 
 	#isValid(thing: Entity, { repairing }: Fighter, target: Entity) {
 		if (repairing) return !target.removed && target.life < target.kind.life && this.#world.isOurs(target);
@@ -326,6 +325,7 @@ export class Fights implements Battle {
 		this.#land();
 		this.#doLater();
 		this.conditions.update(this.#clock);
+		this.#powers.update(this.#clock);
 		this.#recharge();
 		for (const [unit, skills] of this.#skills) skills.update(this.#hasCombo(unit) ? seconds * 2 : seconds);
 		for (const [unit, acting] of [...this.#acting]) this.#continue(unit, acting);
@@ -411,7 +411,7 @@ export class Fights implements Battle {
 			unit.animation = number === null ? ATTACK : SPECIAL + number;
 			if (fighter.repairing) this.#repairOn(target, fighter);
 			else if (this.#clock >= fighter.nextAttack) {
-				fighter.nextAttack = this.#clock + kind.interval;
+				fighter.nextAttack = this.#clock + this.#powers.interval(unit);
 				if (!special?.attacks(unit, target, this, state, number)) this.#strike(unit, target);
 			}
 			return;
@@ -526,10 +526,11 @@ export class Fights implements Battle {
 			if (from.own && !from.kind.unit) did("heal");
 			return;
 		}
-		const strength = this.conditions.has(from, "angry") ? attack * ANGRY : attack;
-		const { amount, critical } = damage(strength === from.kind.attack ? from.kind : { ...from.kind, attack: strength }, to.kind, this.random);
+		const strength = this.#powers.attack(from, this.conditions.has(from, "angry") ? attack * ANGRY : attack);
+		const { amount, critical } = damage(strength === from.kind.attack ? from.kind : { ...from.kind, attack: strength }, to.kind, this.random), takes = this.#powers.takes(to);
+		if (!takes) return;
 		if (from instanceof Unit) this.#skills.get(from)?.did(amount, this.#clock);
-		this.#hurtBy(from, to, amount, critical);
+		this.#hurtBy(from, to, takes === 1 ? amount : Math.max(1, Math.round(amount * takes)), critical);
 	}
 
 	kill(by: Entity, to: Entity) { if (!to.removed && to.life > 0) this.#hurtBy(by, to, to.life, false); }
@@ -648,6 +649,17 @@ export class Fights implements Battle {
 	summoned(by: Unit, kind: number | null) { return this.#living(by).filter(unit => kind === null || unit.kind.id === kind).length; }
 
 	dismiss(unit: Unit) { if (!unit.removed) this.#world.dismiss(unit); }
+
+	empower(unit: Entity, power: Power, seconds: number) { if (unit instanceof Unit && !unit.removed && unit.life > 0) this.#powers.give(unit, power, seconds); }
+
+	lure(unit: Entity, to: Unit) {
+		const fighter = this.#fighters.get(unit);
+		if (!fighter || !unit.kind.attack || !this.#canBeAttacked(unit, to)) return;
+		this.#turnTo(fighter, to);
+		fighter.ordered = true;	// not to another one
+	}
+
+	hasRoom(unit: Unit, x: number, y: number) { return x >= 0 && y >= 0 && x < SIZE && y < SIZE && this.#world.finder.grid.hasRoom(unit.kind, x, y); }
 
 	show(sight: Sight, x: number, y: number, size: number) { this.#world.emit({ type: "sight", sight, x, y, size }); }
 
