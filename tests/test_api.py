@@ -1024,14 +1024,14 @@ class ApiTest(unittest.TestCase):
 		self.put(HOUSE, 58, 58)
 		self.put(SOLDIER, 60, 45)
 		self.put(ARCHER, 61, 45)
-		self.open()
+		known = self.open()["kinds"]	# these are not sent again
 		mix = self.on(MIXER, 50, 50, "mix")
 		self.refused(mix, "notAllowed")
 		units = [{"kind": SOLDIER, "x": 60, "y": 45}, {"kind": ARCHER, "x": 61, "y": 45}]
 		result = self.done({"type": "enter", "units": units, "target": {"kind": MIXER, "x": 50, "y": 50}})
 		self.assertEqual(result["changes"][-1]["item"]["activity"]["mix"], {"resource": "cash", "amount": 1})
 		preview = result["changes"][-1]["item"]["activity"]["result"]
-		self.assertIn(str(preview), result["kinds"])
+		self.assertIn(str(preview), {**known, **result["kinds"]})
 		self.town["level"] = 7
 		self.refused(mix, "level")
 		self.town["level"] = 20
@@ -1684,6 +1684,7 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual((pack["price"], pack["left"], pack["discounts"]), ({"resource": "gold", "amount": 50}, 1, [{"count": 2, "percent": 10}, {"count": 8, "percent": 15}]))
 		self.assertAlmostEqual(sum(unit["chance"] for unit in pack["units"]), 100, delta=0.5)
 		self.assertTrue({str(unit["kind"]) for unit in pack["units"]} <= set(catalog["kinds"]))
+		known = self.open()["kinds"]	# these are not sent again
 		buy = lambda number, count: {"type": "buyPack", "id": number, "count": count}
 		self.refused(buy(1, 2), "limit")
 		self.refused(buy(999, 1), "notFound")
@@ -1691,7 +1692,7 @@ class ApiTest(unittest.TestCase):
 		got, = result["got"]
 		self.assertIn(got["kind"], [unit["kind"] for unit in pack["units"]])
 		self.assertEqual((self.town["store"], self.town["coins"], self.save["privateState"]["unitPacks"]), ({str(got["kind"]): 1}, 99950, {"1": 1}))
-		self.assertIn(str(got["kind"]), result["kinds"])
+		self.assertIn(str(got["kind"]), {**known, **result["kinds"]})
 		self.refused(buy(1, 1), "notFound")
 		self.assertNotIn(1, [pack["id"] for pack in self.client.get("/web/api/catalog?player=" + self.player).json["packs"]])
 
@@ -1911,6 +1912,109 @@ class ApiTest(unittest.TestCase):
 		result = self.client.post("/web/api/command", data=body, content_type="application/json; charset=utf-8", headers={"Origin": "http://localhost"})
 		self.assertTrue(result.json["ok"])
 		self.assertNotIn("Set-Cookie", result.headers)
+
+	# neighbors --------------------------------------------------------------------------------------------------------
+	def neighbors(self):
+		result = self.client.get("/web/api/neighbors", query_string={"player": self.player})
+		self.assertEqual(result.status_code, 200)
+		return result.json["neighbors"]
+
+	def friend(self):
+		"""Another save with a mill, two farms and more"""
+		number = sessions.new_village("Friend")
+		town = sessions.session(number)["maps"][0]
+		town.update(items=[[kind, x, 45, 0, 0, 0, [], {}] for kind, x in ((TOWN_HALL, 45), (GOLD_MINE, 50), (GOLD_MINE, 55), (GOLD_MINE, 60), (SHEEP_RANCH, 65), (SHEEP_RANCH, 70), (STABLE, 40), (HOUSE, 35), (SOLDIER, 30), (TROLL, 31))],
+			coins=77, level=9, xp=1234, expansions=[13, 14, 15])
+		sessions.save_session(number)
+		self.addCleanup(self.forget, number)
+		return number
+
+	def forget(self, number):
+		os.remove(os.path.join("saves", number + ".save.json"))
+		getattr(sessions, "__saves").pop(number)
+
+	def test_neighbors(self):
+		friend = self.friend()
+		found = self.neighbors()
+		self.assertNotIn(self.player, [one["id"] for one in found])
+		king = found.pop()
+		self.assertEqual((king["id"], king["name"], king["level"], king["xp"]), ("100000031", "Arthur", 24, int(get_game_config()["levels"][24]["exp_required"])))
+		self.assertEqual(self.client.get("/web/" + king["picture"]).status_code, 200)
+		self.assertEqual([one["xp"] for one in found], sorted(one["xp"] for one in found))
+		self.assertEqual(next(one for one in found if one["id"] == friend), {"id": friend, "name": "Friend", "level": 9, "xp": 1234, "picture": "/img/profile/default.jpg", "assist": True})
+		self.assertEqual(self.client.get("/img/profile/default.jpg").status_code, 200)
+		self.assertIn("AcidCaos", [one["name"] for one in found])
+		for level, number in ((10, "100000030"), (21, "100000032")):
+			self.town["level"] = level
+			self.assertEqual(self.neighbors()[-1]["id"], number)
+
+	def test_every_neighbor_can_be_visited(self):
+		for number in [one["id"] for one in self.neighbors()] + ["100000030", "100000032"]:
+			before = json.dumps(sessions.neighbor_save(number))
+			result = self.done({"type": "visit", "neighbor": number})
+			village = result["village"]
+			self.assertEqual((village["visit"]["id"], village["visit"]["left"], village["readOnly"]), (number, 5, True))
+			self.assertTrue(village["items"])
+			if number in ("AcidCaos", "100000030", "100000031", "100000032"):
+				self.assertGreaterEqual(len(village["visit"]["buildings"]), 5)
+			self.assertFalse(any(item["own"] or item["enemy"] or item["ready"] or item["activity"] for item in village["items"]))
+			self.assertEqual(village["player"]["id"], self.player)
+			self.assertEqual(json.dumps(sessions.neighbor_save(number)), before)
+			self.assertIsNone(self.open()["visit"])
+		for number in (self.player, "x", "../x", ""):
+			self.refused({"type": "visit", "neighbor": number}, "notFound")
+
+	def test_assist(self):
+		friend = self.friend()
+		self.refused(self.on(GOLD_MINE, 50, 45, "assist"), "notAllowed")
+		visit = self.done({"type": "visit", "neighbor": friend})["village"]
+		self.assertEqual([one["x"] for one in visit["visit"]["buildings"]], [50, 55, 60, 65, 70])
+		self.assertEqual((visit["resources"]["gold"], visit["level"], visit["visit"]["name"]), (77, 9, "Friend"))
+		self.refused(self.on(HOUSE, 35, 45, "assist"), "notFound")
+		self.refused({"type": "claimDaily"}, "notAllowed")
+		honor = self.save["playerInfo"].get("honor_points") or 0
+		for index, (kind, x) in enumerate(((GOLD_MINE, 50), (GOLD_MINE, 55), (GOLD_MINE, 60), (SHEEP_RANCH, 65), (SHEEP_RANCH, 70))):
+			result = self.done(self.on(kind, x, 45, "assist"))
+			self.assertEqual((result["status"]["visit"]["left"], result["got"]), (4 - index, [{"resource": "gold", "amount": 10}, {"resource": "xp", "amount": 3}]))
+			if index == 0:
+				self.refused(self.on(kind, x, 45, "assist"), "notFound")
+		self.refused(self.on(SHEEP_RANCH, 70, 45, "assist"), "limit")
+		self.assertEqual((self.town["coins"], self.town["xp"], self.save["playerInfo"]["honor_points"]), (100050, 5015, honor + 1))
+		self.assertEqual(sessions.session(friend)["maps"][0]["receivedAssists"], {self.player: [[50, 45, GOLD_MINE], [55, 45, GOLD_MINE], [60, 45, GOLD_MINE], [65, 45, SHEEP_RANCH], [70, 45, SHEEP_RANCH]]})
+		self.assertFalse(next(one for one in self.neighbors() if one["id"] == friend)["assist"])
+		self.open()
+		self.assertEqual(self.done({"type": "visit", "neighbor": friend})["village"]["visit"]["left"], 0)
+		self.time += 24 * 3600
+		self.open()
+		self.assertEqual(self.done({"type": "visit", "neighbor": friend})["village"]["visit"]["left"], 5)
+
+	def test_answer_helper(self):
+		friend = self.friend()
+		self.put(GOLD_MINE, 50, 45)
+		self.put(SHEEP_RANCH, 60, 45)
+		self.town["receivedAssists"] = {friend: [[50, 45, GOLD_MINE], [60, 45, SHEEP_RANCH], [30, 30, GOLD_MINE], [45, 45, TOWN_HALL]], "gone": [[50, 45, GOLD_MINE]]}
+		self.written()
+		self.assertEqual(self.open()["helpers"], [{"id": friend, "name": "Friend", "picture": "/img/profile/default.jpg", "count": 4}, {"id": "gone", "name": "", "picture": "/img/profile/default.jpg", "count": 1}])
+		result = self.done({"type": "answerHelper", "id": friend, "accept": True})
+		gold, food = (int(get_item_from_id(kind)["collect"]) // 4 for kind in (GOLD_MINE, SHEEP_RANCH))
+		self.assertEqual(result["got"], [{"resource": "gold", "amount": gold}, {"resource": "food", "amount": food}, {"resource": "xp", "amount": 20}])
+		self.assertEqual([one["id"] for one in result["status"]["helpers"]], ["gone"])
+		self.assertEqual(self.done({"type": "answerHelper", "id": "gone", "accept": False})["got"], [])
+		self.assertEqual(self.town["receivedAssists"], {})
+		self.refused({"type": "answerHelper", "id": friend, "accept": True}, "notFound")
+
+	def test_goals_of_neighbors(self):
+		private = self.save["privateState"]
+		for name in ("completedMissions", "rewardedMissions"):
+			private[name] = [number for number in private[name] if number not in (44, 102)]
+		self.written()
+		self.assertIn("Visit Arthur!", [goal["title"] for goal in self.open()["goals"]])
+		village = self.done({"type": "visit", "neighbor": "100000030"})["village"]
+		self.assertEqual(village["goals"], [])
+		buildings, finished = village["visit"]["buildings"], []
+		for ref in buildings[:5]:
+			finished += self.done({"type": "assist", "item": ref})["goals"]
+		self.assertEqual([goal["id"] for goal in finished], [44, 102])
 
 	# islands ----------------------------------------------------------------------------------------------------------
 	TROLLS, SECOND, THIRD, FOURTH = "100000006", "100000007", "100000008", "100000012"

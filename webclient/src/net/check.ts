@@ -1,5 +1,5 @@
 // Checks what the server sends, so that wrong data gives a clear message instead of a crash somewhere else.
-import type { Catalog, CatalogEntry, Collections, CommandResult, Houses, IslandStart, Islands, ItemData, Kind, Refusal, Resource, Reward, Status, VillageData, Watch, ShopFact } from "../game/types.ts";
+import type { Catalog, CatalogEntry, Collections, CommandResult, Houses, IslandStart, Islands, ItemData, Kind, Neighbors, Refusal, Resource, Reward, Status, VillageData, Watch, ShopFact } from "../game/types.ts";
 import type { AtlasData } from "../render/types.ts";
 import type { Player } from "./types.ts";
 
@@ -521,6 +521,17 @@ function checkStatus(status: Fields, path: string) {
 	checkTowns(status.towns, `${prefix}towns`);
 	checkMagic(status.magic, `${prefix}magic`);
 	if (status.island !== null) checkIsland(status.island, `${prefix}island`);
+	if (status.visit !== null) {
+		if (!isObject(status.visit)) wrong(`${prefix}visit`, "an object");
+		checkTexts(status.visit, `${prefix}visit`, ["id", "name"]);
+		checkNumbers(status.visit, `${prefix}visit`, ["home", "left"]);
+		checkList(status.visit.buildings, `${prefix}visit.buildings`, checkRef);
+	}
+	checkList(status.helpers, `${prefix}helpers`, (helper, field) => {
+		if (!isObject(helper)) wrong(field, "an object");
+		checkTexts(helper, field, ["id", "name", "picture"]);
+		checkNumbers(helper, field, ["count"]);
+	});
 	if (daily !== null) {
 		if (!isObject(daily)) wrong(`${prefix}daily`, "an object");
 		checkList(daily.days, `${prefix}daily.days`, checkRewards);
@@ -809,6 +820,17 @@ export function checkStart(data: unknown, known: KnownKinds = new Set()): Island
 	if (data.ok !== true) return checkResult(data, known) as Extract<CommandResult, { ok: false }>;
 	checkNumbers(data, "", ["time"]);
 	return { ok: true, time: data.time as number, village: checkVillage(data.village, known) };
+}
+
+export function checkNeighbors(data: unknown): Neighbors {
+	check(isObject(data), "the answer", "an object");
+	checkList(data.neighbors, "neighbors", (neighbor, field) => {
+		if (!isObject(neighbor)) wrong(field, "an object");
+		checkTexts(neighbor, field, ["id", "name", "picture"]);
+		checkNumbers(neighbor, field, ["level", "xp"]);
+		checkFlags(neighbor, field, ["assist"]);
+	});
+	return data as unknown as Neighbors;
 }
 
 export function checkIslands(data: unknown): Islands {

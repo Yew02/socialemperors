@@ -24,7 +24,7 @@ export const STATUS: Status = {
 	player: { id: "7", name: "Arthur" }, readOnly: false, level: 12, xp: 1500, levelStart: 0, nextLevel: 6000,
 	resources: { gold: 1234567, wood: 200, stone: 30, food: 4000, cash: 5 },
 	population: { used: 8, limit: 20 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null,
-	goals: [], daily: null, forge: null, houses: {}, darts: null, terrain: "grass", survival: null, dragons: null, monsters: null, quest: null, towns: { current: 0, list: [{ race: "humans", level: 1, name: "" }], offer: null }, magic: { mana: 0, learned: {} }, island: null,
+	goals: [], daily: null, forge: null, houses: {}, darts: null, terrain: "grass", survival: null, dragons: null, monsters: null, quest: null, towns: { current: 0, list: [{ race: "humans", level: 1, name: "" }], offer: null }, magic: { mana: 0, learned: {} }, island: null, visit: null, helpers: [],
 };
 
 /** The parts of a World that are only read can be written here. */
@@ -46,7 +46,7 @@ export function fakeWorld(status: Partial<Status> = {}): FakeWorld {
 	const kinds = new Map([kind(), knight, villager].map(one => [one.id, one]));
 	return {
 		kinds, kind: id => kinds.get(id) ?? null,
-		size: 100, land: [], status: { ...STATUS, ...status }, things, drops: new Map(), selection: new Set(), placement: null, tool: "select", survival: null, spellbook: { spells: [], ranks: [25, 50], manaPrices: [], manaAmount: 5 }, spell: null, scene: null, listeners,
+		size: 100, land: [], status: { ...STATUS, ...status }, things, drops: new Map(), selection: new Set(), placement: null, tool: "select", survival: null, spellbook: { spells: [], ranks: [25, 50], manaPrices: [], manaAmount: 5 }, spell: null, scene: null, helpable: null, listeners,
 		time: () => Date.now() / 1000,
 		dispatch: () => { throw new Error("the ui must use options.dispatch"); },
 		update() {},
@@ -76,7 +76,7 @@ export function setup(options: Partial<UiOptions> = {}) {
 	document.body.append(parent);
 	const dispatch = vi.fn<(action: Action) => void>(), onReload = vi.fn<() => void>();
 	const ui = createUi(parent, {
-		dispatch, onReload, onSettings() {}, loadIslands: async () => ({ islands: [], forge: [], army: [], kinds: {} }), onDepart: async () => null, onReturn() {}, onTravel() {}, figure: (image: string) => `figures/${image}.webp`, loadCatalog: async () => ({ entries: [], limitedDays: 1, packs: [], offers: [], kinds: {} }), loadCollections: async () => ({ collections: [], pieces: [], kinds: {} }), picture: name => `pictures/${name}`, thumbnail: image => `thumbs/${image}.jpg`,
+		dispatch, onReload, onSettings() {}, loadIslands: async () => ({ islands: [], forge: [], army: [], kinds: {} }), onDepart: async () => null, loadNeighbors: async () => ({ neighbors: [] }), onVisit: async () => null, onReturn() {}, onTravel() {}, figure: (image: string) => `figures/${image}.webp`, loadCatalog: async () => ({ entries: [], limitedDays: 1, packs: [], offers: [], kinds: {} }), loadCollections: async () => ({ collections: [], pieces: [], kinds: {} }), picture: name => `pictures/${name}`, thumbnail: image => `thumbs/${image}.jpg`,
 		storage: { getItem: () => null, setItem() {} }, ...options,
 	});
 	const find = <T extends HTMLElement = HTMLElement>(selector: string) => parent.querySelector<T>(selector);

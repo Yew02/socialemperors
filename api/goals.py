@@ -15,6 +15,7 @@ from get_game_config import get_game_config, get_item_from_id
 
 from api import rules
 from api.island_data import PLAYABLE
+from api.neighbors import KING
 from api.rules import price
 
 MAX_ACTIVE = 15		# GoalsManager.MAX_ACTIVE_GOALS
@@ -108,6 +109,8 @@ _EVENTS = {	# type of the goal -> (event, steps)
 	"player_stats_modified": ("spent", _always),
 	"killed_enemy": ("killed", lambda goal, amount, data: amount if -1 in goal.kinds or int(data["id"]) in goal.kinds else 0),	# only units
 	"market_trade": ("traded", lambda goal, amount, resource: abs(amount) if resource == goal.params["cost_type"] and (amount < 0) == goal.sells else 0),
+	"help_friend_id": ("visited", lambda goal, amount, neighbor: amount if int(neighbor) in goal.kinds else 0),
+	"assist_neighbour_buildings": ("helped", _always),
 	"complete_quest": ("island", lambda goal, amount, island, difficulty: amount if island in goal.kinds and difficulty >= int(goal.params["difficulty"]) else 0),
 	**{kind: (watch, _always) for kind, watch in WATCH.items()},
 }
@@ -189,8 +192,8 @@ def _describe(village, goal, counts, is_possible=True):
 	image, person = (None if data[key] in (None, "", "none") else str(data[key]) for key in ("image", "characters"))
 	return {
 		"id": goal.id,
-		"title": str(data["title"]),
-		"text": str(data["description"]),
+		"title": str(data["title"]).replace("#0#", KING),
+		"text": str(data["description"]).replace("#0#", KING),
 		"image": image,
 		"person": person,
 		"reward": price("gold", int(data["reward"])) if int(data["reward"]) > 0 else None,
@@ -210,18 +213,22 @@ def active(village, counts=None):
 def is_watched(village, watch):
 	return any(WATCH.get(goal.type) == watch for goal in _open(village)[0])
 
+def count(village):
+	"""Only counts what the player did, also for goals that come later."""
+	finished, steps = _finished(village), _steps(village)
+	for goal in _goals() if village.events else ():
+		name, worth = _EVENTS.get(goal.type, (None, None))
+		if name is None or goal.id in finished:
+			continue
+		gained = sum(worth(goal, *event[1:]) for event in village.events if event[0] == name)
+		if gained:
+			steps[str(goal.id)] = min(goal.needed, int(steps.get(str(goal.id), 0)) + gained)
+			_keep_steps(village, steps)
+	return steps
+
 def update(village):
-	"""Counts what the command did, also for goals that come later. Returns the goals that are finished now, and the counts."""
-	private, finished, steps = village.save["privateState"], _finished(village), _steps(village)
-	if village.events:
-		for goal in _goals():
-			name, worth = _EVENTS.get(goal.type, (None, None))
-			if name is None or goal.id in finished:
-				continue
-			gained = sum(worth(goal, *event[1:]) for event in village.events if event[0] == name)
-			if gained:
-				steps[str(goal.id)] = min(goal.needed, int(steps.get(str(goal.id), 0)) + gained)
-				_keep_steps(village, steps)
+	"""Counts what the command did. Returns the goals that are finished now, and the counts."""
+	private, steps = village.save["privateState"], count(village)
 
 	counts = _Counts(village)
 	result = [goal for goal in _open(village)[0] if _done(village, goal, counts) >= goal.needed]

@@ -829,6 +829,12 @@ def neighbors(USERID):
 
 	return neighbors
 
+def neighbor_save(userid):
+	"""The save of somebody in `neighbors`, or of Arthur. None: there is no such neighbour"""
+	if userid in __friend_info_neighbor:
+		return get_friend_save(userid)
+	return __villages.get(userid) or __saves.get(userid)
+
 def neighbor_data(player, town_id = 0):
 	_map = player["maps"][town_id]
 	playerInfo = player["playerInfo"]

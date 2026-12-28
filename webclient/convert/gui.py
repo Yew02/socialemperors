@@ -176,6 +176,13 @@ PARTS = """
 	battle		GuiMC/barraAttackArriba frame=3 only=#338,#341
 	survival	GuiMC/barraAttackArriba frame=5 only=#326,#347
 	select-all	GuiMC/bgBar/btnSelectAll
+
+	neighbor-none	AddNeighborsIcon bitmap
+	neighbor-smile	FriendButtonMC/mcassist
+	neighbor-one	MenuTabFriendsMC/oneLeft
+	neighbor-page	MenuTabFriendsMC/shiftLeft
+	home		GuiMC/bgBar/returnHome
+	assist		CursorMC frame=15
 	select-specials	GuiMC/bgBar/btnSelectSpecials
 	tool-pointer	GuiMC/bgBar/normalMouse without=btnArrow
 	magic-book	PopupMagicMC/book/spellBook

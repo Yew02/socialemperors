@@ -12,7 +12,7 @@ from daily_bonus import daily_bonus_process
 from engine import timestamp_now
 from get_game_config import config_refresh
 
-from api import arrivals, commands, control, describe, files, islands, magic, towns
+from api import arrivals, commands, control, describe, files, goals, islands, magic, neighbors, towns, visits
 from api.village import Village
 
 MAX_BODY = 1024 * 1024
@@ -110,6 +110,12 @@ def world_map():
 		save = _find_save(request.args.get("player", ""))
 		return _NO_VILLAGE if save is None else islands.overview(Village(save, timestamp_now(), number=towns.find(save, request.args.get("town"))))
 
+@web.route("/api/neighbors")
+def all_neighbors():
+	with storage.lock:
+		save = _find_save(request.args.get("player", ""))
+		return _NO_VILLAGE if save is None else neighbors.overview(Village(save, timestamp_now(), number=towns.find(save, request.args.get("town"))))
+
 @web.route("/api/open", methods=["POST"])
 def open_village():
 	body = _body()
@@ -156,7 +162,7 @@ def _open(save, number):
 
 def _neighbors(save):
 	"""Base.loadPlayerInfoSuccess"""
-	return sum(1 for neighbor in sessions.neighbors(save["playerInfo"]["pid"]) if neighbor.get("name") != "Best Empire")
+	return sum(map(neighbors.is_neighbor, sessions.neighbors(save["playerInfo"]["pid"])))
 
 @web.route("/api/command", methods=["POST"])
 def command():
@@ -198,6 +204,10 @@ def _run(player, save, session, data):
 		village = Village(save, timestamp_now(), session.harvests, _neighbors(save), session.town)
 		if session.island is not None:
 			return _run_island(player, village, session, data)
+		if session.visit is not None:
+			return _run_visit(player, village, session, data)
+		if data["type"] == "visit":
+			return _start_visit(player, village, session, data)
 		if data["type"] == "startIsland":
 			return _start_island(player, village, session, data)
 		result = commands.run(village, data, session.kinds)
@@ -225,6 +235,21 @@ def _start_island(player, village, session, data):
 	session.island = island
 	log.info(f"[WEB] OK: [{village.save['playerInfo']['name']}] -> island {island.number}, {island.difficulty} stars")
 	return answer
+
+def _start_visit(player, village, session, data):
+	visit, there = visits.start(village, data["neighbor"])
+	goals.count(village)	# a finished one is told at the next command
+	sessions.save_session(player)
+	session.visit = visit
+	log.info(f"[WEB] OK: [{village.save['playerInfo']['name']}] -> visits {data['neighbor']}")
+	return {"ok": True, "time": timestamp_now(), "village": there}
+
+def _run_visit(player, village, session, data):
+	visit, result = commands.run_visit(village, session.visit, data)
+	sessions.save_session(player)
+	session.visit = visit
+	visits.tell(village, visit)
+	return {"ok": True, "time": timestamp_now(), **result}
 
 def _run_island(player, village, session, data):
 	island = session.island.copy()

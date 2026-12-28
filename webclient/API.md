@@ -57,6 +57,7 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | `learnSpell` | `id`, `resource` | With gold only from the level of the spell on, with cash always. Brings the mana for the first use |
 | `castSpell` | `id` | Takes the mana and counts the use, `status.magic.learned`. What the spell does is calculated by the client |
 | `startIsland`, `leaveIsland` | see Islands | |
+| `visit`, `assist`, `answerHelper` | see Neighbors | |
 | `skipGoal` | an active goal, price | the goal is finished |
 | `did` | an active goal with this `watch` | counts for it, otherwise nothing happens |
 | `buyPack`, `buyOffer` | price, level, how many are left | units go to the storage, `got` says what was in it |
@@ -155,6 +156,20 @@ border when it loads a village. So `open` puts back what is not done yet; dead b
 - The battle is lost when the whole army is dead. If the village is opened again, or the Flash client takes over, it counts as a retreat.
   If the server itself stops, the battle never happened.
 - After `result` the client opens the village again.
+
+## Neighbors (`api/neighbors.py`, `api/visits.py`, `src/ui/neighbors.ts`)
+
+`GET neighbors?player=<id>&town=<number>` → `{"neighbors": [{"id", "name", "level", "xp", "picture", "assist"}]}`: every other save on this server, the
+villages in `friend/`, and Arthur as the last one. His level is 1.2 times the one of the player, and which of his three villages it is depends on it.
+
+`visit {neighbor}` is answered like `startIsland`, with a `VillageData` that is `readOnly` and has `status.visit`. It is made from a copy:
+nothing of the neighbor changes, not even trees grow. Resources and level are those of the neighbor, `player` stays the player. Until `open` only
+`assist {item}` is possible, for one of `visit.buildings`: 10 gold and 3 xp for the player (`got`), every building once, five for one neighbor, and one
+honor point for the fifth. 24 hours after the last one the same neighbor can be helped again. The number of assists that are left is lost with `open`.
+
+If the neighbor is a save of this server, it gets a list of the buildings (`receivedAssists`, the same as from Flash). `status.helpers` shows them,
+`answerHelper {id, accept}` takes them away. Accepted, every building that is still there gives a quarter of what it makes and 10 xp.
+In Flash a donkey cart waits in the village for that, here a window opens.
 
 ## Towns
 

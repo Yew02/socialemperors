@@ -305,3 +305,12 @@ test("a departure can be refused", async () => {
 	await api.open("p1");
 	expect(await api.depart({ type: "startIsland", island: "6", difficulty: 1, army: [] })).toEqual({ ok: false, time: 5, reason: "notAllowed" });
 });
+
+test("the neighbors are checked", async () => {
+	const neighbor = { id: "a", name: "A", level: 1, xp: 2, picture: "/x.jpg", assist: true };
+	const { api, urls } = setup((_, count) => json(count === 1 ? OPENED : { neighbors: [count === 2 ? neighbor : { ...neighbor, xp: "2" }] }));
+	await api.open("p1");
+	expect(await api.neighbors()).toEqual({ neighbors: [neighbor] });
+	expect(urls[1]).toContain("api/neighbors?player=p1&town=0");
+	await expect(api.neighbors()).rejects.toThrow("neighbors[0].xp");
+});

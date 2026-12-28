@@ -47,7 +47,7 @@ def picture(name):
 		config = get_game_config()
 		_pictures.update({str(goal[key]): _GOALS for goal in config["goals"] for key in ("image", "characters")})
 		_pictures.update({name: _GOALS for name in os.listdir(_GOALS) if name.startswith(("quest_", "quests_manager_img_", "quests_island_manager_img_", "SURVIVAL_", "magic_", "prev_magic_")) and name.endswith(".jpg")})
-		_pictures.update(dict.fromkeys(("TESORO.jpg", "mago_altar.png", "ataque_ganado.jpg", "ataque_perdido.jpg", "aldeana-regalos.png", "townHuman.png", "townTroll.png",	# islands, towns
+		_pictures.update(dict.fromkeys(("TESORO.jpg", "mago_altar.png", "ataque_ganado.jpg", "ataque_perdido.jpg", "aldeana-regalos.png", "townHuman.png", "townTroll.png", "thumbrey.jpg",	# islands, towns
 			"jaulaanimal_SCREEN.jpg", "prisontroll.png", "estatuaesqueletopopup.jpg"), _GOALS))	# quests of trolls
 		_pictures.update({str(pack["img"]): _PACKS for pack in config["unit_packs"]})
 		_pictures.update({str(day["img"]): _DAILY for day in config["daily_bonus"]})

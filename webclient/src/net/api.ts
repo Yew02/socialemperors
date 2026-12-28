@@ -1,6 +1,6 @@
 // Everything that comes from the server.
-import type { Command, CommandResult, Refusal, StartIsland } from "../game/types.ts";
-import { checkAtlas, checkCatalog, checkCollections, checkIslands, checkOpened, checkPlayers, checkResult, checkStart, type KnownKinds } from "./check.ts";
+import type { Command, CommandResult, Refusal, StartIsland, StartVisit } from "../game/types.ts";
+import { checkAtlas, checkCatalog, checkCollections, checkIslands, checkNeighbors, checkOpened, checkPlayers, checkResult, checkStart, type KnownKinds } from "./check.ts";
 import type { Api, CreateApi, NetErrorReason, NetErrorShape } from "./types.ts";
 
 const START_WAITS = [500, 1000, 2000, 4000, 5000, 5000, 5000];	// ms before the attempts 2 - 8
@@ -143,7 +143,7 @@ export const createApi: CreateApi = (options = {}) => {
 	}
 
 	/** Exactly one request, whatever happens: after a failure it is not known if the server did the command. */
-	async function deliver<T extends { readonly ok: boolean }>(from: Session, command: Command | StartIsland, check: (data: unknown, known: KnownKinds) => T): Promise<T | ReturnType<typeof refused>> {
+	async function deliver<T extends { readonly ok: boolean }>(from: Session, command: Command | StartIsland | StartVisit, check: (data: unknown, known: KnownKinds) => T): Promise<T | ReturnType<typeof refused>> {
 		if (from.stopped) return refused(from.stopped);
 		const url = `${root}api/command`;
 		try {
@@ -205,6 +205,9 @@ export const createApi: CreateApi = (options = {}) => {
 
 		islands: () => share(about("islands"),
 			async url => parse(url, await load(url, ASSET_WAITS, {}), checkIslands)),
+
+		neighbors: () => share(about("neighbors"),
+			async url => parse(url, await load(url, ASSET_WAITS, {}), checkNeighbors)),
 
 		catalog: () => share(about("catalog"),
 			async url => parse(url, await load(url, ASSET_WAITS, {}), data => checkCatalog(data, catalogKinds))),

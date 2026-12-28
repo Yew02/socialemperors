@@ -1,0 +1,42 @@
+/* The other villages in the scroll, sizes from FriendsWindow, FriendButtonMC and MenuTabFriendsMC. */
+.ui-allies { position: absolute; left: 0; top: 0; width: 588px; height: 132px; pointer-events: auto; }
+.ui-allies-row { position: absolute; left: 29px; top: 11px; display: flex; gap: 6px; }
+.ui .ui-ally {
+	position: relative; flex: none; width: 82px; height: 113px; display: flex; flex-direction: column; align-items: center; padding: 1px 2px 0; border: 3px solid #fff; border-radius: 6px;
+	background: linear-gradient(90deg, #fff, #e9e4d6 92%, #e2dcca); box-shadow: 4px 5px 0 #6b6a4c66; color: #111;
+}
+.ui .ui-ally:disabled { cursor: default; opacity: 1; }
+.ui-ally:not(:disabled):hover { transform: scale(1.1); z-index: 1; }
+.ui-ally-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 13px/17px "Game Text", var(--other-fonts); }
+.ui-ally-picture { width: 50px; height: 50px; margin-top: 3px; object-fit: contain; }
+.ui-ally-level { position: absolute; right: -6px; top: 10px; width: 30px; height: 29px; display: grid; place-items: center; padding-top: 2px; background: url("./original/star.webp") center / 100% 100%; font: 12px/1 "Game Text", var(--other-fonts); }
+.ui-ally-xp { margin-top: 5px; color: #6f9a86; font: 12px/15px "Game Text", var(--other-fonts); white-space: nowrap; }
+.ui-ally-assist { position: absolute; left: -6px; bottom: -5px; padding-left: 24px; background: url("./original/neighbor-smile.webp") left center / 22px no-repeat; color: #d81e05; font: 13px/23px var(--title); -webkit-text-stroke: 3px #fff; paint-order: stroke fill; white-space: nowrap; }
+.ui .ui-no-ally { background: url("./original/neighbor-none.webp") center / 71px 99px no-repeat, linear-gradient(90deg, #fff, #e9e4d6 92%, #e2dcca); }
+.ui .ui-ally-turn { position: absolute; left: 6px; background: url("./original/neighbor-one.webp") center / 100% 100%; }
+.ui .ui-ally-one { top: 62px; width: 18px; height: 30px; }
+.ui .ui-ally-page { top: 40px; width: 21px; height: 16px; left: 4px; background-image: url("./original/neighbor-page.webp"); }
+.ui .ui-ally-on { left: auto; right: 5px; transform: scaleX(-1); }
+.ui-ally-turn:disabled { opacity: .5; }
+.ui-ally-turn:not(:disabled):hover { filter: brightness(1.2); }
+
+/* PopOverVisitMC */
+.ui-visit { position: absolute; z-index: 4; top: 18px; padding: 9px 11px; border: 2px solid #b69a4e; background: #ecd97a; }
+.ui-visit::before { content: ""; position: absolute; left: -11px; top: 50%; width: 16px; height: 16px; border: solid #b69a4e; border-width: 0 0 2px 2px; background: #ecd97a; transform: translateY(-50%) rotate(45deg); }
+.ui .ui-visit .ui-blue { position: relative; min-width: 96px; }
+
+/* While visiting: GuiMC.topLeft.rayoNeighbour_01 to 05 and bgBar.returnHome */
+.ui-assists { position: absolute; left: 20px; top: 88px; display: grid; gap: 8px; pointer-events: none; }
+.ui-assists i { width: 32px; height: 47px; background: url("./original/assist.webp") center / contain no-repeat; transition: opacity .6s, transform .6s; }
+.ui-assists .ui-used { opacity: 0; transform: scale(1.6); }
+.ui .ui-go-home { position: absolute; z-index: 3; left: 12px; top: -70px; width: 83px; height: 82px; background: url("./original/home.webp") 0 0 / 100% 100%; pointer-events: auto; }
+.ui-go-home:hover { transform: scale(1.06); }
+canvas[data-cursor="assist"] { cursor: pointer; cursor: image-set(url("./original/assist.webp") 2x) 17 50, pointer; }
+
+.ui-helper .ui-ally-picture { display: block; margin: 0 auto; }
+.ui-helper p { text-align: center; }
+
+@media (max-width: 779px) {
+	.ui-allies { position: relative; width: 100%; height: 127px; overflow: auto hidden; background: #f2e48bd9; border-radius: 8px; }
+	.ui-assists i { width: 22px; height: 32px; }
+}

@@ -5,7 +5,7 @@ import { createApi, NetError } from "./net/api.ts";
 import { createRenderer } from "./render/renderer.ts";
 import type { Renderer } from "./render/types.ts";
 import { createUi } from "./ui/ui.ts";
-import type { Command, CommandResult, StartIsland, VillageData, World } from "./game/types.ts";
+import type { Command, CommandResult, StartIsland, StartVisit, VillageData, World } from "./game/types.ts";
 import type { Settings, Ui } from "./ui/types.ts";
 
 declare global { interface Window { game?: { world: World; renderer: Renderer } } }
@@ -27,7 +27,7 @@ async function show(ui: Ui, village: VillageData, begun: number) {
 	leave();
 	let isShown = true;
 	const send = async (command: Command): Promise<CommandResult> => isShown ? api.send(command) : { ok: false, time: null, reason: "takenOver" };
-	const game = world = createWorld(village, { send: village.readOnly ? undefined : send });
+	const game = world = createWorld(village, { send: village.readOnly && !village.visit ? undefined : send });
 	const drawing = renderer = await createRenderer(game, api, root);
 	drawing.setPurse(token => ui.placeOf(token));
 	const disconnect = connectInput(game, drawing);
@@ -71,8 +71,8 @@ async function start(ui: Ui) {
 	await show(ui, await api.open(player === null ? await ui.choosePlayer(players) : player?.id, Number(sessionStorage.getItem(TOWN)) || 0), begun);
 }
 
-/** To an island. The answer: why it is not possible, or null */
-async function depart(order: StartIsland) {
+/** To an island or a neighbor. The answer: why it is not possible, or null */
+async function depart(order: StartIsland | StartVisit) {
 	const begun = performance.now(), result = await api.depart(order);
 	if (!result.ok) return result.reason;
 	ui.showMessage({ type: "loading" });
@@ -80,8 +80,8 @@ async function depart(order: StartIsland) {
 	return null;
 }
 
-/** To a village of the same player, after an island the one from before. */
-function goHome(town = world?.status.towns.current ?? 0) {
+/** To a village of the same player, after an island or a visit the one from before. */
+function goHome(town = world?.status.visit?.home ?? world?.status.towns.current ?? 0) {
 	const player = world?.status.player?.id, begun = performance.now();
 	sessionStorage.setItem(TOWN, String(town));
 	ui.showMessage({ type: "loading" });
@@ -100,6 +100,8 @@ const ui = createUi(root, {
 	loadCatalog: () => api.catalog(),
 	loadCollections: () => api.collections(),
 	loadIslands: () => api.islands(),
+	loadNeighbors: () => api.neighbors(),
+	onVisit: neighbor => depart({ type: "visit", neighbor }),
 	onDepart: depart,
 	onReturn: () => goHome(),
 	onTravel: goHome,

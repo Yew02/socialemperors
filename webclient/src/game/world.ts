@@ -35,7 +35,7 @@ const REPEATED: readonly Order["type"][] = ["train", "hire", "trade", "cancelTra
 const MOST_REPEATED = 10;
 const BOSS_VELOCITY = 2;	// QuestSurvival.spawnEnemies
 /** The player sees what came out of these. */
-const SURPRISES = ["buyPack", "buyOffer", "nest", "forge", "house", "claimDaily", "collect", "buyCollected", "claimCollection", "finishPieces"] as const;
+const SURPRISES = ["buyPack", "buyOffer", "nest", "forge", "house", "claimDaily", "collect", "buyCollected", "claimCollection", "finishPieces", "answerHelper"] as const;
 const MOST_DROPS = 6;	// Token.<init>: if so many lie there, the next ones are picked up at once
 const PIECE = 20, PIECES = 5, SEA = 5;	// tiles of a piece of the ground, pieces in a line, number of the sea
 const COLLECT_DID = 1, COLLECT_DEAD = 1;	// seconds
@@ -546,7 +546,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	}
 
 	/** An order for a thing on the map, if it can get this one. */
-	function orderThing(action: Exclude<Extract<Action, { id: number }>, { type: "forge" | "house" }> & { type: Order["type"] }) {
+	function orderThing(action: Exclude<Extract<Action, { id: number }>, { type: "forge" | "house" | "assist" }> & { type: Order["type"] }) {
 		const thing = things.get(action.id);
 		if (!thing?.server) return;
 		const { kind } = thing, isReady = () => thing.ready !== null && thing.ready <= time();
@@ -774,6 +774,43 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		placing.wait(true);
 	}
 
+	// ---- the village of a neighbor ----
+
+	let helpable: ReadonlySet<number> | null = null;
+	const helping = new Set<number>();	// sent, not answered yet
+
+	function findHelpable() {
+		const wanted = new Set(status.visit?.buildings.map(({ kind, x, y }) => `${kind} ${x} ${y}`));
+		helpable = status.visit && new Set([...things.values()].filter(({ kind, x, y }) => wanted.has(`${kind.id} ${x} ${y}`)).map(({ id }) => id));
+	}
+
+	/** There is no queue on a visit, because nothing else can be done. */
+	function assist(id: number) {
+		const thing = things.get(id);
+		if (!send || !status.visit || !thing?.server || !helpable?.has(id) || helping.has(id)) return;
+		if (closed) return refuse(closed);
+		if (status.visit.left <= helping.size) return refuse("limit");
+		helping.add(id);
+		const { kind, x, y } = thing.server;
+		void send({ type: "assist", item: { kind, x, y } }).then(result => {
+			helping.delete(id);
+			if (result.time !== null) clock = result.time - now();
+			if (!result.ok) {
+				if (FINAL.includes(result.reason)) closed = result.reason;
+				refuse(result.reason);
+			} else {
+				status = { ...status, ...result.status };
+				learn(result.kinds);
+				findHelpable();
+				events.push({ type: "status" });
+				for (const reward of result.got) if ("resource" in reward && reward.resource === "gold") events.push({ type: "collected", thing, gained: { resource: "gold", amount: reward.amount } });
+				if (result.goals.length) events.push({ type: "goals", goals: result.goals });
+				if (result.levels.length) events.push({ type: "levelUp", levels: result.levels });
+			}
+			sendEvents();
+		});
+	}
+
 	// ---- actions ----
 
 	function setTool(next: Tool) {
@@ -909,6 +946,12 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			case "buyCollected":
 				order("buyCollected", null, { collection: action.collection, kind: action.kind });
 				break;
+			case "assist":
+				assist(action.id);
+				break;
+			case "answerHelper":
+				order("answerHelper", null, { id: action.id, accept: action.accept });
+				break;
 			case "claimCollection":
 				order("claimCollection", null, { id: action.collection });
 				break;
@@ -1014,6 +1057,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		if (piece === SEA) grid.add({ kind: { width: PIECE, height: PIECE }, x: (i % PIECES + 1) * PIECE - 1, y: (Math.floor(i / PIECES) + 1) * PIECE - 1 });
 	});
 	for (const item of items) add(item);
+	findHelpable();
 	rehearse(finder);
 	if (arena) begin(arena);
 	events.length = 0;	// nobody can listen yet
@@ -1030,6 +1074,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		get tool() { return tool; },
 		spellbook,
 		get spell() { return spell && { id: spell.id, area: spell.does[spellLevel(spell.id)]?.area ?? 1 }; },
+		get helpable() { return helpable; },
 		get scene() { return bosses.scene; },
 		get survival() { return survival; },
 		time,

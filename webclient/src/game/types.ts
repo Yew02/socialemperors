@@ -218,7 +218,22 @@ export interface Status {
 	readonly magic: { readonly mana: number; readonly learned: Readonly<Record<string, number>> };
 	/** The player is on an island and not in the village, null: in the village */
 	readonly island: Island | null;
+	/** This is the village of a neighbor, null: of the player */
+	readonly visit: Visit | null;
+	/** Who helped in this village and waits for an answer */
+	readonly helpers: readonly Helper[];
 }
+
+/** home: the village of the player to go back to. left: how many buildings can still be helped, buildings: which ones */
+export interface Visit { readonly id: string; readonly name: string; readonly home: number; readonly left: number; readonly buildings: readonly ItemRef[] }
+
+/** Somebody else on this server. count: of buildings */
+export interface Helper { readonly id: string; readonly name: string; readonly picture: string; readonly count: number }
+
+/** Another village. picture: an address. assist: can be helped now */
+export interface Neighbor { readonly id: string; readonly name: string; readonly level: number; readonly xp: number; readonly picture: string; readonly assist: boolean }
+/** Those with the most xp at the end, only the king comes after them. */
+export interface Neighbors { readonly neighbors: readonly Neighbor[] }
 
 /** Friends who came to a building, they are villagers. price: for the next one, 0: nothing */
 interface Friends { readonly hired: number; readonly needed: number; readonly price: Price }
@@ -657,6 +672,10 @@ export type Command =
 	| { readonly type: "leaveIsland" }
 	| { readonly type: "survived"; readonly seconds: number }
 	| { readonly type: "buyLife" }
+	/** Only during a visit */
+	| { readonly type: "assist"; readonly item: ItemRef }
+	/** One of Status.helpers */
+	| { readonly type: "answerHelper"; readonly id: string; readonly accept: boolean }
 	| { readonly type: "buyMana"; readonly resource: "gold" | "cash" }
 	| { readonly type: "learnSpell"; readonly id: number; readonly resource: "gold" | "cash" }
 	/** The mana is paid at once, the client calculates what the spell does. */
@@ -664,6 +683,8 @@ export type Command =
 
 /** The answer is another world, so it is not one of the commands of a world. */
 export interface StartIsland { readonly type: "startIsland"; readonly island: string; readonly difficulty: number; readonly army: readonly { readonly kind: number; readonly count: number }[] }
+/** To the village of a neighbor, answered like StartIsland. Commands other than "assist" are refused there. */
+export interface StartVisit { readonly type: "visit"; readonly neighbor: string }
 export type IslandStart = { readonly ok: true; readonly time: Time; readonly village: VillageData } | Extract<CommandResult, { ok: false }>;
 
 export type Refusal =
@@ -748,6 +769,9 @@ export type Action =
 	/** The battle is lost, but not all of the army. */
 	| { readonly type: "leaveIsland" }
 	| { readonly type: "buyLife" }
+	/** A building in the village of a neighbor */
+	| { readonly type: "assist"; readonly id: number }
+	| { readonly type: "answerHelper"; readonly id: string; readonly accept: boolean }
 	/** The nearest selected unit walks to a wild animal and catches it. */
 	| { readonly type: "capture"; readonly id: number }
 	/** Selected units attack an enemy. Healers do nothing. */
@@ -803,7 +827,7 @@ export type GameEvent =
 	/** Finished, their rewards are in the resources already. */
 	| { readonly type: "goals"; readonly goals: readonly Goal[] }
 	/** From packs, offers, nests, the daily reward and the treasure of a quest ("collect"). by: the action */
-	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "forge" | "house" | "claimDaily" | "collect" | "buyCollected" | "claimCollection" | "finishPieces"; readonly rewards: readonly Reward[] }
+	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "forge" | "house" | "claimDaily" | "collect" | "buyCollected" | "claimCollection" | "finishPieces" | "answerHelper"; readonly rewards: readonly Reward[] }
 	/** `from` attacks: its picture is in Thing.animation. With a projectile, `seconds` until it arrives where the target is now. */
 	| { readonly type: "attack"; readonly from: Thing; readonly to: Thing; readonly projectile: string | null; readonly seconds: number }
 	/** The unit at a place of Thing.activity.inside shoots from the building. */
@@ -863,6 +887,8 @@ export interface World {
 	readonly spellbook: Spellbook;
 	/** The one that a click casts, with the tool "magic" */
 	readonly spell: { readonly id: number; readonly area: number } | null;
+	/** Buildings of a neighbor that can be helped, null: not on a visit */
+	readonly helpable: ReadonlySet<number> | null;
 	/** null: the game goes on. Orders to units are ignored during a scene. */
 	readonly scene: Scene | null;
 	/** In a survival arena */

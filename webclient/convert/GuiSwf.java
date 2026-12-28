@@ -6,6 +6,7 @@ import com.jpexs.decompiler.flash.tags.DefineButton2Tag;
 import com.jpexs.decompiler.flash.tags.DefineSpriteTag;
 import com.jpexs.decompiler.flash.tags.base.CharacterTag;
 import com.jpexs.decompiler.flash.tags.base.FontTag;
+import com.jpexs.decompiler.flash.tags.base.ImageTag;
 import com.jpexs.decompiler.flash.tags.base.TextTag;
 import com.jpexs.decompiler.flash.timeline.DepthState;
 import com.jpexs.decompiler.flash.timeline.Frame;
@@ -31,6 +32,7 @@ import javax.imageio.ImageIO;
  *   only=a,#5	leaves out everything else that is directly inside of it
  *   without=a	leaves this out, at any depth
  *   text		with texts, normally they are left out
+ *   bitmap		the class is a bitmap: written as it is, not scaled
  * Writes <out>/<name>.png and prints: name x y width height, in pixels of the game, relative to the origin of the symbol.
  */
 public class GuiSwf {
@@ -77,6 +79,12 @@ public class GuiSwf {
 	}
 
 	static void render(SWF swf, Path out, double scale, String[] part) throws Exception {
+		if (part.length == 3 && part[2].equals("bitmap")) {
+			BufferedImage bitmap = ((ImageTag) swf.getCharacterByClass(part[1])).getImageCached().getBufferedImage();
+			ImageIO.write(bitmap, "png", out.resolve(part[0] + ".png").toFile());
+			System.out.printf("%s 0 0 %d %d%n", part[0], bitmap.getWidth(), bitmap.getHeight());
+			return;
+		}
 		Timeline t = timeline(find(swf, part[1]));
 		int frame = 1;
 		boolean text = false;

@@ -251,6 +251,22 @@ export interface Texts {
 	readonly startBattle: string;
 	readonly back: string;
 	readonly retreat: string;
+	readonly allies: string;
+	readonly addAlly: string;
+	readonly addAllyHint: string;
+	readonly allyBack: string;
+	readonly allyOn: string;
+	readonly alliesBack: string;
+	readonly alliesOn: string;
+	readonly levelWord: string;
+	readonly visit: string;
+	readonly assist: string;
+	readonly backToTown: string;
+	readonly assistsLeft: (count: string) => string;
+	readonly noAssists: string;
+	readonly someAlly: string;
+	readonly wantsToHelp: (count: string) => string;
+	readonly accept: string;
 	readonly selectAll: string;
 	readonly selectSpecials: string;
 	readonly retreatText: string;
@@ -666,6 +682,22 @@ export const zhTW: Texts = {
 	startBattle: "開始戰鬥",
 	back: "返回",
 	retreat: "撤退",
+	allies: "鄰居",
+	addAlly: "新增盟友",
+	addAllyHint: "這個伺服器上的其他村莊都是你的盟友，建立新的村莊就會多一位。",
+	allyBack: "上一位鄰居",
+	allyOn: "下一位鄰居",
+	alliesBack: "上一頁鄰居",
+	alliesOn: "下一頁鄰居",
+	levelWord: "等級",
+	visit: "拜訪",
+	assist: "協助！",
+	backToTown: "回到我的村莊",
+	assistsLeft: count => `還可以協助 ${count} 棟建築`,
+	noAssists: "已經沒有協助次數了，明天再來！",
+	someAlly: "一位盟友",
+	wantsToHelp: count => `想要幫助你！（${count} 棟建築）`,
+	accept: "接受",
 	selectAll: "選取全部單位",
 	selectSpecials: "選取特殊單位和強力單位",
 	retreatText: "確定要結束這場戰鬥嗎？",
@@ -1088,6 +1120,22 @@ export const en: Texts = {
 	startBattle: "Start Battle",
 	back: "Back",
 	retreat: "Withdraw",
+	allies: "Neighbors",
+	addAlly: "Add ally",
+	addAllyHint: "Every other village on this server is your ally. Create a new one to get more.",
+	allyBack: "Previous neighbor",
+	allyOn: "Next neighbor",
+	alliesBack: "Previous neighbors",
+	alliesOn: "Next neighbors",
+	levelWord: "Level",
+	visit: "Visit",
+	assist: "ASSIST!",
+	backToTown: "Back to my town",
+	assistsLeft: count => `${count} assists left`,
+	noAssists: "No more assists available! Come back tomorrow!",
+	someAlly: "An ally",
+	wantsToHelp: count => `Wants to help you! (buildings: ${count})`,
+	accept: "Accept",
 	selectAll: "Select all units",
 	selectSpecials: "Select special and strong units",
 	retreatText: "Do you want to finalize the battle?",

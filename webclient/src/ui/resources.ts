@@ -53,7 +53,7 @@ export function createResourceBar(badge: HTMLElement, onRename: () => void, onCa
 		},
 		show(status: Status) {
 			bar.hidden = status.island !== null;	// islands.ts has another one
-			setText(called, status.towns.list[status.towns.current]?.name || status.player?.name || texts.noName);
+			setText(called, status.towns.list[status.towns.current]?.name || status.visit?.name || status.player?.name || texts.noName);
 			name.disabled = status.readOnly;
 			more.hidden = status.readOnly;
 			name.dataset.tip = texts.house.rename;
@@ -63,7 +63,7 @@ export function createResourceBar(badge: HTMLElement, onRename: () => void, onCa
 			star.dataset.tip = texts.level(texts.number(status.level));
 			const { xp, levelStart, nextLevel } = status;
 			const numbers = [xp, nextLevel ?? 0].map(texts.number) as [string, string];
-			const short = nextLevel === null ? texts.highestLevel : texts.experienceShort(...numbers);
+			const short = status.visit ? status.visit.name : nextLevel === null ? texts.highestLevel : texts.experienceShort(...numbers);
 			const percent = nextLevel === null ? 100 : nextLevel > levelStart ? Math.min(100, Math.max(0, Math.floor((xp - levelStart) / (nextLevel - levelStart) * 100))) : 0;
 			setText(experience, short);
 			experience.classList.toggle("ui-long", short.length > LONG);

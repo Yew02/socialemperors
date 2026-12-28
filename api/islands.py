@@ -111,9 +111,9 @@ def status(village):
 	"""Nothing of the village can be used on an island."""
 	return {**describe.status(village), "training": {}, "storage": [], "unitStorage": None, "land": [{"x": 0, "y": 0, "width": SIZE, "height": SIZE}],
 		"landOffer": None, "market": None, "goals": [], "daily": None, "dragons": None, "monsters": None, "quest": None, "forge": None, "survival": None,
-		"houses": {}, "darts": None}
+		"houses": {}, "darts": None, "helpers": []}
 
-_ONLY_IN_VILLAGE = {"sell": None, "collect": None, "accepts": None, "trains": None, "upgrade": None, "window": None, "worker": False, "home": False, "harvest": False}
+ONLY_IN_VILLAGE = {"sell": None, "collect": None, "accepts": None, "trains": None, "upgrade": None, "window": None, "worker": False, "home": False, "harvest": False}
 
 def describe_island(village, island):
 	"""VillageData"""
@@ -129,7 +129,7 @@ def describe_island(village, island):
 		"spellbook": magic.book(),
 		"time": village.now,
 		"items": items,
-		"kinds": {number: {**kind, **_ONLY_IN_VILLAGE} for number, kind in kinds.items()},
+		"kinds": {number: {**kind, **ONLY_IN_VILLAGE} for number, kind in kinds.items()},
 	}
 
 def run(village, island, command):

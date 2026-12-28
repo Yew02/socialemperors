@@ -11,6 +11,7 @@ import "./rewards.css";
 import "./quest.css";
 import "./islands.css";
 import "./survival.css";
+import "./neighbors.css";
 import { createDeveloperPanel, decimals } from "./developer.ts";
 import { createDialogs } from "./dialog.ts";
 import { openCash } from "./cash.ts";
@@ -21,6 +22,7 @@ import { createGoals } from "./goals.ts";
 import { createMagic } from "./magic.ts";
 import { openLand } from "./land.ts";
 import { openLevelUp } from "./levelUp.ts";
+import { createNeighbors, openHelper } from "./neighbors.ts";
 import { createNews } from "./news.ts";
 import { createNotices } from "./notices.ts";
 import { createPlacementBar } from "./placement.ts";
@@ -123,7 +125,9 @@ export const createUi: CreateUi = (parent, options) => {
 	const islands = createIslands(windows, options, reason => notices.refuse(reason), signal);
 	resources.bar.after(islands.panel, islands.arena.panel);
 	// The scroll at the bottom
-	const dock = element("div", "ui-dock", selection.panel, placement.panel, tools.root, quest.root);
+	const allies = createNeighbors(windows, options, text => notices.say(text), reason => notices.refuse(reason), signal);
+	resources.bar.after(allies.left);
+	const dock = element("div", "ui-dock", allies.panel, allies.home, selection.panel, placement.panel, tools.root, quest.root);
 	dock.hidden = true;
 	bottom.append(status, notices.box, dock);
 
@@ -166,7 +170,7 @@ export const createUi: CreateUi = (parent, options) => {
 		const { status } = game;
 		showResources(game);
 		dock.hidden = false;
-		badge.hidden = !status.readOnly;
+		badge.hidden = !status.readOnly || !!status.visit;
 		goals.update();
 		magic.update();
 		quest.update();
@@ -178,6 +182,7 @@ export const createUi: CreateUi = (parent, options) => {
 		placement.show(game.placement);
 		selection.show();
 		tools.update(game);
+		allies.update(game);
 		if (!inside) return;
 		// What had the focus can be gone, and the keys for the placement are heard in its bar.
 		if (game.placement && !before) placement.panel.focus();
@@ -203,6 +208,7 @@ export const createUi: CreateUi = (parent, options) => {
 		if (event.type === "collected") notices.collect(event.gained);
 		if (event.type === "refused") {
 			if (calling && event.reason === "notFound") notices.say(texts.noWorker);
+			else if (game.status.visit && event.reason === "limit") notices.say(texts.noAssists);
 			else notices.refuse(event.reason, event.resource);
 		}
 		showBottom(game);
@@ -230,6 +236,7 @@ export const createUi: CreateUi = (parent, options) => {
 		world = null;
 		clearTimeout(lifeTimer);
 		lifeTimer = undefined;
+		allies.stop();
 		quest.stop();
 		news.stop();
 		windows.close();
@@ -244,10 +251,11 @@ export const createUi: CreateUi = (parent, options) => {
 	let loaded = false, offered: World | null = null;
 	/** Once for every village, after it was loaded. */
 	function offerDaily() {
-		if (!loaded || !world || world.status.island || offered === world) return;
+		if (!loaded || !world || world.status.island || world.status.visit || offered === world) return;
 		offered = world;
 		news.add(() => openDaily(windows));
 		news.add(quest.introduce);
+		for (const helper of world.status.helpers) news.add(() => openHelper(windows, helper));
 	}
 
 	let timer: ReturnType<typeof setTimeout> | undefined;
@@ -282,6 +290,7 @@ export const createUi: CreateUi = (parent, options) => {
 			selection.attach(game);
 			showStatus(game);
 			showBottom(game);
+			allies.attach();
 			offerDaily();
 		},
 		showStats: developer.show,

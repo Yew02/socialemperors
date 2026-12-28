@@ -2,9 +2,9 @@
 import type { Action, Kind, Thing, World } from "./game/types.ts";
 import type { Pick as Spot, PointerHandler, Renderer } from "./render/types.ts";
 
-type Game = Pick<World, "things" | "selection" | "placement" | "tool" | "scene" | "time" | "dispatch">;
+type Game = Pick<World, "things" | "selection" | "placement" | "tool" | "scene" | "helpable" | "time" | "dispatch">;
 /** What a click would do. ui/tools.css has the pictures. */
-type Cursor = "" | "collect" | "remove" | "box" | "axe" | "pick" | "enter" | "catch" | "attack" | "repair" | "magic";
+type Cursor = "" | "collect" | "remove" | "box" | "axe" | "pick" | "enter" | "catch" | "attack" | "repair" | "magic" | "assist";
 
 const DOUBLE_CLICK = 400;	// ms
 
@@ -41,6 +41,7 @@ export function createPointerHandler(world: Game, now = () => performance.now(),
 	};
 	const cursorFor = (at: Spot): Cursor => {
 		if (world.placement || world.scene) return "";
+		if (world.helpable) return world.helpable.has(thingAt(at)?.id ?? -1) ? "assist" : "";
 		if (world.tool !== "select") return world.tool;
 		const thing = thingAt(at), use = thing && !isReady(thing) && useOf(thing);
 		if (!use) return "";
@@ -63,6 +64,11 @@ export function createPointerHandler(world: Game, now = () => performance.now(),
 		click(at, { shift, ctrl }) {
 			if (world.scene) return;	// everything stands still
 			if (pickUp(at)) return;	// a finger does not hover
+			if (world.helpable) {	// nothing else can be done in the village of a neighbor
+				const id = thingAt(at)?.id;
+				if (id !== undefined && world.helpable.has(id)) world.dispatch({ type: "assist", id });
+				return;
+			}
 			const { x, y } = at;
 			if (world.placement) {
 				world.dispatch({ type: "place", x, y });
@@ -96,7 +102,7 @@ export function createPointerHandler(world: Game, now = () => performance.now(),
 			}
 		},
 		box(ids, { ctrl }) {
-			if (world.placement || world.scene) return;
+			if (world.placement || world.scene || world.helpable) return;
 			if (world.tool !== "select") world.dispatch({ type: "tool", tool: "select" });
 			const chosen = ids.filter(id => !world.things.get(id)?.enemy);
 			world.dispatch({ type: "select", ids: chosen, add: ctrl });
@@ -114,7 +120,7 @@ export function createPointerHandler(world: Game, now = () => performance.now(),
 			if (world.placement && (world.placement.x !== x || world.placement.y !== y)) world.dispatch({ type: "place", x, y });
 		},
 		alternate(at) {
-			if (world.scene) return;
+			if (world.scene || world.helpable) return;
 			const thing = thingAt(at), use = thing && useOf(thing);
 			if (world.placement) world.dispatch({ type: "cancel" });
 			else if (world.tool !== "select") world.dispatch({ type: "tool", tool: "select" });
@@ -137,7 +143,7 @@ export function connectInput(world: World, renderer: Renderer): () => void {
 	const handler = createPointerHandler(world, undefined, cursor => { renderer.canvas.dataset.cursor = cursor; });
 	renderer.setPointerHandler(handler);
 	const stop = world.listen(event => {
-		if (event.type === "selection" || event.type === "tool" || event.type === "placement" || event.type === "scene") handler.refresh();
+		if (event.type === "selection" || event.type === "tool" || event.type === "placement" || event.type === "scene" || event.type === "status" && world.helpable) handler.refresh();
 		else if (event.type === "life" || event.type === "removed") handler.changed(event.thing.id);
 	});
 	window.addEventListener("keydown", event => {

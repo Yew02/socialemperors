@@ -36,6 +36,7 @@ function setup({ selection = [], placement = null, tool = "select" }: { selectio
 		placement,
 		tool,
 		scene: null as Scene | null,
+		helpable: null as ReadonlySet<number> | null,
 		time: () => 100,
 		dispatch: (action: Action) => { actions.push(action); },
 	};
@@ -409,4 +410,16 @@ test("nothing can be done with the mouse while the camera shows something", () =
 	world.scene = world.placement = null;
 	handler.click(at(TROLL), NONE);
 	expect(actions).toEqual([{ type: "attack", id: TROLL }]);
+});
+
+test("in the village of a neighbor a click only helps", () => {
+	const { world, actions, cursors, handler } = setup();
+	world.helpable = new Set([HOUSE]);
+	handler.hover(at(HOUSE));
+	handler.hover(at(MINE));
+	expect(cursors).toEqual(["assist", ""]);
+	for (const id of [HOUSE, MINE, UNIT, null]) handler.click(at(id), NONE);
+	handler.alternate(at(TREE), NONE);
+	handler.box([UNIT], NONE);
+	expect(actions).toEqual([{ type: "assist", id: HOUSE }]);
 });
