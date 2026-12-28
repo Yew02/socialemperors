@@ -199,6 +199,13 @@ test("upgrade", () => {
 	expect(t.button(PANEL, "Upgrade")).toBeUndefined();
 });
 
+test("a building that trains shows both names, and its attack is not in the way", () => {
+	world.put(1, kind({ name: "Castle I", trains: 2, attack: 22 }));
+	world.select(1);
+	expect([t.text(`${PANEL} h2`), t.text(".ui-names strong")]).toEqual(["Castle I", "Knight"]);
+	expect(t.find(`${PANEL} .ui-facts`)).toBeNull();
+});
+
 test("into the storage", () => {
 	world.put(1, kind());
 	world.select(1);
@@ -365,5 +372,5 @@ test("read only: everything can be seen, nothing can be ordered", () => {
 	other.select(2);
 	expect(t.buttons(PANEL).map(one => one.className)).toEqual([]);
 	expect(t.text(".ui-rest")).toBe("03:20");
-	expect(knight.name).toBe(t.text(".ui-trained .ui-title"));
+	expect(knight.name).toBe(t.text(".ui-names strong"));
 });

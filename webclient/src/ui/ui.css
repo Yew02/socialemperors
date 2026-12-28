@@ -69,9 +69,10 @@
 .ui-wealth li { width: 120.5px; height: 32px; padding: 8px 10px 0 48px; background: url("./original/cash-back.webp") 0 0 / 100% 100%; text-align: right; line-height: 17px; }
 .ui-empire { position: relative; flex: none; width: 261px; height: 74px; background: url("./original/banner.webp") 0 0 / 100% 100%; }
 .ui-empire .ui-name {
-	position: absolute; right: 0; top: 5px; width: 131px; height: 35px; padding: 7px 6px 0 9px; overflow: hidden;
-	background: url("./original/nameplate.webp") 0 0 / 100% 100%; font: 15px/20px var(--title); text-align: center; text-overflow: ellipsis; white-space: nowrap;
+	position: absolute; right: 0; top: 5px; width: 131px; height: 35px; padding: 7px 6px 0 9px;
+	background: url("./original/nameplate.webp") 0 0 / 100% 100%; font: 15px/20px var(--title); text-align: center;
 }
+.ui-empire .ui-name span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-empire .ui-name.ui-long { font-size: 11px; }
 .ui-more { animation: ui-more 1s ease-out; }
 .ui-less { animation: ui-less 1s ease-out; }
@@ -84,7 +85,7 @@
 }
 .ui .ui-population[data-tip] { position: absolute; }
 .ui-population.ui-bad { color: #a00000; }
-.ui-population[data-tip]:hover::after { left: auto !important; right: 0; }
+.ui-population[data-tip]:hover::after, .ui-empire .ui-name[data-tip]:hover::after { left: auto !important; right: 0; }
 .ui-badge { position: absolute; right: 112px; top: 42px; z-index: 1; }
 .ui-badge summary {
 	width: 122px; height: 32px; display: grid; place-items: center; list-style: none; cursor: pointer;
@@ -112,7 +113,7 @@
 .ui .ui-add { width: 100%; font-size: 12px; }
 
 /* Explanations, like the ones of the original with a blue arrow. */
-.ui [data-tip] { position: relative; }
+:where(.ui [data-tip]) { position: relative; }	/* weaker than the place of the element itself */
 .ui .ui-resources [data-tip], .ui .ui-star { position: absolute; }
 .ui [data-tip]:hover::after, .ui [data-tip]:focus-visible::after {
 	content: attr(data-tip); position: absolute; z-index: 5; left: 8px; top: calc(100% + 4px); width: max-content; max-width: 230px; padding: 4px 9px 4px 21px;
@@ -144,7 +145,13 @@
 }
 @keyframes ui-rise { from { transform: translateY(100%); } }
 .ui .ui-placement:focus-visible { outline: none; box-shadow: none; filter: brightness(1.05); }
-.ui-info-box > .ui-title { grid-column: 1 / -1; color: #4e2f11; font: 13px/16px var(--title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-info-box > .ui-title, .ui-names { grid-column: 1 / -1; min-width: 0; color: #4e2f11; font: 13px/16px var(--title); }
+.ui-info-box .ui-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The unit has its name above its picture, or further right if the one of the building is long. */
+.ui-names { display: flex; gap: 12px; }
+.ui-names > .ui-title { flex: 0 1 auto; font: inherit; }
+.ui-names > h2 { min-width: 92px; }
+.ui-names > strong { text-transform: uppercase; }
 .ui-portrait { position: relative; width: 92px; height: 87.5px; padding: 4px; }
 .ui-portrait::after { content: ""; position: absolute; inset: 0; background: url("./original/portrait.webp") 0 0 / 100% 100%; pointer-events: none; }
 .ui-portrait .ui-thumb { width: 100%; height: 100%; background: #ccc; }

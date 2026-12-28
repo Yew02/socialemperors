@@ -35,7 +35,7 @@ export function trainingPart({ game, id, thing, windows, dispatch, signal, order
 	const box = element("div", "ui-training"), info = withBubble(box, signal);
 	if (kind) info.of(kind, picture);
 	box.append(
-		element("div", "ui-trained", element("strong", "ui-title", kind?.name ?? ""), picture), ...orders ? [train] : [],
+		element("div", "ui-trained", picture), ...orders ? [train] : [],
 		element("div", "ui-orders", ...orders ? [speedUp] : [], reason, line), info.bubble);
 
 	return {

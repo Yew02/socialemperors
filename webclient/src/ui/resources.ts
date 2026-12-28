@@ -17,7 +17,7 @@ function createCounter(resource: Resource) {
 
 /** onRename: the player clicked on the name of the village. */
 export function createResourceBar(badge: HTMLElement, onRename: () => void, signal: AbortSignal) {
-	const name = button("ui-name", signal, onRename), level = element("span", "ui-number"), star = element("span", "ui-star", level);
+	const called = element("span"), name = button("ui-name", signal, onRename, called), level = element("span", "ui-number"), star = element("span", "ui-star", level);
 	const fill = element("span", "ui-fill"), experience = element("span", "ui-xp");
 	const progress = element("div", "ui-progress", fill, experience);
 	progress.setAttribute("role", "progressbar");
@@ -51,7 +51,7 @@ export function createResourceBar(badge: HTMLElement, onRename: () => void, sign
 		},
 		show(status: Status) {
 			bar.hidden = status.island !== null;	// islands.ts has another one
-			setText(name, status.towns.list[status.towns.current]?.name || status.player?.name || texts.noName);
+			setText(called, status.towns.list[status.towns.current]?.name || status.player?.name || texts.noName);
 			name.disabled = status.readOnly;
 			name.dataset.tip = texts.house.rename;
 			name.title = name.textContent;

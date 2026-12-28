@@ -93,7 +93,7 @@ export function createSelectionPanel(windows: Windows) {
 			thing: () => game.things.get(id) ?? first,
 		};
 		const info = element("div", "ui-info"), parts: Part[] = [], beside: Part[] = [];
-		if (kind.unit || kind.attack > 0 && !kind.harvest) info.append(factList(kind));
+		if (kind.unit || kind.attack > 0 && !kind.harvest && kind.trains === null) info.append(factList(kind));
 		if (kind.trains !== null) parts.push(trainingPart(context));
 		else if (!kind.unit) parts.push(productionPart(context));
 		if (kind.window) parts.push(windowPart(context));
@@ -111,9 +111,10 @@ export function createSelectionPanel(windows: Windows) {
 		const tools = toolsPart(context), picture = portrait(kind, context.thing);
 		info.append(...parts.flatMap(({ nodes }) => nodes));
 		const all = [...parts, ...beside, tools, picture];
+		const title = element("h2", "ui-title", kind.name), trained = kind.trains === null ? null : game.kind(kind.trains);
 		return {
 			key,
-			nodes: [element("h2", "ui-title", kind.name), ...picture.nodes,
+			nodes: [trained ? element("div", "ui-names", title, element("strong", "ui-title", trained.name)) : title, ...picture.nodes,
 				element("div", "ui-middle-part", info, ...beside.flatMap(({ nodes }) => nodes)), ...tools.nodes],
 			update() {
 				const delays = all.map(({ update }) => update()).filter(delay => typeof delay === "number");
