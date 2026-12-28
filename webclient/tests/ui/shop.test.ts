@@ -8,7 +8,7 @@ let t: ReturnType<typeof setup>, world: FakeWorld;
 const settle = () => new Promise(resolve => setTimeout(resolve));
 
 function start(loadCatalog: () => Promise<readonly CatalogEntry[]>) {
-	t = setup({ loadCatalog: async () => ({ entries: await loadCatalog(), packs: [], offers: [], kinds: {} }) });
+	t = setup({ loadCatalog: async () => ({ entries: await loadCatalog(), limitedDays: 2, packs: [], offers: [], kinds: {} }) });
 	world = fakeWorld();
 	t.ui.attach(world);
 	t.dispatch.mockImplementation(action => { if (action.type === "startBuilding") world.place({ kind: action.kind }); });
@@ -31,7 +31,7 @@ test("cards", async () => {
 		entry({ price: { resource: "cash", amount: 0 } }),
 	);
 	expect(t.dialog()!.getAttribute("aria-modal")).toBe("true");
-	expect(cards().map(card => card.textContent)).toEqual([`${EVIL}COST: 12,500 `, "Mill ICOST: Free "]);
+	expect(cards().map(card => card.textContent)).toEqual([`${EVIL}XP GAINED: 3 expCOST: 12,500 `, "Mill IXP GAINED: 3 expCOST: Free "]);
 	expect(cards()[0]!.querySelector<HTMLImageElement>(".ui-price img")!.alt).toBe("gold");
 	const pictures = [...t.parent.querySelectorAll<HTMLImageElement>(".ui-cards .ui-thumb img")];
 	expect(pictures.map(img => [img.getAttribute("src"), img.loading])).toEqual([["thumbs/mill.jpg", "lazy"], ["thumbs/mill.jpg", "lazy"]]);
@@ -62,23 +62,24 @@ test("choosing one closes the shop and starts to build", async () => {
 });
 
 test("categories", async () => {
-	await open(entry({ category: "decorations", kind: kind({ name: "Tree" }) }), entry(), entry({ category: "other", kind: kind({ name: "Nest" }) }));
+	await open(entry({ shelf: "decorations", group: "trees", kind: kind({ name: "Tree" }) }), entry(), entry({ shelf: "wonders", group: "wonders", kind: kind({ name: "Nest" }) }));
 	expect(tabs().map(tab => [tab.textContent, tab.getAttribute("aria-selected"), tab.tabIndex]))
-		.toEqual([["Buildings", "true", 0], ["Decorations", "false", -1], ["Wonders", "false", -1], ["Storage", "false", -1]]);
+		.toEqual([["Buildings", "true", 0], ["Decorations", "false", -1], ["Expand", "false", -1], ["Storage", "false", -1], ["Wonders", "false", -1]]);
 	expect(document.activeElement).toBe(tabs()[0]);
 	tabs()[1]!.click();
 	expect(cards().map(card => card.querySelector(".ui-name")!.textContent)).toEqual(["Tree"]);
 	tabs()[1]!.focus();
 	press(tabs()[1]!, "ArrowRight");
-	expect(document.activeElement).toBe(tabs()[2]);
-	expect(t.find("[role=tabpanel]")!.textContent).toContain("Nest");
+	expect(document.activeElement).toBe(tabs()[2]);	// opens another window, only with a click
+	expect(t.find("[role=tabpanel]")!.textContent).toContain("Tree");
 	press(tabs()[2]!, "ArrowRight");
-	expect(document.activeElement).toBe(tabs()[3]);
 	expect(t.find("[role=tabpanel]")!.textContent).toBe("Your storage is empty.");
 	press(tabs()[3]!, "ArrowRight");
+	expect(document.activeElement).toBe(tabs()[4]);
+	expect(t.find("[role=tabpanel]")!.textContent).toContain("Nest");
+	press(tabs()[4]!, "ArrowRight");
 	expect(document.activeElement).toBe(tabs()[0]);
 	press(tabs()[0]!, "End");
-	press(tabs()[3]!, "ArrowLeft");
 
 	t.find(".ui-shop .ui-close")!.click();
 	t.find(".ui-build")!.click();
@@ -149,13 +150,13 @@ test("nothing reaches the game below", async () => {
 });
 
 test("hundreds of entries: only the open category is built", async () => {
-	await open(...Array.from({ length: 600 }, (_, i) => entry({ category: i % 2 ? "houses" : "other" })));
+	await open(...Array.from({ length: 600 }, (_, i) => entry(i % 2 ? {} : { shelf: "wonders", group: "wonders" })));
 	expect(cards()).toHaveLength(300);
 });
 
 test("the kinds of buildings share a tab and can be shown alone", async () => {
-	const named = (name: string, category: CatalogEntry["category"]) => entry({ category, kind: kind({ name }) });
-	await open(named("House", "houses"), named("Mill", "resources"), named("Church", "village"), named("Tower", "defense"));
+	const named = (name: string, group: CatalogEntry["group"], shelf: CatalogEntry["shelf"] = "buildings") => entry({ shelf, group, kind: kind({ name }) });
+	await open(named("House", "houses"), named("Mill", "resources"), named("Church", "village"), named("Tower", "turrets", "defense"));
 	const names = () => cards().map(card => card.querySelector(".ui-name")!.textContent);
 	const pills = () => t.buttons(".ui-pills").map(pill => `${pill.textContent} ${pill.getAttribute("aria-pressed")}`);
 	expect(names()).toEqual(["House", "Mill", "Church"]);
@@ -166,19 +167,45 @@ test("the kinds of buildings share a tab and can be shown alone", async () => {
 	expect(names()).toEqual(["Mill"]);
 	expect(document.activeElement!.textContent).toBe("Resources");
 	tabs()[1]!.click();
-	expect([names(), pills()]).toEqual([["Tower"], []]);
+	expect([names(), pills()]).toEqual([["Tower"], ["All true", "Turrets false"]]);
 	tabs()[0]!.click();
 	expect(names()).toHaveLength(3);
 });
 
+test("news: limited things only there, new ones and those for cash also on their shelf", async () => {
+	const named = (name: string, part: Partial<CatalogEntry>) => entry({ kind: kind({ name }), ...part });
+	await open(named("House", {}), named("Hut", { isNew: true }), named("Villa", { price: { resource: "cash", amount: 5 } }), named("Pagoda", { shelf: "news", group: "limited", isNew: true }));
+	const names = () => cards().map(card => card.querySelector(".ui-name")!.textContent);
+	expect(names()).toEqual(["House", "Hut", "Villa"]);
+	expect(cards()[1]!.querySelector(".ui-new")!.textContent).toBe("NEW");
+	tabs()[0]!.click();
+	expect(names()).toEqual(["Hut", "Villa", "Pagoda"]);
+	expect(t.buttons(".ui-pills").map(pill => pill.textContent)).toEqual(["All", "Limited Edition", "New", "Specials"]);
+	t.button(".ui-pills", "Limited")!.click();
+	expect(names()).toEqual(["Pagoda"]);
+	expect(cards()[0]!.querySelector(".ui-limited")!.textContent).toBe("LIMITED 2 DAYS LEFT");
+});
+
+test("Expand opens the window for land", async () => {
+	await open(entry());
+	t.button("[role=tablist]", "Expand")!.click();
+	expect(t.find(".ui-shop")).toBeNull();
+	expect(t.find(".ui-land")).not.toBeNull();
+});
+
 test("details of a card, also with the keyboard and when it can not be bought", async () => {
-	await open(entry({ level: 50, left: 2 }), entry({ kind: kind({ name: "Tower", collect: null, attack: 7 }) }));
+	const info = { text: "Defensive structure", facts: [{ fact: "life", value: 1200 }, { fact: "time", value: 21600 }, { fact: "discount", value: 10 }], trains: null, note: "Burns" } as const;
+	await open(entry({ level: 50, left: 2 }), entry({ kind: kind({ name: "Tower" }), info }), entry({ kind: kind({ name: "Barracks" }), info: { text: "", facts: [], trains: { kind: 2, facts: [{ fact: "life", value: 90 }] }, note: "" } }));
 	expect(t.text("[role=tooltip]")).toBeNull();
 	cards()[0]!.focus();
 	expect(document.activeElement).toBe(cards()[0]);
-	expect(t.text("[role=tooltip]")).toBe("Mill IEarns:250 Timer6 hLife1,200Size2x3Available2");
+	expect(t.text("[role=tooltip]")).toBe("Available: 2");
 	cards()[1]!.querySelector(".ui-name")!.dispatchEvent(new Event("pointerover", { bubbles: true }));
-	expect(t.text("[role=tooltip]")).toBe("TowerLife1,200Attack Damage7 Attack Delay30 Attack Range1 Size2x3");
+	expect(t.text("[role=tooltip]")).toBe("Defensive structure 1,200Timer 6 h 10%Burns");
+	expect(t.find<HTMLImageElement>("[role=tooltip] img")!.alt).toBe("Life");
+	cards()[2]!.dispatchEvent(new Event("pointerover", { bubbles: true }));
+	expect(t.text("[role=tooltip]")).toBe("Allows you to train:Knight 90");
+	expect(t.find("[role=tooltip] .ui-thumb img")!.getAttribute("src")).toBe("figures/knight.webp");
 	t.find(".ui-cards")!.dispatchEvent(new Event("pointerleave"));
 	expect(t.text("[role=tooltip]")).toBeNull();
 });

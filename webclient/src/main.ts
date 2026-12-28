@@ -104,6 +104,7 @@ const ui = createUi(root, {
 	onReturn: () => goHome(),
 	onTravel: goHome,
 	thumbnail: image => api.thumbnail(image),
+	figure: image => api.figure(image),
 	picture: name => api.picture(name),
 	look: (x, y) => renderer?.look(x, y),
 	onReload: () => location.reload(),

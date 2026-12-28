@@ -40,6 +40,11 @@ import decorations from "./original/tab-decorations.webp";
 import defense from "./original/tab-defense.webp";
 import storage from "./original/tab-storage.webp";
 import wonders from "./original/tab-wonders.webp";
+import news from "./original/tab-news.webp";
+import expand from "./original/tab-expand.webp";
+import heart from "./original/heart.webp";
+import discount from "./original/discount.webp";
+import healing from "./original/healing.webp";
 import tick from "./original/tick.webp";
 import timer from "./original/timer.webp";
 import unit from "./original/unit.webp";
@@ -50,7 +55,7 @@ import { element } from "./dom.ts";
 import type { Resource, Reward } from "../game/types.ts";
 
 const PICTURES = {
-	gold, wood, stone, food, cash, attack, range, speed, timer, move, rotate, remove, tick, unit,
+	news, expand, heart, discount, healing, gold, wood, stone, food, cash, attack, range, speed, timer, move, rotate, remove, tick, unit,
 	people, place, worker, store, upgrade, buildings, decorations, defense, army, storage, wonders, packs,
 	bonus, done, pointer, collect, mouse, pvp, quests, tourney, towns, sign, gift, quest, pieces,
 } satisfies Record<Resource, string> & Record<string, string>;

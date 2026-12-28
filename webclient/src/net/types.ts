@@ -30,6 +30,8 @@ export interface Api extends AssetSource {
 	collections(): Promise<Collections>;
 	/** For <img src>. */
 	thumbnail(image: string): string;
+	/** The whole unit, only for those that buildings train. */
+	figure(image: string): string;
 	/** The same for the pictures of goals, packs and people. */
 	picture(name: string): string;
 }

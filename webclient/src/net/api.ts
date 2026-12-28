@@ -214,6 +214,8 @@ export const createApi: CreateApi = (options = {}) => {
 
 		picture: name => `${root}api/pictures/${encodeURIComponent(name)}`,
 
+		figure: image => assetUrl(`figure_${image}.webp`),
+
 		thumbnail: image => `${root}api/thumbs/${encodeURIComponent(image)}.jpg`,
 
 		atlas: name => share(assetUrl(name + ".json"), async url => {

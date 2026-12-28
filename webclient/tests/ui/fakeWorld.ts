@@ -18,7 +18,7 @@ export const activity = (part: Partial<Activity> = {}): Activity => ({
 	inside: [], capacity: 0, hours: null, amount: null, started: null, helpers: null, training: null, mix: null, ...part,
 });
 export const entry = (part: Partial<CatalogEntry> = {}): CatalogEntry => ({
-	kind: kind(), price: { resource: "gold", amount: 100 }, level: 1, category: "houses", left: null, ...part,
+	kind: kind(), price: { resource: "gold", amount: 100 }, level: 1, shelf: "buildings", group: "houses", isNew: false, xp: 3, info: { text: "", facts: [], trains: null, note: "" }, left: null, ...part,
 });
 export const STATUS: Status = {
 	player: { id: "7", name: "Arthur" }, readOnly: false, level: 12, xp: 1500, levelStart: 0, nextLevel: 6000,
@@ -76,7 +76,7 @@ export function setup(options: Partial<UiOptions> = {}) {
 	document.body.append(parent);
 	const dispatch = vi.fn<(action: Action) => void>(), onReload = vi.fn<() => void>();
 	const ui = createUi(parent, {
-		dispatch, onReload, onSettings() {}, loadIslands: async () => ({ islands: [], army: [], kinds: {} }), onDepart: async () => null, onReturn() {}, onTravel() {}, loadCatalog: async () => ({ entries: [], packs: [], offers: [], kinds: {} }), loadCollections: async () => ({ collections: [], pieces: [], kinds: {} }), picture: name => `pictures/${name}`, thumbnail: image => `thumbs/${image}.jpg`,
+		dispatch, onReload, onSettings() {}, loadIslands: async () => ({ islands: [], army: [], kinds: {} }), onDepart: async () => null, onReturn() {}, onTravel() {}, figure: (image: string) => `figures/${image}.webp`, loadCatalog: async () => ({ entries: [], limitedDays: 1, packs: [], offers: [], kinds: {} }), loadCollections: async () => ({ collections: [], pieces: [], kinds: {} }), picture: name => `pictures/${name}`, thumbnail: image => `thumbs/${image}.jpg`,
 		storage: { getItem: () => null, setItem() {} }, ...options,
 	});
 	const find = <T extends HTMLElement = HTMLElement>(selector: string) => parent.querySelector<T>(selector);

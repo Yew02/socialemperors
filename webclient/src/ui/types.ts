@@ -38,6 +38,8 @@ export interface UiOptions {
 	/** To another village of the player, by its place in the list */
 	readonly onTravel: (town: number) => void;
 	readonly thumbnail: (image: string) => string;
+	/** The whole unit, only for those that buildings train. */
+	readonly figure: (image: string) => string;
 	/** Pictures of goals, packs and people. */
 	readonly picture: (name: string) => string;
 	/** Moves the camera to a tile. */

@@ -1,7 +1,7 @@
 """Describes a village in the format of the web client, see webclient/API.md. Changes nothing."""
 from get_game_config import get_game_config, get_item_from_id
 
-from api import collections, daily, fights, goals, nests, packs, quests, rules, towns, trophies
+from api import collections, daily, fights, goals, nests, packs, quests, rules, shelves, towns, trophies
 from api.rules import price
 from api.village import MARKET_RESET, MAX_QUEUE, MAX_TRADES
 
@@ -241,42 +241,26 @@ def players(saves):
 		"level": int(save["maps"][0]["level"]),
 	} for save in newest_first(saves)]}
 
-def _category(data):
-	category, subcategory, function = (rules.number(data, key) for key in ("category_id", "subcategory_id", "subcat_functional"))
-	if subcategory == 11 or function == rules.HOUSE:
-		return "houses"
-	if subcategory == 12 or function in (121, 122, 123, 124):
-		return "resources"
-	if category == 2 or function in (211, 221, 222, 231):	# also castles, which train units as well
-		return "defense"
-	if category == 3 or function in (131, 134, 311, 321, 331, 341) or rules.number(data, "trains"):	# 131, 134: upgrades
-		return "army"
-	if category == 1:
-		return "village"
-	if category == 4 or function == 411:
-		return "decorations"
-	return "other"	# wonders
-
 def catalog(save, town, now):
-	"""Also what needs a higher level: at the end of its category, like in the shop of the Flash client."""
+	"""Also what needs a higher level: at the end, like in the shop of the Flash client."""
 	def order(data):
 		level = rules.needed_level(data, save)
 		locked = level > town["level"]
-		return rules.number(data, "category_id"), locked, level if locked else 0, rules.number(data, "display_order")
+		return locked, level if locked else rules.number(data, "display_order")
 
 	entries = [{
 		"kind": {"id": int(data["id"]), **kind(data, town["race"])},
 		"price": {"resource": rules.RESOURCES[data["cost_type"]], "amount": rules.number(data, "cost")},
 		"level": rules.needed_level(data, save),
-		"category": _category(data),
+		**shelves.describe(data),
 		"left": rules.left_to_build(data, town),
 	} for data in sorted((data for data in get_game_config()["items"] if rules.is_in_shop(data, town)), key=order)]
 	surprises, offers = packs.packs(save, town, now), packs.offers()
-	numbers = {unit["kind"] for pack in surprises for unit in pack["units"]}
+	numbers = {unit["kind"] for pack in surprises for unit in pack["units"]} | {entry["info"]["trains"]["kind"] for entry in entries if entry["info"]["trains"]}
 	for offer in offers:
 		numbers |= rewarded_kinds(offer["rewards"]) | {unit["kind"] for unit in offer["surprise"]}
 		numbers.update(kind for choice in offer["choices"] for kind in choice)
-	return {"entries": entries, "packs": surprises, "offers": offers, "kinds": kinds(numbers, town["race"])}
+	return {"entries": entries, "limitedDays": shelves.limited_days(now), "packs": surprises, "offers": offers, "kinds": kinds(numbers, town["race"])}
 
 def unit_collections(save, town):
 	found = collections.describe(save, town)

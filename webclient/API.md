@@ -72,9 +72,13 @@ When a village is opened, trees, stones, gold, animals and enemies come back lik
 
 ## GET catalog?player=<id>&town=<number>
 
-`{"entries": CatalogEntry[], "packs", "offers", "kinds"}`: buildings and decorations that can be bought with `build`, in the order of the shop.
+`{"entries": CatalogEntry[], "limitedDays", "packs", "offers", "kinds"}`: buildings and decorations that can be bought with `build`, in the order of the shop
+(locked ones at the end, by level). `kinds` has everything that the rest only names by number.
 
-Also `packs`, `offers` and the `kinds` they name.
+An entry also says where it is in the shop of the original and what the bubble there tells (`api/shelves.py`): `shelf` (tab), `group` (button under the tabs),
+`isNew`, `xp` for building it, and `info` = `{"text", "facts": [{"fact", "value"}], "trains": {"kind", "facts"} | null, "note"}`. `limitedDays` is for the group `limited`.
+
+`atlas/figure_<image>.webp` is a picture of the whole unit, for all that buildings train (`convert/figures.py`).
 
 ## GET pictures/<name>
 
@@ -152,7 +156,7 @@ The Flash client has the same window (`PopupRaceSelector`), but its newer versio
 
 ## Differences to the Flash client
 
-- Orc buildings (`_ORC_BUILDINGS` in `api/rules.py`) are for sale in the town of the trolls, all the time, and belong to them. The config calls them
+- Orc buildings (`ORC_BUILDINGS` in `api/rules.py`) are for sale in the town of the trolls, all the time, and belong to them. The config calls them
   human, and in the Flash client they are in the shop of the humans when the rotation chooses the orcs. Those that humans have already stay theirs.
 - `Kind.collect` is for one worker and one hour. What was really gained is the difference of the resources.
 - A farm without enough wood refuses with `notEnough`, the Flash client destroys the field.

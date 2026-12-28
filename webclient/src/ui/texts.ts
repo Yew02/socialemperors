@@ -1,6 +1,6 @@
 // Every text the player sees. `texts` at the end is the language that is used.
 // The English ones have the words of the Flash client where it had a text for the same thing.
-import type { CatalogEntry, Refusal, Resource } from "../game/types.ts";
+import type { CatalogEntry, ShopFact, Refusal, Resource } from "../game/types.ts";
 import type { Message } from "./types.ts";
 
 type ErrorReason = Extract<Message, { type: "error" }>["reason"];
@@ -56,9 +56,15 @@ export interface Texts {
 	readonly close: string;
 	readonly cancel: string;
 	readonly build: string;
-	readonly categories: Readonly<Record<CatalogEntry["category"], string>>;
-	/** The tab for houses, resources and village. */
-	readonly buildings: string;
+	readonly shelves: Readonly<Record<CatalogEntry["shelf"], string>>;
+	readonly groups: Readonly<Record<CatalogEntry["group"] | "new" | "special" | "packs", string>>;
+	/** The word for a value in the bubble, for screen readers if there is a picture */
+	readonly facts: Readonly<Record<ShopFact["fact"], string>>;
+	readonly canTrain: string;
+	readonly xpGained: string;
+	readonly exp: (amount: string) => string;
+	readonly isNew: string;
+	readonly limited: (days: string) => string;
 	readonly all: string;
 	readonly previous: string;
 	readonly next: string;
@@ -278,7 +284,6 @@ export interface Texts {
 	readonly openStorage: string;
 	readonly buyAgain: string;
 
-	readonly unitPacks: string;
 	readonly packs: (count: number) => string;
 	readonly packsLeft: (count: string) => string;
 	readonly packUnits: string;
@@ -400,8 +405,21 @@ export const zhTW: Texts = {
 	close: "關閉",
 	cancel: "取消",
 	build: "建造",
-	categories: { houses: "房屋", resources: "資源", village: "村莊", army: "軍事", defense: "防禦", decorations: "裝飾", other: "奇觀" },
-	buildings: "建築",
+	shelves: { news: "新品", buildings: "建築", decorations: "裝飾", defense: "防禦", army: "軍事", wonders: "奇觀" },
+	groups: {
+		houses: "房屋", resources: "資源", village: "雜項", investigation: "研究", turrets: "塔樓", walls: "城牆", castles: "城堡", refuges: "避難所",
+		infantry: "步兵", archers: "弓兵", cavalry: "騎兵", siege: "攻城武器", elite: "特殊", trees: "樹木", flowers: "花卉", flags: "旗幟", statues: "雕像",
+		others: "其他", wonders: "奇觀", limited: "限時商品", new: "新品", special: "特殊商品", packs: "單位包",
+	},
+	facts: {
+		life: "生命", attack: "攻擊", range: "射程", interval: "攻擊間隔", people: "人口", speed: "速度", xp: "經驗", time: "時間", capacity: "容量", discount: "折扣", healing: "治療",
+		gold: "金", wood: "木材", stone: "石頭", food: "食物", cash: "鈔票",
+	},
+	canTrain: "可以訓練：",
+	xpGained: "獲得經驗：",
+	exp: amount => `${amount} 經驗`,
+	isNew: "新",
+	limited: days => `限時 剩 ${days} 天`,
 	all: "全部",
 	previous: "上一頁",
 	next: "下一頁",
@@ -619,7 +637,6 @@ export const zhTW: Texts = {
 	openStorage: "打開倉庫",
 	buyAgain: "再買一次",
 
-	unitPacks: "單位包",
 	packs: count => `${count} 包`,
 	packsLeft: count => `還有 ${count} 包`,
 	packUnits: "裡面可能有：",
@@ -740,8 +757,21 @@ export const en: Texts = {
 	close: "Close",
 	cancel: "Cancel",
 	build: "Build",
-	categories: { houses: "Houses", resources: "Resources", village: "Miscellaneous", army: "Attack", defense: "Defense", decorations: "Decorations", other: "Wonders" },
-	buildings: "Buildings",
+	shelves: { news: "News", buildings: "Buildings", decorations: "Decorations", defense: "Defense", army: "Attack", wonders: "Wonders" },
+	groups: {
+		houses: "Houses", resources: "Resources", village: "Miscellaneous", investigation: "Investigation", turrets: "Turrets", walls: "Walls", castles: "Castles", refuges: "Refuges",
+		infantry: "Infantry", archers: "Archers", cavalry: "Cavalry", siege: "Siege weapons", elite: "Specials", trees: "Trees", flowers: "Flowers", flags: "Flags", statues: "Statues",
+		others: "Others", wonders: "Wonders", limited: "Limited Edition", new: "New", special: "Specials", packs: "Unit Packs",
+	},
+	facts: {
+		life: "Life", attack: "Attack", range: "Range", interval: "Attack Delay", people: "Population", speed: "Speed", xp: "XP", time: "Timer", capacity: "Capacity", discount: "Discount", healing: "Healing",
+		gold: "gold", wood: "wood", stone: "stone", food: "food", cash: "cash",
+	},
+	canTrain: "Allows you to train:",
+	xpGained: "XP GAINED:",
+	exp: amount => `${amount} exp`,
+	isNew: "NEW",
+	limited: days => `LIMITED ${days} DAYS LEFT`,
 	all: "All",
 	previous: "Previous",
 	next: "Next",
@@ -962,7 +992,6 @@ export const en: Texts = {
 	openStorage: "Open storage",
 	buyAgain: "Buy again",
 
-	unitPacks: "Unit Packs",
 	packs: count => count === 1 ? "1 Pack" : `${count} Packs`,
 	packsLeft: count => `${count} left`,
 	packUnits: "What can be inside:",

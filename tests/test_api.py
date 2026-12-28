@@ -157,17 +157,32 @@ class ApiTest(unittest.TestCase):
 	def test_catalog(self):
 		entries = {entry["kind"]["id"]: entry for entry in self.client.get("/web/api/catalog?player=" + self.player).json["entries"]}
 		self.assertEqual(entries[GOLD_MINE]["left"], 1)
-		self.assertEqual(entries[GOLD_MINE]["category"], "resources")
-		self.assertEqual((entries[HOUSE]["left"], entries[HOUSE]["category"]), (14, "houses"))
+		self.assertEqual((entries[GOLD_MINE]["shelf"], entries[GOLD_MINE]["group"]), ("buildings", "resources"))
+		self.assertEqual((entries[HOUSE]["left"], entries[HOUSE]["group"]), (14, "houses"))
 		self.assertEqual(entries[TOWER]["left"], 20)
 		self.assertIsNone(entries[FIELD]["left"])
 		self.assertNotIn(TREE, entries)
 		self.assertNotIn(290, entries)	# for trolls
 		self.assertFalse(any(entry["kind"]["unit"] for entry in entries.values()))
+		for kind, shelf, group in ((38, "army", "infantry"), (41, "army", "archers"), (44, "army", "cavalry"), (48, "army", "siege"),
+				(CASTLE, "defense", "castles"), (TOWER, "defense", "turrets"), (WONDER, "wonders", "wonders")):
+			self.assertEqual((entries[kind]["shelf"], entries[kind]["group"]), (shelf, group), kind)
 		for entry in entries.values():
-			self.assertIn(entry["category"], ("houses", "resources", "village", "army", "defense", "decorations", "other"))
-		for kind, category in ((38, "army"), (41, "army"), (44, "army"), (48, "army"), (24, "army"), (CASTLE, "defense"), (TOWER, "defense"), (WONDER, "other")):
-			self.assertEqual(entries[kind]["category"], category, kind)
+			self.assertEqual(entry["shelf"] == "news", get_item_from_id(entry["kind"]["id"])["category_id"] == "12")
+
+	def test_what_the_shop_says(self):
+		catalog = self.client.get("/web/api/catalog?player=" + self.player).json
+		entries = {entry["kind"]["id"]: entry for entry in catalog["entries"]}
+		self.assertTrue(all(entry["info"]["text"] or entry["info"]["trains"] for entry in entries.values()))
+		barracks = entries[38]
+		self.assertEqual((barracks["xp"], barracks["info"]["text"], barracks["info"]["trains"]), (13, "", {"kind": 509, "facts": [
+			{"fact": fact, "value": value} for fact, value in (("life", 40), ("attack", 8), ("range", 1), ("people", 1), ("interval", 35), ("speed", 3))]}))
+		self.assertEqual(catalog["kinds"]["509"]["name"], "Spearman")
+		self.assertEqual(entries[24]["info"]["note"], "Healers can restore the health of your units")
+		self.assertEqual(entries[HOUSE]["info"]["facts"][0]["fact"], "people")
+		castle = entries[CASTLE]["info"]
+		self.assertEqual((castle["text"], [one["fact"] for one in castle["facts"]], castle["trains"] is None), ("Defensive structure", ["life", "attack", "range", "interval"], False))
+		self.assertIn(catalog["limitedDays"], (1, 2))
 
 	def test_levels(self):
 		levels = [int(level["exp_required"]) for level in server.get_game_config()["levels"]]

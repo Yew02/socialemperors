@@ -27,7 +27,7 @@ const { id: _, ...ghost } = kind({ name: EVIL, image: "ghost", unit: true });
 
 beforeEach(() => {
 	vi.useFakeTimers({ now: 1_800_000_000_000 });
-	catalog = { entries: [entry()], packs: [pack], offers: [offer], kinds: { 99: ghost } };
+	catalog = { limitedDays: 1, entries: [entry()], packs: [pack], offers: [offer], kinds: { 99: ghost } };
 	t = setup({ loadCatalog: async () => catalog });
 	world = fakeWorld({ resources: { ...STATUS.resources, cash: 30 } });
 });
@@ -44,7 +44,8 @@ const open = async () => {
 };
 const openPack = async (i = 0) => {
 	await open();
-	t.find("#ui-tab-packs")!.click();
+	t.find("#ui-tab-news")!.click();
+	t.button(".ui-pills", "Unit Packs")!.click();
 	t.buttons(".ui-cards")[i]!.click();
 };
 
@@ -171,14 +172,15 @@ test("one pack again, and back to the shop", async () => {
 	await openPack();
 	press(t.dialog()!, "Escape");
 	await wait();
-	expect(t.find("#ui-tab-packs")!.getAttribute("aria-selected")).toBe("true");
+	expect(t.button(".ui-pills", "Unit Packs")!.getAttribute("aria-pressed")).toBe("true");
 });
 
 test("packs that can not be bought", async () => {
 	catalog = { ...catalog, packs: [{ ...pack, left: 0, text: "NOT SET UP\nDO NOT BUY" }, { ...pack, id: 5, level: 40, left: null }], offers: [] };
 	t.ui.attach(world);
 	await open();
-	t.find("#ui-tab-packs")!.click();
+	t.find("#ui-tab-news")!.click();
+	t.button(".ui-pills", "Unit Packs")!.click();
 	expect([...t.parent.querySelectorAll(".ui-pack .ui-reason")].map(one => one.textContent)).toEqual(["Limit reached", expect.stringContaining("40")]);
 	expect(t.text(".ui-cards")).not.toContain("SET UP");
 	t.buttons(".ui-cards")[1]!.click();
@@ -189,7 +191,7 @@ test("no tab without packs", async () => {
 	catalog = { ...catalog, packs: [], offers: [] };
 	t.ui.attach(world);
 	await open();
-	expect(t.find("#ui-tab-packs")).toBeNull();
+	expect(t.find("#ui-tab-news")).toBeNull();
 });
 
 test("an offer with a choice", async () => {

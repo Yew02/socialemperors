@@ -84,6 +84,11 @@ PARTS = """
 	tab-defense	TabMC/icon frame=3
 	tab-army	TabMC/icon frame=4
 	tab-storage	TabMC/icon frame=6
+	tab-news	TabMC/icon frame=8
+	heart		InfoButtonStore6bMC/mcVida
+	discount	InfoButtonStore4MC only=#3575
+	healing		InfoButtonStore16MC only=#3591
+	new		BuildButtonLargeMC/newIcon
 	tab-wonders	TabMC/icon frame=7
 	pill		PastillaSubcategoriaMC
 	card		BuildButtonLargeMC only=#3238
@@ -177,6 +182,9 @@ PARTS = """
 	isle-star	PopupLoadingQuestMC/star1 frame=2
 	isle-no-star	PopupLoadingQuestMC/star1 frame=1
 """
+# From an older version: the newer one has the packs in this place
+OLD_SWF = os.path.join(REPO, "assets", "flash", "SocialEmpires1.0.10sec.swf")
+OLD_PARTS = {"tab-expand": "tab-expand	TabMC/icon frame=5"}
 # Pictures the Flash client loads: villagers at work, for the choice of the hours. They are small JPEGs already.
 PHOTOS = {f"{resource}-{n}.jpg": f"collect_{resource[0]}{n}.jpg" for resource in ("gold", "wood", "stone", "food") for n in range(4)}
 
@@ -253,8 +261,8 @@ def write(name, data):
 	with open(os.path.join(RENDER if name in FOR_RENDER else OUT, name), "wb") as f:
 		f.write(data)
 
-def pictures(raw, lines):
-	java(raw, str(SCALE), SWF, lines="\n".join(lines))
+def pictures(raw, lines, swf=SWF):
+	java(raw, str(SCALE), swf, lines="\n".join(lines))
 	for line in lines:
 		name = line.split()[0]
 		write(name + ".webp", webp(os.path.join(raw, name + ".png"), SEAMS.get(name, ()), name in MIRRORED))
@@ -270,12 +278,15 @@ def fonts(raw):
 def main():
 	parts = [line.strip() for line in PARTS.splitlines() if line.strip()]
 	names = sys.argv[1:]
-	unknown = set(names) - {line.split()[0] for line in parts}
+	unknown = set(names) - {line.split()[0] for line in parts} - set(OLD_PARTS)
 	if unknown:
 		sys.exit("Not in PARTS: " + " ".join(sorted(unknown)))
 	os.makedirs(OUT, exist_ok=True)
 	with tempfile.TemporaryDirectory() as raw:
-		pictures(raw, [line for line in parts if not names or line.split()[0] in names])
+		for swf, lines in ((SWF, parts), (OLD_SWF, OLD_PARTS.values())):
+			lines = [line for line in lines if not names or line.split()[0] in names]
+			if lines:
+				pictures(raw, lines, swf)
 		if not names:
 			fonts(raw)
 			loaded()

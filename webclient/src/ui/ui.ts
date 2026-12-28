@@ -104,7 +104,7 @@ export const createUi: CreateUi = (parent, options) => {
 	const shop = createShop(windows, async () => options.loadCatalog(), ({ kind, price }) => {
 		prices.set(kind.id, price);
 		dispatch({ type: "startBuilding", kind });
-	});
+	}, () => openLand(windows), createThumbnails(options.figure, signal));
 	const selection = createSelectionPanel(windows);
 	const placement = createPlacementBar(thumbnail, kind => prices.get(kind.id), dispatch, signal);
 	const notices = createNotices(dialogs, over, options.onReload);

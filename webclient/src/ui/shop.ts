@@ -1,28 +1,37 @@
 // The window with everything that can be built, arranged like the store of the original.
 import { arrowKeys, button, element, setText } from "./dom.ts";
-import { createBubble, rowsOf } from "./facts.ts";
+import { createBubble, introduce, rowsOf, tableOf } from "./facts.ts";
 import { icon } from "./icons.ts";
 import type { Icon } from "./icons.ts";
 import { offerCard, openOffer, openPack, packCard } from "./packs.ts";
 import { RESOURCES } from "./resources.ts";
 import { texts } from "./texts.ts";
+import type { Thumbnail } from "./thumbnail.ts";
 import type { Windows } from "./windows.ts";
 import type { KindOf, Purchase } from "./rewards.ts";
 import type { Catalog, CatalogEntry, Kind, Status, Stored } from "../game/types.ts";
 
-type Category = CatalogEntry["category"];
-interface Shelf { readonly picture: Icon; readonly name: string; readonly categories: readonly Category[]; readonly storage?: boolean; readonly packs?: boolean }
+type Group = keyof typeof texts.groups;
+interface Shelf { readonly picture: Icon; readonly name: string; readonly groups: readonly Group[] }
 
+const shelfOf = (picture: CatalogEntry["shelf"], ...groups: Group[]): Shelf => ({ picture, name: texts.shelves[picture], groups });
+const NEWS = shelfOf("news", "limited", "new", "special", "packs");	// the packs had an own tab in the last version of the original
+const BUILDINGS = shelfOf("buildings", "houses", "resources", "village", "investigation");
+const EXPAND: Shelf = { picture: "expand", name: texts.expand, groups: [] }, STORAGE: Shelf = { picture: "storage", name: texts.storage, groups: [] };
 const SHELVES: readonly Shelf[] = [
-	{ picture: "buildings", name: texts.buildings, categories: ["houses", "resources", "village"] },
-	{ picture: "decorations", name: texts.categories.decorations, categories: ["decorations"] },
-	{ picture: "defense", name: texts.categories.defense, categories: ["defense"] },
-	{ picture: "army", name: texts.categories.army, categories: ["army"] },
-	{ picture: "wonders", name: texts.categories.other, categories: ["other"] },
-	{ picture: "packs", name: texts.unitPacks, categories: [], packs: true },
-	{ picture: "storage", name: texts.storage, categories: [], storage: true },
+	NEWS, BUILDINGS,
+	shelfOf("decorations", "trees", "flowers", "flags", "statues", "others"),
+	shelfOf("defense", "turrets", "walls", "castles", "refuges"),
+	shelfOf("army", "infantry", "archers", "cavalry", "siege", "elite"),
+	EXPAND, STORAGE,
+	shelfOf("wonders", "wonders"),
 ];
-const STORAGE = SHELVES.at(-1)!;
+
+/** The part of a shelf where it is, null: not there. News also has what is new or costs cash on the other shelves. */
+function groupIn(shelf: Shelf, entry: CatalogEntry): Group | null {
+	if (entry.shelf === shelf.picture) return entry.group;
+	return shelf !== NEWS ? null : entry.isNew ? "new" : entry.price.resource === "cash" ? "special" : null;
+}
 
 const COLUMN = 142, WIDE = 289;	// a card (of a pack) and the gap, see shop.css
 
@@ -33,29 +42,30 @@ export function obstacle({ price, level, left }: CatalogEntry, status: Status): 
 	return price.amount > status.resources[price.resource] ? texts.needsMore(texts.resources[price.resource]) : null;
 }
 
-function detailsOf(kind: Kind, left: number | null) {
+/** Of something in the storage */
+function detailsOf(kind: Kind) {
 	const rows: [string, ...(Node | string)[]][] = [], { collect } = kind;
 	if (collect) {
 		rows.push([texts.earns, texts.number(collect.amount), " ", icon(collect.resource, texts.resources[collect.resource])]);
 		rows.push([texts.timer, texts.duration(collect.seconds)]);
 	}
 	const size: typeof rows = kind.unit ? [] : [[texts.sizeLabel, texts.size(kind.width, kind.height)]];
-	return [...rows, ...rowsOf(kind), ...size, ...left === null ? [] : [[texts.leftLabel, texts.number(Math.max(0, left))] as const]];
+	return [...rows, ...rowsOf(kind), ...size];
 }
 
 export function createShop(
-	windows: Windows, load: () => Promise<Catalog>, onChoose: (entry: CatalogEntry) => void,
+	windows: Windows, load: () => Promise<Catalog>, onChoose: (entry: CatalogEntry) => void, onExpand: () => void, figure: Thumbnail,
 ) {
 	const { thumbnail, dispatch } = windows;
 	const status = () => windows.world()?.status;
 	// opened again with the same ones
-	let shelf = SHELVES[0]!;
-	let category: Category | null = null;	// null: all of the shelf
+	let shelf = BUILDINGS;
+	let group: Group | null = null;	// null: all of the shelf
 	let close: (() => void) | null = null;
 	let last: (Purchase & { readonly left: number | null }) | null = null;	// what was bought
 	let updates: (() => void)[] = [];	// of the visible cards
 
-	function card(entry: CatalogEntry, signal: AbortSignal) {
+	function card(entry: CatalogEntry, limitedDays: number, signal: AbortSignal) {
 		const { kind, price } = entry;
 		const reason = element("span", "ui-reason");
 		const result = button("ui-card", signal, () => {
@@ -63,7 +73,9 @@ export function createShop(
 			close?.();
 			onChoose(entry);
 		},
-		element("span", "ui-name", kind.name), thumbnail(kind), reason,
+		element("span", "ui-name", kind.name), thumbnail(kind),
+		...entry.shelf === "news" ? [element("span", "ui-limited", texts.limited(texts.number(limitedDays)))] : entry.isNew ? [element("span", "ui-new", texts.isNew)] : [], reason,
+		element("span", "ui-gain", element("small", "", texts.xpGained), " ", element("span", "ui-number", texts.exp(texts.number(entry.xp)))),
 		element("span", "ui-price", element("small", "", texts.cost), " ",
 			element("span", "ui-number", price.amount > 0 ? texts.number(price.amount) : texts.free), " ", icon(price.resource, texts.resources[price.resource])));
 		result.setAttribute("aria-describedby", "ui-shop-bubble");
@@ -116,18 +128,23 @@ export function createShop(
 		dispatch(purchase.action);
 	};
 
-	function shelves({ entries, packs, offers, kinds }: Catalog, signal: AbortSignal): Node[] {
+	function shelves({ entries, limitedDays, packs, offers, kinds }: Catalog, signal: AbortSignal): Node[] {
 		const kindOf: KindOf = id => windows.world()?.kind(id) ?? (kinds[id] ? { ...kinds[id], id } : null);
 		const stored = () => status()?.storage ?? [];
-		const present = SHELVES.filter(({ categories, storage, packs: units }) => units ? packs.length + offers.length : storage ? entries.length || stored().length : entries.some(entry => categories.includes(entry.category)));
-		if (!present.length) return [element("p", "ui-empty", texts.catalogEmpty)];
+		const surprises = packs.length + offers.length;
+		const present = SHELVES.filter(one => one === STORAGE || one === EXPAND || one === NEWS && surprises || entries.some(entry => groupIn(one, entry)));
+		if (!entries.length && !surprises && !stored().length) return [element("p", "ui-empty", texts.catalogEmpty)];
 
 		const cards = element("div", "ui-cards"), { bubble, show: showBubble, hide: hideBubble } = createBubble();
 		cards.id = "ui-shop-cards";
 		bubble.id = "ui-shop-bubble";
 		cards.setAttribute("role", "tabpanel");
 		const tabs = present.map(one => {
-			const tab = button("ui-tab", signal, () => { category = null; show(one); }, icon(one.picture), element("span", "ui-word", one.name));
+			const tab = button("ui-tab", signal, () => {
+				if (one === EXPAND) { close?.(); return onExpand(); }
+				group = null;
+				show(one);
+			}, icon(one.picture), element("span", "ui-word", one.name));
 			tab.id = `ui-tab-${one.picture}`;
 			tab.setAttribute("role", "tab");
 			tab.setAttribute("aria-controls", cards.id);
@@ -135,10 +152,10 @@ export function createShop(
 		});
 		const bar = element("div", "ui-tabs", ...tabs), pills = element("div", "ui-pills");
 		bar.setAttribute("role", "tablist");
-		arrowKeys(bar, signal, () => tabs, tab => tab.click());
+		arrowKeys(bar, signal, () => tabs, tab => { if (tab !== tabs[present.indexOf(EXPAND)]) tab.click(); });
 
 		const turn = (pages: number) => { 
-			const column = shelf.packs ? WIDE : COLUMN;
+			const column = group === "packs" ? WIDE : COLUMN;
 			cards.scrollLeft += pages * column * Math.max(1, Math.floor((cards.clientWidth + 14) / column));
 		};
 		const previous = button("ui-arrow", signal, () => turn(-1)), next = button("ui-arrow ui-next", signal, () => turn(1));
@@ -154,11 +171,16 @@ export function createShop(
 			if (Math.abs(event.deltaY) > Math.abs(event.deltaX)) cards.scrollBy({ left: event.deltaY, behavior: "instant" });
 		}, { signal, passive: true });
 
-		const details = new Map<Element, Pick<CatalogEntry, "kind" | "left">>();
+		const details = new Map<Element, () => Node[]>();
+		const about = ({ kind, info, left }: CatalogEntry) => () => {
+			const nodes = introduce(info, info.trains && kindOf(info.trains.kind), figure);
+			if (left !== null) nodes.push(element("p", "ui-left", `${texts.leftLabel}: ${texts.number(Math.max(0, left))}`));
+			return nodes.length ? nodes : tableOf(kind.name, detailsOf(kind));
+		};
 		const point = (event: Event) => {
 			const target = event.target instanceof Element ? event.target.closest<HTMLElement>(".ui-card") : null;
 			const entry = target && details.get(target);
-			if (entry) showBubble(entry.kind.name, detailsOf(entry.kind, entry.left), target, cards);
+			if (entry) showBubble(entry(), target, cards);
 			else hideBubble();
 		};
 		for (const type of ["pointerover", "focusin"]) cards.addEventListener(type, point, { signal });
@@ -177,12 +199,12 @@ export function createShop(
 			});
 			cards.setAttribute("aria-labelledby", `ui-tab-${one.picture}`);
 
-			const choices = one.categories.filter(name => entries.some(entry => entry.category === name));
-			if (category && !choices.includes(category)) category = null;
+			const choices = one.groups.filter(name => name === "packs" ? surprises : entries.some(entry => groupIn(one, entry) === name));
+			if (group && !choices.includes(group)) group = null;
 			const again = pills.contains(document.activeElement);
-			pills.replaceChildren(...choices.length > 1 ? [null, ...choices].map(name => {
-				const pill = button("ui-pill", listeners.signal, () => { category = name; show(one); }, name ? texts.categories[name] : texts.all);
-				pill.setAttribute("aria-pressed", String(name === category));
+			pills.replaceChildren(...choices.length ? [null, ...choices].map(name => {
+				const pill = button("ui-pill", listeners.signal, () => { group = name; show(one); }, name ? texts.groups[name] : texts.all);
+				pill.setAttribute("aria-pressed", String(name === group));
 				return pill;
 			}) : []);
 			if (again) pills.querySelector<HTMLElement>("[aria-pressed=true]")?.focus();
@@ -190,9 +212,9 @@ export function createShop(
 			updates = [];
 			details.clear();
 			cards.scrollLeft = 0;
-			cards.classList.toggle("ui-packs", !!one.packs);
+			cards.classList.toggle("ui-packs", group === "packs");
 			hideBubble();
-			if (one.storage) {
+			if (one === STORAGE) {
 				let shown = "";
 				updates.push(() => {
 					const key = JSON.stringify(stored());
@@ -204,14 +226,14 @@ export function createShop(
 						const kind = windows.world()?.kind(one.kind);
 						if (!kind || one.count <= 0) return [];
 						const made = stock(one, kind, listeners.signal);
-						details.set(made, { kind, left: null });
+						details.set(made, () => tableOf(kind.name, detailsOf(kind)));
 						return made;
 					}));
 					if (!cards.children.length) cards.append(element("p", "ui-empty-line", texts.storageEmpty));
 					if (focused) (cards.querySelector("button") ?? tabs[present.indexOf(one)])?.focus();
 					updateArrows();
 				});
-			} else if (one.packs) {
+			} else if (group === "packs") {
 				cards.replaceChildren(...packs.map(pack => {
 					const { card, update } = packCard(windows, pack, listeners.signal, () => openPack(windows, pack, kindOf, buy(pack.left), back));
 					updates.push(() => { const now = status(); if (now) update(now); });
@@ -219,16 +241,17 @@ export function createShop(
 				}), ...offers.map(offer => offerCard(windows, offer, kindOf, listeners.signal, () => openOffer(windows, offer, kindOf, buy(null), back))));
 			} else {
 				cards.replaceChildren(...entries.flatMap(entry => {
-					if (category ? entry.category !== category : !one.categories.includes(entry.category)) return [];
-					const made = card(entry, listeners.signal);
-					details.set(made, entry);
+					const place = groupIn(one, entry);
+					if (!place || group && place !== group) return [];
+					const made = card(entry, limitedDays, listeners.signal);
+					details.set(made, about(entry));
 					return made;
 				}));
 			}
 			update();
 			requestAnimationFrame(() => { if (!signal.aborted) updateArrows(); });	// after the layout
 		}
-		show(present.includes(shelf) ? shelf : present[0]!);
+		show(present.includes(shelf) ? shelf : present.find(one => one !== EXPAND)!);
 		return [bar, pills, previous, cards, next, bubble];
 	}
 
@@ -278,7 +301,7 @@ export function createShop(
 	return {
 		open,
 		/** Takes the place of an open window. */
-		openStorage() { shelf = STORAGE; show(); },
+		openStorage() { shelf = STORAGE; group = null; show(); },
 		/** To buy the same again. */
 		bought(): Purchase | null {
 			if (!last) return null;

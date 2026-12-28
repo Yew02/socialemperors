@@ -1,5 +1,5 @@
 // Checks what the server sends, so that wrong data gives a clear message instead of a crash somewhere else.
-import type { Catalog, CatalogEntry, Collections, CommandResult, IslandStart, Islands, ItemData, Kind, Refusal, Resource, Reward, Status, VillageData, Watch } from "../game/types.ts";
+import type { Catalog, CatalogEntry, Collections, CommandResult, IslandStart, Islands, ItemData, Kind, Refusal, Resource, Reward, Status, VillageData, Watch, ShopFact } from "../game/types.ts";
 import type { AtlasData } from "../render/types.ts";
 import type { Player } from "./types.ts";
 
@@ -10,7 +10,11 @@ const DIRECTIONS = 5;
 const CORE = 3;	// animations that share the first group of pages, see pack_rig() in convert.py
 
 const RESOURCES: readonly Resource[] = ["gold", "wood", "stone", "food", "cash"];
-const CATEGORIES: readonly CatalogEntry["category"][] = ["houses", "resources", "village", "army", "defense", "decorations", "other"];
+const SHELVES: readonly CatalogEntry["shelf"][] = ["news", "buildings", "decorations", "defense", "army", "wonders"];
+const GROUPS: readonly CatalogEntry["group"][] = ["houses", "resources", "village", "investigation", "turrets", "walls", "castles", "refuges", "infantry", "archers",
+	"cavalry", "siege", "elite", "trees", "flowers", "flags", "statues", "others", "wonders", "limited"];
+const FACTS: readonly ShopFact["fact"][] = ["life", "attack", "range", "interval", "people", "speed", "xp", "time", "capacity", "discount", "healing",
+	"gold", "wood", "stone", "food", "cash"];
 const REWARDS: readonly string[] = [...RESOURCES, "xp", "mana", "potions"];
 const ACCEPTS = ["workers", "units"];
 const FIGHTS = ["seeker", "civilian", "tower", "healer"];
@@ -383,13 +387,30 @@ export function checkPlayers(data: unknown): Player[] {
 	return data.players as Player[];
 }
 
+function checkFact(fact: unknown, field: string) {
+	if (!isObject(fact)) wrong(field, "an object");
+	if (!isOneOf(FACTS, fact.fact)) wrong(`${field}.fact`, "a fact");
+	checkNumbers(fact, field, ["value"]);
+}
+
 function checkEntry(entry: unknown, field: string) {
 	if (!isObject(entry)) wrong(field, "an object");
 	checkKind(entry.kind, `${field}.kind`);
 	checkNumbers(entry.kind, `${field}.kind`, ["id"]);
 	checkPrice(entry.price, `${field}.price`);
-	checkNumbers(entry, field, ["level"]);
-	if (!isOneOf(CATEGORIES, entry.category)) wrong(`${field}.category`, "a category");
+	checkNumbers(entry, field, ["level", "xp"]);
+	if (!isOneOf(SHELVES, entry.shelf)) wrong(`${field}.shelf`, "a shelf");
+	if (!isOneOf(GROUPS, entry.group)) wrong(`${field}.group`, "a group");
+	checkFlags(entry, field, ["isNew"]);
+	const { info } = entry, place = `${field}.info`;
+	if (!isObject(info)) wrong(place, "an object");
+	checkTexts(info, place, ["text", "note"]);
+	checkList(info.facts, `${place}.facts`, checkFact);
+	if (info.trains !== null) {
+		if (!isObject(info.trains)) wrong(`${place}.trains`, "an object or null");
+		checkNumbers(info.trains, `${place}.trains`, ["kind"]);
+		checkList(info.trains.facts, `${place}.trains.facts`, checkFact);
+	}
 	checkNullable(entry, field, ["left"]);
 }
 
@@ -419,6 +440,7 @@ function checkOffer(offer: unknown, field: string) {
 export function checkCatalog(data: unknown, known: KnownKinds = new Set()): Catalog {
 	check(isObject(data), "the answer", "an object");
 	checkList(data.entries, "entries", checkEntry);
+	checkNumbers(data, "", ["limitedDays"]);
 	checkList(data.packs, "packs", checkPack);
 	checkList(data.offers, "offers", checkOffer);
 	checkKinds(data.kinds, "kinds", known);

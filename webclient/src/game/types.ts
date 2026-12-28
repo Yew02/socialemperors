@@ -323,11 +323,28 @@ export interface VillageData extends Status {
 	readonly kinds: Readonly<Record<string, Omit<Kind, "id">>>;
 }
 
+export type Group = "houses" | "resources" | "village" | "investigation" | "turrets" | "walls" | "castles" | "refuges" | "infantry" | "archers" | "cavalry" | "siege"
+	| "elite" | "trees" | "flowers" | "flags" | "statues" | "others" | "wonders" | "limited";
+/** time: seconds, discount: percent, interval: ticks of the original */
+export interface ShopFact { readonly fact: "life" | "attack" | "range" | "interval" | "people" | "speed" | "xp" | "time" | "capacity" | "discount" | "healing" | Resource; readonly value: number }
+/** What the bubble in the shop says. text and note can be empty. trains: the unit, shown with its picture */
+export interface ShopInfo {
+	readonly text: string;
+	readonly facts: readonly ShopFact[];
+	readonly trains: { readonly kind: number; readonly facts: readonly ShopFact[] } | null;
+	readonly note: string;
+}
+
 export interface CatalogEntry {
 	readonly kind: Kind;
 	readonly price: Price;
 	readonly level: number;	// that the player needs
-	readonly category: "houses" | "resources" | "village" | "army" | "defense" | "decorations" | "other";
+	/** The tab and the part of it. "news" are those that are only sold for some days, they are in no other. */
+	readonly shelf: "news" | "buildings" | "decorations" | "defense" | "army" | "wonders";
+	readonly group: Group;
+	readonly isNew: boolean;
+	readonly xp: number;
+	readonly info: ShopInfo;
 	/** How many more can be built, null: no limit */
 	readonly left: number | null;
 }
@@ -361,9 +378,11 @@ export interface Offer {
 
 export interface Catalog {
 	readonly entries: readonly CatalogEntry[];
+	/** Until there are others on the shelf "news" */
+	readonly limitedDays: number;
 	readonly packs: readonly Pack[];
 	readonly offers: readonly Offer[];
-	/** Of the numbers in packs and offers. */
+	/** Of the numbers in packs, offers and info. */
 	readonly kinds: VillageData["kinds"];
 }
 

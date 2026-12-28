@@ -5,9 +5,11 @@ import { checkVillage } from "../../src/net/check.ts";
 import { ACTIVITY, broken, change, failure, fieldName, GOAL, json, KIND, NEST, offline, OPENED, setup, status, VILLAGE, WRONG_STATUS } from "./helpers.ts";
 
 const PLAYERS = { players: [{ id: "p1", name: "Ana", level: 7 }, { id: "p2", name: "", level: 1 }] };
-const CATALOG = { entries: [
-	{ kind: { id: 1, ...KIND }, price: { resource: "wood", amount: 50 }, level: 3, category: "houses", left: null },
-	{ kind: { id: 2, ...KIND, sell: null, collect: null, accepts: null, trains: null, upgrade: null, window: null }, price: { resource: "cash", amount: 1 }, level: 1, category: "other", left: 0 },
+const CATALOG = { limitedDays: 2, entries: [
+	{ kind: { id: 1, ...KIND }, price: { resource: "wood", amount: 50 }, level: 3, shelf: "buildings", group: "houses", isNew: false, xp: 3,
+		info: { text: "a", facts: [{ fact: "life", value: 5 }], trains: { kind: 3, facts: [{ fact: "attack", value: 4 }] }, note: "" }, left: null },
+	{ kind: { id: 2, ...KIND, sell: null, collect: null, accepts: null, trains: null, upgrade: null, window: null }, price: { resource: "cash", amount: 1 }, level: 1, shelf: "buildings", group: "houses", isNew: false, xp: 3,
+		info: { text: "a", facts: [{ fact: "life", value: 5 }], trains: { kind: 3, facts: [{ fact: "attack", value: 4 }] }, note: "" }, left: 0 },
 ], packs: [
 	{ id: 1, name: "Box", text: "Surprise", image: "box.jpg", price: { resource: "cash", amount: 9 }, level: 5, left: 3, discounts: [{ count: 5, percent: 10 }], units: [{ kind: 3, chance: 0.5 }] },
 	{ id: 2, name: "", text: "", image: null, price: { resource: "gold", amount: 9 }, level: 1, left: null, discounts: [], units: [] },
@@ -157,7 +159,14 @@ const WRONG: [typeof LOADERS[number]["name"], unknown, string, unknown][] = [
 	["catalog", CATALOG, "entries.0.price.resource", "xp"],
 	["catalog", CATALOG, "entries.0.price.amount", undefined],
 	["catalog", CATALOG, "entries.0.level", null],
-	["catalog", CATALOG, "entries.0.category", "units"],
+	["catalog", CATALOG, "limitedDays", undefined],
+	["catalog", CATALOG, "entries.0.shelf", "units"],
+	["catalog", CATALOG, "entries.0.group", "units"],
+	["catalog", CATALOG, "entries.0.isNew", 1],
+	["catalog", CATALOG, "entries.0.info", null],
+	["catalog", CATALOG, "entries.0.info.note", null],
+	["catalog", CATALOG, "entries.0.info.facts.0.fact", "luck"],
+	["catalog", CATALOG, "entries.0.info.trains.facts.0.value", "4"],
 	["catalog", CATALOG, "entries.0.left", undefined],
 	...([
 		["packs", undefined], ["packs.0", null], ["packs.0.id", "1"], ["packs.0.name", null], ["packs.0.text", undefined], ["packs.0.image", undefined],

@@ -11,7 +11,7 @@ Drawing is done by JPEXS, this removes duplicated pictures and packs the rest. T
 	frames	(RenderSwf.java) a picture of every frame, good for buildings and small units
 	rig		(RigSwf.java) pictures of the parts of a unit and their position in every frame, good for large units
 			and for buildings with long animations
-small.py makes a small still picture of each, for the time until these are loaded.
+small.py makes a small still picture of each, for the time until these are loaded. figures.py makes those for the shop.
 
 SE_CONVERT_TOOLS is the folder with jdk/, ffdec/ (ffdec_lib release) and classes/ (compiled *.java).
 """
@@ -33,6 +33,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 
 from PIL import Image
 
+import figures
 import small
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -497,7 +498,7 @@ def main():
 	finally:
 		shutil.rmtree(raw, ignore_errors=True)
 	print(f"{len(jobs) - failed} converted, {failed} failed")
-	failed += small.update(args.jobs)
+	failed += small.update(args.jobs) + figures.update(args.jobs)
 	return 1 if failed else 0
 
 if __name__ == "__main__":
