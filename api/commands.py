@@ -5,7 +5,7 @@ from constants import Constant
 from engine import add_mana, add_store_item, give_levelup_reward
 from get_game_config import get_game_config, get_item_from_id
 
-from api import arrivals, bonuses, buildings, describe, goals, islands, rules, towns, units
+from api import arrivals, bonuses, buildings, describe, goals, islands, magic, rules, towns, units
 from api.orders import Refused, add, remove
 
 MAX_ITEMS = 5000	# in the list of a command
@@ -45,11 +45,14 @@ _COMMANDS = {
 	"finishPieces": (bonuses.finish_pieces, {"id": int, "buy": bool}),
 	"buyTown": (towns.buy, {"resource": str}),
 	"nest": (bonuses.nest, {"nest": str, "do": str}),
+	"buyMana": (magic.buy_mana, {"resource": str}),
+	"learnSpell": (magic.learn, {"id": int, "resource": str}),
+	"castSpell": (magic.cast, {"id": int}),
 	"startIsland": (None, {"island": str, "difficulty": int, "army": list}),
 	"leaveIsland": (None, {}),
 }
 _CHOICES = {
-	("buyTown", "resource"): {"gold", "cash"},
+	**{(name, "resource"): {"gold", "cash"} for name in ("buyTown", "buyMana", "learnSpell")},
 	("did", "watch"): set(goals.WATCH.values()),
 	("nest", "nest"): {"dragons", "monsters"},
 	("nest", "do"): {"activate", "step", "skip", "take"},
@@ -156,11 +159,14 @@ def run(village, command, known_kinds=()):
 def run_island(village, island, command):
 	"""The same on an island. The village only changes at the end of the battle."""
 	was_over = island.result is not None
-	changes = islands.run(village, island, command)
+	is_magic = command["type"] in magic.COMMANDS and not was_over
+	changes = magic.COMMANDS[command["type"]](village, command) if is_magic else islands.run(village, island, command)
+	if is_magic:
+		island.status = islands.status(village)
 	finished, levels, status = [], [], island.status
 	if island.result is not None and not was_over:
 		finished, _ = goals.update(village)
 		levels = _level_up(village)
 		status = island.status = islands.status(village)
 	return {"status": {**status, "island": island.describe()}, "changes": changes, "levels": levels, "goals": finished, "got": [], "drops": [],
-		"kinds": describe.kinds({kind for level in levels for kind in level["unlocked"]}, village.race)}
+		"kinds": describe.kinds({kind for level in levels for kind in level["unlocked"]} | (magic.kinds(status) if is_magic else set()), village.race)}

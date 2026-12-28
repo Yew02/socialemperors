@@ -1988,6 +1988,55 @@ class ApiTest(unittest.TestCase):
 		self.put(1433, 60, 45)
 		self.assertTrue(next(item["own"] for item in self.open()["items"] if item["kind"] == 1433))
 
+	def test_magic(self):
+		state = self.save["privateState"]
+		village = self.open()
+		book = village["spellbook"]
+		self.assertEqual(village["magic"], {"mana": state["mana"], "learned": {}})
+		self.assertEqual((len(book["spells"]), book["ranks"], book["manaAmount"]), (15, [25, 50], 5))
+		self.assertEqual({key: book["spells"][0][key] for key in ("id", "name", "mana", "level", "prices")}, {
+			"id": 2, "name": "Fire Havoc", "mana": 5, "level": 35, "prices": [{"resource": "gold", "amount": 1000}, {"resource": "cash", "amount": 35}]})
+		for name in ("magic_fire.jpg", "prev_magic_fire.jpg", "mago_altar.png"):
+			self.assertEqual(self.client.get("/web/api/pictures/" + name).status_code, 200)
+
+		self.refused({"type": "castSpell", "id": 2}, "notFound")
+		self.refused({"type": "learnSpell", "id": 1, "resource": "gold"}, "notFound")
+		self.refused({"type": "learnSpell", "id": 2, "resource": "gold"}, "level")
+		self.save["playerInfo"]["cash"] = 50
+		result = self.done({"type": "learnSpell", "id": 2, "resource": "cash"})	# at any level
+		self.assertEqual((result["status"]["magic"], result["status"]["resources"]["cash"]), ({"mana": 5, "learned": {"2": 0}}, 15))
+		self.refused({"type": "learnSpell", "id": 2, "resource": "cash"}, "notAllowed")
+		self.refused({"type": "learnSpell", "id": 6, "resource": "cash"}, "notEnough", "cash")
+		self.assertEqual(self.done({"type": "castSpell", "id": 2})["status"]["magic"], {"mana": 0, "learned": {"2": 1}})
+		self.refused({"type": "castSpell", "id": 2}, "notAllowed")
+
+		self.town.update(level=40, xp=int(get_game_config()["levels"][39]["exp_required"]), coins=45100)
+		result = self.done({"type": "learnSpell", "id": 6, "resource": "gold"})
+		self.assertEqual((result["status"]["magic"]["mana"], result["status"]["resources"]["gold"]), (15, 20100))
+		self.assertEqual(result["kinds"]["630"]["name"], "Summoned Golem")
+		self.assertEqual(self.done({"type": "buyMana", "resource": "gold"})["status"]["magic"]["mana"], 20)
+		self.refused({"type": "buyMana", "resource": "gold"}, "notEnough", "gold")
+		result = self.done({"type": "buyMana", "resource": "cash"})["status"]
+		self.assertEqual((result["magic"]["mana"], result["resources"]["cash"], result["resources"]["gold"]), (25, 14, 100))
+		self.assertIn("630", self.open()["kinds"])
+		self.assertEqual(self.post({"type": "buyMana", "resource": "wood"}).status_code, 400)
+
+	def test_magic_on_an_island(self):
+		"""It is paid at once, also if the battle is lost."""
+		self.save["privateState"].update(mana=12, magics={"2": 3, "6": 0})
+		for n in range(3):
+			self.put(SOLDIER, 40 + n, 50)
+		self.open()
+		village = self.sail()
+		self.assertEqual((village["magic"]["mana"], len(village["spellbook"]["spells"])), (12, 15))
+		self.assertIn("630", village["kinds"])
+		status = self.done({"type": "castSpell", "id": 2})["status"]
+		self.assertEqual((status["magic"], status["storage"], status["island"]["result"]), ({"mana": 7, "learned": {"2": 4, "6": 0}}, [], None))
+		self.refused({"type": "castSpell", "id": 6}, "notAllowed")
+		self.done({"type": "leaveIsland"})
+		self.refused({"type": "castSpell", "id": 2}, "notAllowed")
+		self.assertEqual(self.save["privateState"]["mana"], 7)
+
 	def test_island_from_the_second_town(self):
 		self.trolls()
 		second, first = self.save["maps"][1], copy.deepcopy(self.town)

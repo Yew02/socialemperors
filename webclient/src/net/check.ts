@@ -18,7 +18,7 @@ const FACTS: readonly ShopFact["fact"][] = ["life", "attack", "range", "interval
 const REWARDS: readonly string[] = [...RESOURCES, "xp", "mana", "potions"];
 const ACCEPTS = ["workers", "units"];
 const FIGHTS = ["seeker", "civilian", "tower", "healer"];
-const WINDOWS: readonly Kind["window"][] = ["market", "unitStorage", "dragons", "monsters", "mixer"];
+const WINDOWS: readonly Kind["window"][] = ["market", "unitStorage", "dragons", "monsters", "mixer", "spellbook"];
 const WATCHES: readonly Watch[] = ["zoom", "doubleClick", "box", "repair", "heal", "scorpion", "islands"];
 /** Without "offline": only the client says that. */
 const BEHAVIORS = ["flees", "surrenders", "guarded"];
@@ -247,6 +247,28 @@ function checkTowns(towns: unknown, field: string) {
 	checkList(towns.offer.prices, `${field}.offer.prices`, checkPrice);
 }
 
+function checkMagic(magic: unknown, field: string) {
+	if (!isObject(magic)) wrong(field, "an object");
+	checkNumbers(magic, field, ["mana"]);
+	const { learned } = magic;
+	if (!isObject(learned)) wrong(`${field}.learned`, "an object");
+	checkNumbers(learned, `${field}.learned`, Object.keys(learned));
+}
+
+function checkSpellbook(book: unknown, field: string) {
+	if (!isObject(book)) wrong(field, "an object");
+	checkNumbers(book, field, ["manaAmount"]);
+	checkList(book.ranks, `${field}.ranks`, checkNumber);
+	checkList(book.manaPrices, `${field}.manaPrices`, checkPrice);
+	checkList(book.spells, `${field}.spells`, (spell, name) => {
+		if (!isObject(spell)) wrong(name, "an object");
+		checkNumbers(spell, name, ["id", "mana", "level"]);
+		checkTexts(spell, name, ["name", "text", "image"]);
+		checkList(spell.prices, `${name}.prices`, checkPrice);
+		checkKindNumbers(spell.summons, `${name}.summons`);
+	});
+}
+
 function checkNest(nest: unknown, field: string) {
 	if (nest === null) return;
 	if (!isObject(nest)) wrong(field, "an object");
@@ -302,6 +324,7 @@ function checkStatus(status: Fields, path: string) {
 	checkList(status.goals, `${prefix}goals`, checkGoal);
 	if (status.quest !== null) checkQuest(status.quest, `${prefix}quest`);
 	checkTowns(status.towns, `${prefix}towns`);
+	checkMagic(status.magic, `${prefix}magic`);
 	if (status.island !== null) checkIsland(status.island, `${prefix}island`);
 	if (daily !== null) {
 		if (!isObject(daily)) wrong(`${prefix}daily`, "an object");
@@ -360,6 +383,7 @@ export function checkVillage(data: unknown, known: KnownKinds = new Set()): Vill
 		checkTexts(player, "player", ["id", "name"]);
 	}
 	checkStatus(data, "");
+	checkSpellbook(data.spellbook, "spellbook");
 	checkNumbers(data, "", ["time"]);
 	checkList(data.items, "items", checkItem);
 	checkKinds(data.kinds, "kinds", known);

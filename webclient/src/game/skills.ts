@@ -325,6 +325,8 @@ export class UnitSkills implements Skills {
 		this.limit.value = Math.min(this.limit.value + damage, this.limit.full);
 	}
 
+	fill() { if (this.limit) this.limit.value = this.limit.full; }
+
 	/** PortraitSpecialAttack.clickItem. Returns the words above the unit. */
 	use(number: number | "limit", battle: Battle, isBusy: boolean): { readonly text: string; readonly refused: boolean } | null {
 		if (number === "limit") {

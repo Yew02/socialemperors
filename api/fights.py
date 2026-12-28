@@ -88,6 +88,9 @@ def _fights(data):
 		return "healer"
 	return "civilian" if subcat == Constant.SUBCATFUNC_UNIT_PEASANT or rules.is_animal(data) else "seeker"
 
+# SpellCrack, SpellBlackHole and SpellStoneRain leave these alone
+_SPARED = {Constant.SUBCATFUNC_UNIT_BOSS, rules.TOWN_HALL, Constant.SUBCATFUNC_ACTIVATOR, Constant.SUBCATFUNC_TREASURE}
+
 def fields(data):
 	fights, kind = _fights(data), int(data["id"])
 	reach = rules.number(data, "attack_range")
@@ -102,6 +105,7 @@ def fields(data):
 		"projectile": _projectiles().get(kind, "arrow") if attacks and reach > 1 and fights != "healer" else None,
 		"population": rules.number(data, "population"),
 		"boss": rules.is_unit(data) and rules.subcat(data) == Constant.SUBCATFUNC_UNIT_BOSS,
+		"spared": rules.subcat(data) in _SPARED,
 		"dragon": data.get("groups") == "dragon",	# DragonHunterDelegate.getDragonTarget
 		"summons": sorted({*_SUMMONS.get(kind, ()), *SUMMONS.get(kind, ()), *MINIONS.get(kind, ())}),
 	}

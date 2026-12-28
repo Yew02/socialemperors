@@ -4,7 +4,7 @@ import type { Pick as Spot, PointerHandler, Renderer } from "./render/types.ts";
 
 type Game = Pick<World, "things" | "selection" | "placement" | "tool" | "scene" | "time" | "dispatch">;
 /** What a click would do. ui/tools.css has the pictures. */
-type Cursor = "" | "collect" | "remove" | "box" | "axe" | "pick" | "enter" | "catch" | "attack" | "repair";
+type Cursor = "" | "collect" | "remove" | "box" | "axe" | "pick" | "enter" | "catch" | "attack" | "repair" | "magic";
 
 const DOUBLE_CLICK = 400;	// ms
 
@@ -69,6 +69,7 @@ export function createPointerHandler(world: Game, now = () => performance.now(),
 				world.dispatch({ type: "confirm" });
 				return;
 			}
+			if (world.tool === "magic") return world.dispatch({ type: "cast", x, y });
 			const thing = thingAt(at);
 			if (world.tool === "collect" || world.tool === "remove") {
 				if (!thing) return;

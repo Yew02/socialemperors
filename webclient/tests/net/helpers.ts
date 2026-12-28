@@ -40,6 +40,7 @@ export const STATUS: Omit<Status, "player" | "readOnly"> = {
 	towns: { current: 0, list: [{ race: "humans", level: 7 }], offer: { level: 20, prices: [{ resource: "gold", amount: 100000 }, { resource: "cash", amount: 22 }] } },
 	island: { id: "100000006", name: "Trolls", text: "Kill them", difficulty: 1, terrain: "desert", ground: [5, 1], start: { x: 9, y: 9 }, enemies: 3, gold: 0, xp: 0,
 		result: { won: true, honor: 10, lost: [{ kind: 1, count: 2 }], recovered: 1 } },
+	magic: { mana: 5, learned: { 2: 1 } },
 	dragons: NEST,
 	monsters: structuredClone(NEST),	// change() keeps shared objects shared
 };
@@ -47,6 +48,7 @@ export const VILLAGE: VillageData = {
 	...STATUS,
 	player: { id: "p1", name: "Ana" },
 	readOnly: false,
+	spellbook: { spells: [{ id: 2, name: "Fire", text: "", image: "magic_fire", mana: 5, level: 35, prices: [{ resource: "gold", amount: 9 }], summons: [1] }], ranks: [25, 50], manaPrices: [{ resource: "cash", amount: 1 }], manaAmount: 5 },
 	time: 1000,
 	items: [{ kind: 1, x: 10, y: 20, orientation: 0, ready: 1060, own: true, enemy: false, activity: ACTIVITY }, { kind: 99, x: 5, y: 5, orientation: 1, ready: null, own: true, enemy: false, activity: null }],	// 99 is not in kinds
 	kinds: { 1: KIND },
@@ -118,6 +120,7 @@ export const WRONG_STATUS: readonly (readonly [string, unknown])[] = [
 	["goals", undefined], ["goals.0", null], ...WRONG_GOAL.map(([path, value]) => [`goals.0.${path}`, value] as const),
 	["island", undefined], ["island.id", 6], ["island.terrain", null], ["island.ground", undefined], ["island.ground.1", null], ["island.start", null], ["island.start.x", null],
 	["island.enemies", null], ["island.result", undefined], ["island.result.won", 1], ["island.result.honor", null], ["island.result.lost", null], ["island.result.lost.0.count", null],
+	["magic", undefined], ["magic.mana", "5"], ["magic.learned", null],
 	["daily", undefined], ["daily.days", null], ["daily.days.0", {}], ["daily.days.1.0", 5], ["daily.days.0.0.resource", "luck"], ["daily.days.0.0.amount", null],
 	["daily.days.1.1.kind", "1"], ["daily.days.1.1.count", undefined], ["daily.today", null], ["daily.ready", undefined],
 	...["dragons", "monsters"].flatMap(nest => [[nest, undefined] as const, ...WRONG_NEST.map(([path, value]) => [`${nest}.${path}`, value] as const)]),

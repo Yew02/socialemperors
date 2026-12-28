@@ -80,17 +80,18 @@ public class RenderSwf {
 
 	public static void main(String[] a) throws Exception {
 		Path out = Paths.get(a[0]);
-		int maxStates = Integer.parseInt(a[1]), step = Integer.parseInt(a[2]);
+		String[] states = a[1].split("-");	// "30", or from one on: "10-30"
+		int firstState = states.length > 1 ? Integer.parseInt(states[0]) : 0, maxStates = Integer.parseInt(states[states.length - 1]), step = Integer.parseInt(a[2]);
 		double scale = Double.parseDouble(a[3]);
 		for (int i = 5; i < a.length; i++) {
 			String name = Paths.get(a[i]).getFileName().toString().replaceFirst("\\.swf$", "");
-			try { render(out.resolve(name), name, a[i], maxStates, step, scale, a[4].equals("building")); }
+			try { render(out.resolve(name), name, a[i], firstState, maxStates, step, scale, a[4].equals("building")); }
 			catch (Throwable e) { System.out.println("ERROR " + name + " " + e); e.printStackTrace(); }
 		}
 		System.exit(0);
 	}
 
-	static void render(Path dir, String name, String file, int maxStates, int step, double scale, boolean building) throws Exception {
+	static void render(Path dir, String name, String file, int firstState, int maxStates, int step, double scale, boolean building) throws Exception {
 		long t0 = System.currentTimeMillis();
 		SWF swf;
 		try (InputStream in = new BufferedInputStream(new FileInputStream(file))) { swf = new SWF(in, false); }
@@ -101,7 +102,7 @@ public class RenderSwf {
 		try (PrintWriter meta = new PrintWriter(dir.resolve("frames.txt").toFile())) {
 			meta.println("fps " + swf.frameRate + " step " + step);
 			int states = Math.min(tl.getFrameCount(), maxStates);
-			for (int s = 0; s < states; s++) {
+			for (int s = firstState; s < states; s++) {
 				Timeline drawn = tl;
 				Matrix matrix = new Matrix();
 				RECT area = r;

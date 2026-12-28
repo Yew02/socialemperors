@@ -165,6 +165,16 @@ Only normal attacks, all here:
 2248, 2251, 2254, 2257, 2260, 2276, 2279, 2282, 2285, 2288, 2290, 2293, 2296, 2303, 2306, 2309-2312, 2316, 2319, 2322, 2325, 2328, 2331,
 2334, 2337, 2340, 2342, 2343, 2345, 2348, 2352, 2355, 2358, 2361, 2364, 2367, 2371-2374, 2382, 50031; 608-610 with another animation
 
+## Spells (`core/magic`, `MagicManager`)
+
+- Numbers of all spells are in `src/game/spells.ts`. The second star comes after 25 uses, the third after 50.
+- A click casts the spell around that tile, at once and everywhere. The caster is nobody on the map, so nobody fights back.
+- The area is around the tile. In Flash it is up and left of it for some spells, but the picture is always around it.
+- Fire Havoc: 30 balls in 3 seconds, every third one falls on an enemy. Ultimate Hail hits every thing only once, units with a tenth.
+- Hell Abyss and Black Hole spare what has `Kind.spared`: bosses, town halls, treasures and their activators. So does Ultimate Hail.
+- 2x Range: the unit also looks for enemies as far as it can shoot.
+- Units that a spell calls stay until the village is loaded again, like others that are not known by the server.
+
 ## Buildings
 
 - Towers (211), castles (231), town halls (135, not level I) and the dragon killer (1711) attack every `attack_interval` ticks.

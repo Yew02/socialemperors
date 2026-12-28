@@ -24,7 +24,7 @@ export const STATUS: Status = {
 	player: { id: "7", name: "Arthur" }, readOnly: false, level: 12, xp: 1500, levelStart: 0, nextLevel: 6000,
 	resources: { gold: 1234567, wood: 200, stone: 30, food: 4000, cash: 5 },
 	population: { used: 8, limit: 20 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null,
-	goals: [], daily: null, dragons: null, monsters: null, quest: null, towns: { current: 0, list: [{ race: "humans", level: 1 }], offer: null }, island: null,
+	goals: [], daily: null, dragons: null, monsters: null, quest: null, towns: { current: 0, list: [{ race: "humans", level: 1 }], offer: null }, magic: { mana: 0, learned: {} }, island: null,
 };
 
 /** The parts of a World that are only read can be written here. */
@@ -46,7 +46,7 @@ export function fakeWorld(status: Partial<Status> = {}): FakeWorld {
 	const kinds = new Map([kind(), knight, villager].map(one => [one.id, one]));
 	return {
 		kinds, kind: id => kinds.get(id) ?? null,
-		size: 100, land: [], status: { ...STATUS, ...status }, things, drops: new Map(), selection: new Set(), placement: null, tool: "select", scene: null, listeners,
+		size: 100, land: [], status: { ...STATUS, ...status }, things, drops: new Map(), selection: new Set(), placement: null, tool: "select", spellbook: { spells: [], ranks: [25, 50], manaPrices: [], manaAmount: 5 }, spell: null, scene: null, listeners,
 		time: () => Date.now() / 1000,
 		dispatch: () => { throw new Error("the ui must use options.dispatch"); },
 		update() {},

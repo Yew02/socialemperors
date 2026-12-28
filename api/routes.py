@@ -12,7 +12,7 @@ from daily_bonus import daily_bonus_process
 from engine import timestamp_now
 from get_game_config import config_refresh
 
-from api import arrivals, commands, control, describe, files, islands, towns
+from api import arrivals, commands, control, describe, files, islands, magic, towns
 from api.village import Village
 
 MAX_BODY = 1024 * 1024
@@ -229,6 +229,8 @@ def _start_island(player, village, session, data):
 def _run_island(player, village, session, data):
 	island = session.island.copy()
 	result = commands.run_island(village, island, data)
+	if data["type"] in magic.COMMANDS:
+		sessions.save_session(player)	# this happens in the village at once
 	if island.result is not None:
 		sessions.save_session(player)
 		log.info(f"[WEB] OK: [{village.save['playerInfo']['name']}] -> end of island {island.number}, won: {island.result['won']}")

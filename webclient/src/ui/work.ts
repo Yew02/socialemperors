@@ -5,6 +5,7 @@ import { openHours } from "./hours.ts";
 import { icon } from "./icons.ts";
 import { openMarket } from "./market.ts";
 import { openMixer } from "./mixer.ts";
+import { openSpellbook } from "./magic.ts";
 import { openNest } from "./nest.ts";
 import { isMine, nextSecond } from "./part.ts";
 import { texts } from "./texts.ts";
@@ -118,6 +119,7 @@ export function windowPart({ game, id, thing, windows, signal }: PartContext): P
 		switch (window) {
 			case "market": openMarket(windows); break;
 			case "unitStorage": openUnitStorage(windows); break;
+			case "spellbook": openSpellbook(windows); break;
 			case "mixer": openMixer(windows, id); break;
 			case "dragons": case "monsters": openNest(windows, window); break;
 		}
@@ -128,6 +130,7 @@ export function windowPart({ game, id, thing, windows, signal }: PartContext): P
 		const { status } = game;
 		switch (window) {
 			case "mixer": return thing().activity?.helpers ? null : thing().activity;
+			case "spellbook": return game.status.magic;
 			case null: return null;
 			default: return status[window];
 		}

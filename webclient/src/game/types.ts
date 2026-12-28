@@ -57,6 +57,8 @@ export interface Kind {
 	readonly population: number;
 	/** Can not be thrown, stunned or eaten. */
 	readonly boss: boolean;
+	/** Spells that destroy everything do nothing to it: bosses, town halls, treasures. */
+	readonly spared?: boolean;
 	/** Dragon hunters look for those. */
 	readonly dragon?: boolean;
 	/** Kinds of the units it can call in a fight. */
@@ -80,7 +82,7 @@ export interface Kind {
 	/** Trees and so on: a worker who is sent there brings `collect`, then it disappears. */
 	readonly harvest: boolean;
 	/** Opens a window of the user interface. */
-	readonly window: "market" | "unitStorage" | "dragons" | "monsters" | "mixer" | null;
+	readonly window: "market" | "unitStorage" | "dragons" | "monsters" | "mixer" | "spellbook" | null;
 }
 
 /** What goes on in a building of the player (or in a tree). Changes with the answers of the server. */
@@ -153,7 +155,8 @@ export interface Skills {
 }
 
 /** What can be seen of a special attack for a moment, the renderer has a picture for each. */
-export type Sight = "fire" | "flames" | "diamonds" | "explosion" | "wave" | "hole" | "stone" | "fireArrow" | "boulder" | "tail" | "crack" | `magic${number}`;
+export type Sight = "fire" | "flames" | "diamonds" | "explosion" | "wave" | "hole" | "stone" | "fireArrow" | "boulder" | "tail" | "crack"
+	| "spellFire" | "spellStone" | "spellFrozen" | "spellHeal" | "spellSummon" | "spellPoison" | "spellShield" | "spellEnlarge" | "spellPower" | "spellHole" | `magic${number}`;
 
 // ---- server ----
 
@@ -194,6 +197,8 @@ export interface Status {
 	/** The villages of the player. offer: the second one can be bought, from this level on, for one of the prices. null: nothing more to buy */
 	readonly towns: { readonly current: number; readonly list: readonly { readonly race: "humans" | "trolls"; readonly level: number }[];
 		readonly offer: { readonly level: number; readonly prices: readonly Price[] } | null };
+	/** learned: how often every known spell was used */
+	readonly magic: { readonly mana: number; readonly learned: Readonly<Record<string, number>> };
 	/** The player is on an island and not in the village, null: in the village */
 	readonly island: Island | null;
 }
@@ -316,7 +321,53 @@ export interface Stored { readonly kind: number; readonly count: number; readonl
 /** The player reached a level, the reward is in the resources already. */
 export interface LevelUp { readonly level: number; readonly name: string; readonly reward: Price | null; readonly unlocked: readonly number[] }
 
+/** What a spell does. The numbers are those of its text, not all spells have all of them. */
+export interface SpellRank {
+	/** Tiles in a line, null: it has none */
+	readonly area: number | null;
+	readonly damage?: number;
+	/** Of the fire that goes on burning, all together */
+	readonly burns?: number;
+	/** Again and again: so often */
+	readonly times?: number;
+	readonly seconds?: number;
+	/** Percent less damage */
+	readonly less?: number;
+	readonly heals?: number;
+	/** Also so much later */
+	readonly healsMore?: number;
+	readonly freezes?: number;
+	/** How many others next to it get it too */
+	readonly infects?: number;
+	/** Of the unit that comes */
+	readonly life?: number;
+}
+export interface Spell {
+	readonly id: number;
+	readonly name: string;
+	readonly text: string;
+	/** For the route of pictures: <image>.jpg and prev_<image>.jpg */
+	readonly image: string;
+	readonly mana: number;
+	/** To pay with gold, others can be learned at every level. */
+	readonly level: number;
+	readonly prices: readonly Price[];
+	readonly summons: readonly number[];
+}
+/** What never changes about magic. */
+export interface SpellbookData {
+	/** The easiest one first */
+	readonly spells: readonly Spell[];
+	/** How often a spell has to be used for its second and third star */
+	readonly ranks: readonly number[];
+	readonly manaPrices: readonly Price[];
+	/** For one of these prices */
+	readonly manaAmount: number;
+}
+export interface Spellbook extends SpellbookData { readonly spells: readonly (Spell & { /** Weakest first */ readonly does: readonly SpellRank[] })[] }
+
 export interface VillageData extends Status {
+	readonly spellbook: SpellbookData;
 	readonly time: Time;
 	readonly items: readonly ItemData[];
 	/** Of everything that is named by a number anywhere in the village. */
@@ -464,7 +515,11 @@ export type Command =
 	/** activate: resource says how to pay. step: skip pays to do it before it is ready. take: what hatched goes to the storage. */
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
 	/** Only on an island: a retreat. */
-	| { readonly type: "leaveIsland" };
+	| { readonly type: "leaveIsland" }
+	| { readonly type: "buyMana"; readonly resource: "gold" | "cash" }
+	| { readonly type: "learnSpell"; readonly id: number; readonly resource: "gold" | "cash" }
+	/** The mana is paid at once, the client calculates what the spell does. */
+	| { readonly type: "castSpell"; readonly id: number };
 
 /** The answer is another world, so it is not one of the commands of a world. */
 export interface StartIsland { readonly type: "startIsland"; readonly island: string; readonly difficulty: number; readonly army: readonly { readonly kind: number; readonly count: number }[] }
@@ -517,8 +572,8 @@ export interface Placement {
 	readonly waiting: boolean;
 }
 
-/** collect: whatever the mouse touches; remove: a click sells; box: the next drag draws a selection box */
-export type Tool = "select" | "collect" | "remove" | "box";
+/** collect: whatever the mouse touches; remove: a click sells; box: the next drag draws a selection box; magic: a click casts World.spell */
+export type Tool = "select" | "collect" | "remove" | "box" | "magic";
 
 /** Everything a player (or a test) can do. The other layers have no other way to change the game. */
 export type Action =
@@ -542,6 +597,12 @@ export type Action =
 	| { readonly type: "trade"; readonly resource: Resource; readonly buy: boolean }
 	| { readonly type: "enlargeStorage" | "claimDaily" }
 	| { readonly type: "buyTown"; readonly resource: "gold" | "cash" }
+	| { readonly type: "buyMana"; readonly resource: "gold" | "cash" }
+	| { readonly type: "learnSpell"; readonly spell: number; readonly resource: "gold" | "cash" }
+	/** The tool "magic" for a spell that the player knows and can pay. */
+	| { readonly type: "prepareSpell"; readonly spell: number }
+	/** World.spell, around this tile */
+	| { readonly type: "cast"; readonly x: Tile; readonly y: Tile }
 	/** The battle is lost, but not all of the army. */
 	| { readonly type: "leaveIsland" }
 	/** The nearest selected unit walks to a wild animal and catches it. */
@@ -599,8 +660,9 @@ export type GameEvent =
 	| { readonly type: "throw"; readonly from: Thing; readonly x: Tile; readonly y: Tile; readonly projectile: string; readonly seconds: number }
 	/** Thing.animation is a special one now and begins with its first frame. */
 	| { readonly type: "act"; readonly thing: Thing }
-	/** size: tiles around the middle */
-	| { readonly type: "sight"; readonly sight: Sight; readonly x: Tile; readonly y: Tile; readonly size: number }
+	/** size: tiles around the middle, or times the size of the picture. seconds: for those that are repeated */
+	| { readonly type: "sight"; readonly sight: Sight; readonly x: Tile; readonly y: Tile; readonly size: number; readonly seconds?: number }
+	| { readonly type: "cast"; readonly spell: Spell; readonly x: Tile; readonly y: Tile }
 	/** Words above a unit: the name of a skill, or why it is not possible now. */
 	| { readonly type: "says"; readonly thing: Thing; readonly text: string; readonly refused: boolean }
 	/** amount < 0: damage, > 0: healed or repaired. The life of a guarded boss stays the same. */
@@ -633,6 +695,9 @@ export interface World {
 	readonly selection: ReadonlySet<number>;
 	readonly placement: Placement | null;
 	readonly tool: Tool;
+	readonly spellbook: Spellbook;
+	/** The one that a click casts, with the tool "magic" */
+	readonly spell: { readonly id: number; readonly area: number } | null;
 	/** null: the game goes on. Orders to units are ignored during a scene. */
 	readonly scene: Scene | null;
 	/** Server clock, goes on between answers. */

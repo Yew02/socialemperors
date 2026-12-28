@@ -41,8 +41,8 @@ export interface Battle {
 	throwTo(by: Entity, x: number, y: number, projectile: string, seconds?: number): number;
 	perform(by: Unit, act: Act): void;
 	later(seconds: number, happens: () => void): void;
-	/** A new unit next to a tile, null: there is no place. */
-	summon(by: Unit, kind: number, x: number, y: number): Unit | null;
+	/** A new unit next to a tile, null: there is no place. life: instead of that of its kind */
+	summon(by: Unit, kind: number, x: number, y: number, life?: number): Unit | null;
 	/** How many of this kind (null: all) that it has called are alive */
 	summoned(by: Unit, kind: number | null): number;
 	/** It fights for the side of the other one. seconds null: forever. Returns false for bosses and buildings. */
@@ -57,5 +57,9 @@ export interface Battle {
 	lure(unit: Entity, to: Unit): void;
 	/** Whether it can stand there */
 	hasRoom(unit: Unit, x: number, y: number): boolean;
-	show(sight: Sight, x: number, y: number, size: number): void;
+	/** The LIMIT of a unit can be used at once. */
+	fill(unit: Entity): void;
+	/** Whatever belongs to the player there takes only a part of the damage. area: tiles in a line */
+	shield(x: number, y: number, area: number, takes: number, seconds: number): void;
+	show(sight: Sight, x: number, y: number, size: number, seconds?: number): void;
 }

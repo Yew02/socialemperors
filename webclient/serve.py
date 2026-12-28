@@ -23,7 +23,7 @@ SAVES = os.path.join(REPO, "saves")
 
 sys.path.insert(0, REPO)
 os.chdir(REPO)	# the game config is read from the working directory
-from api import describe, files, rules
+from api import describe, files, magic, rules
 from api.village import Village
 from get_game_config import get_game_config
 
@@ -77,6 +77,11 @@ def late_village(items, has_atlas, units=200, buildings=100, each=3):
 		"daily": None,
 		"dragons": None,
 		"monsters": None,
+		"quest": None,
+		"magic": {"mana": 0, "learned": {}},
+		"spellbook": magic.book(),
+		"towns": {"current": 0, "list": [{"race": "humans", "level": 100}], "offer": None},
+		"island": None,
 		"time": int(time.time()),
 		"land": [{"x": 0, "y": 0, "width": rules.MAP_SIZE, "height": rules.MAP_SIZE}],
 		"items": [{"kind": int(item["id"]), "x": chance.randrange(5, 95), "y": chance.randrange(5, 95), "orientation": 0, "ready": None, "own": True, "activity": None}

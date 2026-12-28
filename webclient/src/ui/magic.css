@@ -1,0 +1,99 @@
+/* The spellbook. Places as in PopupWizardryMC, MagicentryMC, SelectedMagicMC and PopupMagicMC. */
+.ui-mana { display: inline-grid; place-items: center; width: 35px; height: 34.5px; background: url("./original/mana.webp") center / 100% 100% no-repeat; color: #fff; -webkit-text-stroke: 3px #000; paint-order: stroke fill; font: 14px/1 var(--title); }
+
+/* ---- window ---- */
+.ui .ui-spellbook { width: 760px; height: 561px; min-height: 0; max-height: none; padding: 0; border: 0; background: url("./original/spellbook.webp") 0 65px / 760px 496px no-repeat; }
+.ui-spellbook > * { position: absolute; }
+.ui-spellbook .ui-head { position: static; }
+.ui-spellbook .ui-title { position: absolute; left: 297px; top: 0; width: 185.5px; height: 60px; background: url("./original/spell-title.webp") 0 0 / 100% 100%; font-size: 0; }
+.ui .ui-spellbook .ui-close { left: 684px; right: auto; top: 66px; }
+.ui-spell-mana { left: 40px; top: 2px; color: #fff; -webkit-text-stroke: 4px #000; paint-order: stroke fill; font: 16px/24px var(--title); }
+.ui-spellbook > .ui-mana { left: 46px; top: 27px; }
+.ui .ui-buy-mana { left: 88px; top: 29px; min-height: 32px; font: 14px/22px var(--title); }
+.ui-spells { left: 31px; top: 80px; display: grid; grid-template: repeat(3, 141px) / repeat(2, 181px); }
+.ui .ui-spell-entry { position: relative; display: block; width: 150.5px; height: 118px; }
+.ui-spell-entry::before { content: ""; position: absolute; inset: 0 0 auto; height: 113px; background: url("./original/spell-entry.webp") 0 0 / 100% 100%; }
+.ui-spell-photo { position: absolute; left: 47px; top: 11px; width: 56px; height: 56px; }
+.ui-spell-photo img { display: block; width: 100%; height: 100%; }
+.ui-spell-lock { position: absolute; left: 48px; top: -4px; width: 55px; height: 87px; padding-top: 31px; display: none; background: url("./original/spell-lock.webp") 0 0 / 100% 100%; color: #cc2020; -webkit-text-stroke: 3px #fff; paint-order: stroke fill; text-align: center; font: 10px/10px "Game Text", var(--other-fonts); }
+.ui-spell-lock small { display: block; font-size: 10px; width: 48px; margin: 0 auto; }
+.ui-spell-lock b { font-size: 19px; line-height: 20px; }
+.ui-spell-entry[data-state="locked"] .ui-spell-lock { display: block; }
+.ui-spell-name { position: absolute; left: 13px; right: 12px; top: 74px; color: #fff; -webkit-text-stroke: 2px #400; paint-order: stroke fill; font: 13px/20px var(--title); text-align: center; white-space: nowrap; }
+.ui-spell-state { position: absolute; left: 34px; right: 28px; top: 94px; color: #cc3300; -webkit-text-stroke: 2.5px #000; paint-order: stroke fill; font: 11px/16px var(--title); text-align: center; }
+.ui-spell-entry[data-state="learned"] .ui-spell-state { color: #0c0; }
+.ui-spell-entry[data-state="available"] .ui-spell-state { color: #fc0; }
+.ui-spell-entry:hover, .ui-spell-entry[aria-pressed="true"] { filter: drop-shadow(0 0 3px #ffb800); }
+.ui .ui-spellbook > .ui-arrow { left: 3px; top: 254px; }
+.ui .ui-spellbook > .ui-arrow.ui-next { left: 352px; right: auto; }
+.ui-spell-page { left: 100px; width: 210px; top: 474px; color: #a08c3c; font: 12px/16px var(--title); text-align: center; }
+
+.ui-spell { left: 391px; top: 80px; width: 312px; height: 440px; }
+.ui-spell > * { position: absolute; margin: 0; }
+.ui-spell-title { left: 0; width: 290px; top: 0; font: 21px/26px var(--title); text-align: center; }
+.ui .ui-spell-help { position: absolute; left: 264px; top: -4px; width: 22px; color: #ffe100; -webkit-text-stroke: 4px #000; paint-order: stroke fill; font: 28px/32px var(--title); text-align: center; cursor: help; }
+.ui .ui-spell-help::after { left: auto !important; right: 0; -webkit-text-stroke: 0; }
+.ui-spell-large { left: 3px; top: 34px; width: 300px; height: 175px; }
+.ui-spell-large img { display: block; width: 100%; height: 100%; }
+.ui-spell-text { left: 3px; top: 215px; width: 300px; font: 13.5px/16px var(--title); }
+.ui-spell-cost { left: 0; top: 262px; width: 214px; text-align: center; font: 11px/20px var(--title); }
+.ui-spell-cost b { font-size: 14px; }
+.ui-spell-cost .ui-mana { width: 14px; height: 14px; margin-left: 8px; vertical-align: -3px; }
+.ui-spell-ranks { left: 0; top: 284px; width: 312px; padding: 0; list-style: none; font: 10.5px/19.5px var(--title); white-space: nowrap; }
+.ui-spell-ranks li { display: flex; }
+.ui-spell-ranks span { width: 61px; margin-right: 3px; display: flex; justify-content: flex-end; overflow: hidden; color: #ffc400; -webkit-text-stroke: 1.5px #a86a00; paint-order: stroke fill; font-size: 17px; letter-spacing: 3px; }
+.ui-spell-learn, .ui-spell-known { left: 0; top: 343px; width: 300px; }
+.ui-spell-learn h3, .ui-spell-known h3 { margin: 0; text-align: center; font: 14px/20px var(--title); }
+.ui-spell-learn p { display: grid; grid-template-columns: 74px 62px 38px 1fr; align-items: center; height: 31px; margin: 0; font: 14px var(--title); text-align: right; }
+.ui-spell-learn p .ui-icon { width: 28px; margin: 0 0 0 9px; }
+.ui .ui-spell-learn .ui-blue { justify-self: start; min-height: 30px; font: 13px/20px var(--title); }
+.ui-spell-early { display: flex; align-items: center; justify-content: center; gap: 8px; color: #cc2020; font: 12px/12px "Game Text", var(--other-fonts); text-align: center; }
+.ui-spell-early small { width: 52px; font-size: 12px; }
+.ui-spell-early b { font-size: 20px; }
+.ui-spell-known { display: grid; justify-items: center; gap: 2px; }
+.ui-spell-stars { display: flex; gap: 4px; }
+.ui-spell-stars i { width: 27px; height: 27px; background: url("./original/isle-no-star.webp") center / contain no-repeat; }
+.ui-spell-stars i.ui-on { background-image: url("./original/isle-star.webp"); }
+.ui-spell-bar { width: 150px; height: 12px; border: 2px solid #5a3413; border-radius: 7px; overflow: hidden; background: #d9c79c; }
+.ui-spell-bar i { display: block; height: 100%; background: linear-gradient(#8df0ee, #1c9aa8); }
+.ui-spell [hidden], .ui-spell-learn [hidden], .ui-spellbook > [hidden] { display: none !important; }
+
+.ui-mana-shop { width: min(536px, 100%); }
+.ui-mana-body { display: flex; align-items: center; gap: 18px; padding-bottom: 26px; }
+.ui-mana-wizard img { display: block; max-width: 142px; }
+.ui-mana-hint { margin: 6px 0; font: 17px/1.3 var(--title); text-align: center; white-space: pre-line; }
+.ui-mana-hint .ui-mana { vertical-align: middle; }
+.ui-mana-offer { display: grid; grid-template-columns: 34px 66px 22px 40px 1fr; align-items: center; gap: 6px; margin: 8px 0; font: 17px var(--title); }
+.ui-mana-offer .ui-icon { width: 32px; }
+.ui .ui-mana-offer .ui-blue { min-height: 32px; font: 13px/21px var(--title); }
+
+/* ---- the book in the corner ---- */
+.ui-cast { position: absolute; left: 4px; bottom: 0; width: 190px; height: 165px; pointer-events: none; }
+.ui-cast > *, .ui-cast-spells > * { position: absolute; pointer-events: auto; }
+.ui .ui-cast .ui-cast-book { left: 20px; top: 60px; width: 62px; height: 75px; background: url("./original/magic-book.webp") 0 0 / 100% 100%; }
+.ui .ui-cast.ui-open .ui-cast-book { left: 1px; top: 57px; width: 100px; height: 80px; background-image: url("./original/magic-open.webp"); }
+.ui-cast-book:hover { filter: brightness(1.12); }
+.ui .ui-cast .ui-cast-open { left: 7px; top: 136px; width: 84px; min-width: 0; padding: 0; font: 11.5px/18px var(--title); }
+.ui .ui-cast .ui-cast-mana { left: 95px; top: 128px; background: url("./original/mana.webp") center / 100% 100% no-repeat; color: #fff; font: 14px/1 var(--title); }
+.ui-cast .ui-cast-mana::after { -webkit-text-stroke: 0; }
+.ui .ui-cast-spell { width: 51px; height: 52px; padding: 0; }
+.ui-cast-spell img { display: block; width: 51px; height: 51px; border-radius: 6px; box-shadow: 0 0 0 1.5px #fff, 1px 2px 3px 2px #0007; }
+.ui-cast-spell:hover img { filter: brightness(1.15); }
+.ui-cast-spell .ui-mana { position: absolute; right: -7px; bottom: -6px; width: 21px; height: 21px; font-size: 11px; }
+.ui-poor img { filter: grayscale(.8) brightness(.75); }
+.ui-cast-spell:nth-child(1) { left: 26px; top: 2px; }
+.ui-cast-spell:nth-child(2) { left: 101px; top: 17px; }
+.ui-cast-spell:nth-child(3) { left: 129px; top: 79px; }
+.ui .ui-cast .ui-cast-spell[data-tip] { position: absolute; }
+.ui .ui-cast [data-tip]::after { top: auto !important; bottom: calc(100% + 4px); }
+.ui .ui-cast .ui-arrow { left: 0; top: 10px; transform: scale(.8); }
+.ui .ui-cast .ui-arrow.ui-next { left: 148px; right: auto; top: 134px; transform: scale(-.8, .8) rotate(40deg); }
+.ui-cast-hint { left: 2px; top: 104px; width: 100px; margin: 0; pointer-events: none !important; z-index: 1; color: #fff; -webkit-text-stroke: 3px #000; paint-order: stroke fill; font: 12px/13px var(--title); text-align: center; }
+
+.ui-marquee { position: absolute; left: 0; right: 0; top: 22%; overflow: hidden; text-align: center; }
+.ui-marquee strong { display: block; padding: 5px 0 8px; color: #fff; -webkit-text-stroke: 6px #000; paint-order: stroke fill; font: 400 40px/1.2 var(--title); background: linear-gradient(90deg, transparent, var(--spell) 30% 70%, transparent); animation: ui-cast 1.8s ease-in-out both; }
+@keyframes ui-cast { 0% { transform: translateX(-100%); } 25%, 75% { transform: none; opacity: 1; } 100% { transform: translateX(100%); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .ui-marquee strong { animation: none; } }
+
+@media (max-width: 799px), (max-height: 600px) { .ui-spellbook { zoom: .75; } }
+@media (max-width: 599px), (max-height: 440px) { .ui-spellbook { zoom: .47; } .ui-cast { zoom: .8; } }

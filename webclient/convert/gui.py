@@ -26,7 +26,7 @@ IMAGES = os.path.join(REPO, "assets", "images_new")
 FONTS = os.path.join(REPO, "assets", "fonts")
 OUT = os.path.join(REPO, "webclient", "src", "ui", "original")
 RENDER = os.path.join(REPO, "webclient", "src", "render", "original")
-FOR_RENDER = {"destination.webp", "sign-key.webp", "sign-gem.webp"}	# the canvas draws it, not the user interface
+FOR_RENDER = {"destination.webp", "spell-area.webp", "sign-key.webp", "sign-gem.webp"}	# the canvas draws it, not the user interface
 TOOLS = os.environ.get("SE_CONVERT_TOOLS", os.path.join(os.path.dirname(REPO), "convert-tools"))
 
 SCALE = 2
@@ -177,6 +177,13 @@ PARTS = """
 	select-all	GuiMC/bgBar/btnSelectAll
 	select-specials	GuiMC/bgBar/btnSelectSpecials
 	tool-pointer	GuiMC/bgBar/normalMouse without=btnArrow
+	magic-book	PopupMagicMC/book/spellBook
+	magic-open	PopupMagicMC/book/spellBook frame=2
+	mana		PopupMagicMC/manaCounter
+	spell-title	PopupWizardryMC only=#2672
+	spell-entry	MagicentryMC without=lock
+	spell-lock	MagicentryMC/lock
+	spell-area	AOEMC frame=5
 	isle-lock	NewQuestIslandButtonMC/lock
 	isle-plate	NewQuestIslandButtonMC without=lock,stars,enterQuestButton,mcLevelLock
 	isle-star	PopupLoadingQuestMC/star1 frame=2
@@ -194,6 +201,7 @@ LOADED = [
 	("pack-frame", "externalized/UnitPacks/frame.png", None),
 	("mixer-back", "externalized/SoulMixer/SoulMixer-background.jpg", 760),
 	("no-soul", "externalized/SoulMixer/SoulMixer-no-soul-126x126.jpg", 126),
+	("spellbook", "images_new/llibre.png", 760),
 	("dragons-none", "images_new/dragonNestInactive.jpg", 502),
 	("monsters-none", "images_new/monsterNestInactive.jpg", 502),
 ]

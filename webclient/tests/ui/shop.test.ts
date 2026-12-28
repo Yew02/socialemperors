@@ -212,7 +212,7 @@ test("details of a card, also with the keyboard and when it can not be bought", 
 
 test("the arrows turn the pages", async () => {
 	await open(entry());
-	const list = t.find(".ui-cards")!, [previous, next] = [...t.parent.querySelectorAll<HTMLButtonElement>(".ui-arrow")];
+	const list = t.find(".ui-cards")!, [previous, next] = [...t.parent.querySelectorAll<HTMLButtonElement>("[role=dialog] .ui-arrow")];
 	Object.defineProperties(list, { clientWidth: { value: 500 }, scrollWidth: { value: 1200 } });
 	const scroll = () => { list.dispatchEvent(new Event("scroll")); return [list.scrollLeft, previous!.disabled, next!.disabled]; };
 	expect(scroll()).toEqual([0, true, false]);

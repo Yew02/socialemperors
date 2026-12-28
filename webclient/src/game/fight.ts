@@ -108,7 +108,7 @@ export interface FightWorld {
 	readonly settled: (unit: Unit) => void;
 	readonly bosses: Pick<Bosses, "behavior" | "isSafe" | "leave">;
 	/** A new unit of the same side, that the server does not know. */
-	readonly summon: (by: Unit, kind: number, x: number, y: number) => Unit | null;
+	readonly summon: (by: Unit, kind: number, x: number, y: number, life?: number) => Unit | null;
 	/** The same unit as another kind */
 	readonly exchange: (unit: Unit, kind: Kind | number) => Unit | null;
 	/** It belongs to the side of the other one from now on. */
@@ -134,6 +134,7 @@ export class Fights implements Battle {
 	#later: { readonly at: number; readonly happens: () => void }[] = [];
 	readonly #fighters = new Map<Entity, Fighter>();
 	#shots: Shot[] = [];
+	#shields: { readonly x: number; readonly y: number; readonly half: number; readonly takes: number; readonly until: number }[] = [];
 	#clock = 0;
 	#nextCount = LOOK;
 	#hurt = 0;	// damage since the last alarm
@@ -269,7 +270,7 @@ export class Fights implements Battle {
 			if (!fighter) continue;
 			Object.assign(fighter, { target, ordered: true, busy: false, chasing: false, repairing, nextWay: 0, avoided: null });
 			if (repairing) fighter.nextLook = this.#clock + LOOK;
-			else if (this.canTeleport(unit) && gap(unit, target) > unit.kind.range) this.#teleportTo(unit, this.#beside(unit, target));
+			else if (this.canTeleport(unit) && gap(unit, target) > rangeOf(unit)) this.#teleportTo(unit, this.#beside(unit, target));
 		}
 	}
 
@@ -405,11 +406,11 @@ export class Fights implements Battle {
 			fighter.nextLook = this.#clock + LOOK;
 			if (this.#world.hasWork(unit) || !unit.enemy && !unit.own) return;
 			if (kind.fights !== "seeker" && kind.fights !== "healer") return this.#rest(unit);
-			fighter.target = this.#find(unit, fighter, kind.fights === "healer" ? Math.max(kind.range, SIGHT) : SIGHT);
+			fighter.target = this.#find(unit, fighter, kind.fights === "healer" ? Math.max(kind.range, SIGHT) : Math.max(SIGHT, unit.reach > 1 ? rangeOf(unit) : 0));
 			if (!fighter.target) return this.#rest(unit);
 			fighter.nextWay = 0;
 		}
-		const target = fighter.target, range = fighter.repairing ? 1 : kind.range;
+		const target = fighter.target, range = fighter.repairing ? 1 : rangeOf(unit);
 		if (gap(unit, target) <= range) {
 			if (unit.walking) {
 				if (range <= 1 && !isMoving(target)) return;	// it goes on to its own place
@@ -536,11 +537,22 @@ export class Fights implements Battle {
 			if (from.own && !from.kind.unit) did("heal");
 			return;
 		}
-		const strength = this.#powers.attack(from, this.conditions.has(from, "angry") ? attack * ANGRY : attack);
+		const strength = this.#powers.attack(from, this.conditions.has(from, "angry") ? attack * ANGRY : attack) * this.#shielded(to);
 		const { amount, critical } = damage(strength === from.kind.attack ? from.kind : { ...from.kind, attack: strength }, to.kind, this.random), takes = this.#powers.takes(to);
 		if (!takes) return;
 		if (from instanceof Unit) this.#skills.get(from)?.did(amount, this.#clock);
 		this.#hurtBy(from, to, takes === 1 ? amount : Math.max(1, Math.round(amount * takes)), critical);
+	}
+
+	fill(unit: Entity) { if (unit instanceof Unit) this.#skills.get(unit)?.fill(); }
+
+	shield(x: number, y: number, area: number, takes: number, seconds: number) { this.#shields.push({ x, y, half: area / 2, takes, until: this.#clock + seconds }); }
+
+	/** Before the defense counts. The best one, not all of them */
+	#shielded({ x, y, enemy }: Entity) {
+		if (enemy || !this.#shields.length) return 1;
+		this.#shields = this.#shields.filter(({ until }) => until > this.#clock);
+		return Math.min(1, ...this.#shields.filter(one => Math.abs(one.x - x) <= one.half && Math.abs(one.y - y) <= one.half).map(({ takes }) => takes));
 	}
 
 	kill(by: Entity, to: Entity) { if (!to.removed && to.life > 0) this.#hurtBy(by, to, to.life, false); }
@@ -602,7 +614,7 @@ export class Fights implements Battle {
 
 	target(of: Unit) {
 		const target = this.aim(of);
-		return target instanceof Unit && gap(of, target) <= of.kind.range ? target : null;
+		return target instanceof Unit && gap(of, target) <= rangeOf(of) ? target : null;
 	}
 
 	throwTo(by: Entity, x: number, y: number, projectile: string, seconds = flight(projectile, by, { x, y })) {
@@ -652,8 +664,8 @@ export class Fights implements Battle {
 		for (const { happens } of now.sort((a, b) => a.at - b.at)) happens();
 	}
 
-	summon(by: Unit, kind: number, x: number, y: number) {
-		const known = this.#world.summon, place = this.#freePlace(by.kind, x, y), unit = place && known(by, kind, place.x, place.y);
+	summon(by: Unit, kind: number, x: number, y: number, life?: number) {
+		const known = this.#world.summon, place = this.#freePlace(by.kind, x, y), unit = place && known(by, kind, place.x, place.y, life);
 		if (unit) this.#summoned.set(by, [...this.#living(by), unit]);
 		return unit;
 	}
@@ -750,7 +762,7 @@ export class Fights implements Battle {
 
 	hasRoom(unit: Unit, x: number, y: number) { return x >= 0 && y >= 0 && x < SIZE && y < SIZE && this.#world.finder.grid.hasRoom(unit.kind, x, y); }
 
-	show(sight: Sight, x: number, y: number, size: number) { this.#world.emit({ type: "sight", sight, x, y, size }); }
+	show(sight: Sight, x: number, y: number, size: number, seconds?: number) { this.#world.emit({ type: "sight", sight, x, y, size, ...(seconds && { seconds }) }); }
 
 	/** The nearest tile without a building. */
 	#freePlace(kind: Kind, x: number, y: number, taken?: ReadonlySet<number>) {
@@ -826,12 +838,13 @@ function worth({ kind }: Entity): number | null {
 	return kind.collect ? 75 : 50;
 }
 
+const rangeOf = ({ kind, reach }: Unit) => kind.range * reach;
 const isMoving = (thing: Entity) => thing instanceof Unit && thing.walking;
 
 function byRange(units: readonly Unit[], fighters: ReadonlyMap<Entity, Fighter>) {
 	const groups = new Map<number, Unit[]>();
 	for (const unit of units) {
-		const range = fighters.get(unit)!.repairing ? 1 : Math.max(1, unit.kind.range), group = groups.get(range);
+		const range = fighters.get(unit)!.repairing ? 1 : Math.max(1, rangeOf(unit)), group = groups.get(range);
 		if (group) group.push(unit);
 		else groups.set(range, [unit]);
 	}

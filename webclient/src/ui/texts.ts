@@ -179,6 +179,13 @@ export interface Texts {
 
 	readonly goals: string;
 	readonly goalInfo: string;
+	readonly spellbook: string; readonly openBook: string; readonly castSpell: string; readonly selectSpell: string; readonly cancelSpell: string; readonly noSpells: string;
+	readonly manaPoints: string; readonly manaCost: string; readonly buyMana: string; readonly manaBank: string; readonly manaHint: string; readonly buyNow: string; readonly spellCost: string;
+	readonly unlockAt: string; readonly learnSpell: string; readonly spellLearned: string; readonly page: (page: number, of: number) => string;
+	readonly spellUses: (count: number) => string; readonly spellHelp: (second: number, third: number) => string;
+	readonly spellStates: Readonly<Record<"learned" | "available" | "locked", string>>;
+	readonly spell: { readonly area: string; readonly damage: string; readonly freezes: string; readonly heals: string; readonly life: string; readonly lasts: string; readonly less: string; readonly once: string;
+		readonly seconds: (count: number) => string; readonly infects: (count: number) => string };
 	readonly newGoal: string;
 	readonly impossible: string;
 	readonly units: string;
@@ -532,6 +539,12 @@ export const zhTW: Texts = {
 
 	goals: "目標",
 	goalInfo: "目標說明",
+	spellbook: "魔法書", openBook: "打開魔法書", castSpell: "施放法術", selectSpell: "選擇法術", cancelSpell: "取消施法", noSpells: "還沒學會法術",
+	manaPoints: "你的魔力", manaCost: "魔力消耗", buyMana: "購買魔力", manaBank: "巫師的資源銀行", manaHint: "取得魔力，\n釋放你的力量！", buyNow: "立即購買！", spellCost: "費用",
+	unlockAt: "解鎖等級", learnSpell: "學習這個法術：", spellLearned: "已學會這個法術", page: (page, of) => `第 ${page} / ${of} 頁`,
+	spellUses: count => `使用 ${count} 次`, spellHelp: (second, third) => `法術用得越多越強：使用 ${second} 次得到第二顆星，${third} 次得到第三顆星。`,
+	spellStates: { learned: "已學會", available: "可學習", locked: "未解鎖" },
+	spell: { area: "範圍", damage: "傷害", freezes: "冰凍", heals: "治療", life: "生命", lasts: "持續", less: "減少傷害", once: "立即生效", seconds: count => `${count} 秒`, infects: count => `傳染附近 ${count} 個` },
 	newGoal: "新任務！",
 	impossible: "這個版本還做不到",
 	units: "單位",
@@ -887,6 +900,12 @@ export const en: Texts = {
 
 	goals: "Goals",
 	goalInfo: "Goal INFO",
+	spellbook: "Spellbook", openBook: "Open Book", castSpell: "Cast spell", selectSpell: "Select a spell", cancelSpell: "Cancel casting", noSpells: "No spells learned yet",
+	manaPoints: "Your mana points", manaCost: "Mana cost", buyMana: "Buy mana", manaBank: "Wizard's Resources Bank", manaHint: "Get some mana\nto unleash your power!", buyNow: "Buy NOW!", spellCost: "Cost",
+	unlockAt: "unlock at level", learnSpell: "Learn this spell:", spellLearned: "You know this spell", page: (page, of) => `page ${page} / ${of}`,
+	spellUses: count => `Used ${count} times`, spellHelp: (second, third) => `Spells get stronger the more you use them: the second star comes after ${second} times, the third one after ${third}.`,
+	spellStates: { learned: "learned", available: "available", locked: "locked" },
+	spell: { area: "Area", damage: "Damage", freezes: "Freeze Time", heals: "Life", life: "Life", lasts: "Lasts", less: "DMG reduction", once: "At once", seconds: count => `${count}s`, infects: count => `infects ${count} nearby` },
 	newGoal: "New Mission!",
 	impossible: "Not possible in this version yet",
 	units: "Units",

@@ -10,6 +10,7 @@ import { cardName, defaultBudget } from "./graphicsCard.ts";
 import { createIslandGround, SEA } from "./island.ts";
 import { createGround, drawFootprints, drawForeignLand } from "./ground.ts";
 import { Destination } from "./destination.ts";
+import { SpellArea } from "./spellArea.ts";
 import { Library } from "./library.ts";
 import { tileAt, tileX, tileY } from "./map.ts";
 import { lookOf } from "./looks.ts";
@@ -69,12 +70,12 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const gpuName = cardName(card);
 
 	const root = new Container(), foreign = new Graphics(), footprints = new Graphics(), layer = new Container(), boxGraphics = new Graphics();
-	const marks = new Marks(renderer), placement = new PlacementView(), signs = new Signs(), destination = new Destination();
+	const marks = new Marks(renderer), placement = new PlacementView(), signs = new Signs(), destination = new Destination(), spellArea = new SpellArea();
 	const effects = new Effects(), projectiles = new Projectiles(effects), bars = new LifeBars(), numbers = new Numbers();
 	const sights = new Sights(effects), words = new Words(), drops = new Drops(effects);
 	footprints.visible = false;
 	layer.sortableChildren = true;
-	root.addChild(shore?.root ?? createGround(world.size), foreign, footprints, placement.ground, marks.root, sights.ground, layer, sights.root, projectiles.root, bars.root, placement.root, signs.root, drops.root, numbers.root, words.root, destination.root);
+	root.addChild(shore?.root ?? createGround(world.size), foreign, footprints, placement.ground, spellArea.root, marks.root, sights.ground, layer, sights.root, projectiles.root, bars.root, placement.root, signs.root, drops.root, numbers.root, words.root, destination.root);
 	stage.addChild(root, boxGraphics);
 	destination.load().catch((error: unknown) => console.warn("The arrow where units go can not be shown", error));
 	signs.load().catch((error: unknown) => console.warn("The signs above buildings can not be shown", error));
@@ -150,6 +151,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		}
 		return null;
 	};
+	const underMouse = () => { const at = tracker.hover; return at && tileAt(camera.worldX(at.x), camera.worldY(at.y)); };
 	let shownBox = tracker.box;
 	const drawBox = () => {
 		const { box } = tracker;
@@ -268,7 +270,8 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		else if (event.type === "throw") throwTo(event);
 		else if (event.type === "guard") guardShoots(event);
 		else if (event.type === "act") views.get(event.thing.id)?.playOnce(event.thing.animation);
-		else if (event.type === "sight") sights.show(event.sight, event.x, event.y, event.size);
+		else if (event.type === "sight") sights.show(event.sight, event.x, event.y, event.size, event.seconds);
+		else if (event.type === "cast") words.say(event.spell.name, false, tileX(event.x, event.y), tileY(event.x, event.y));
 		else if (event.type === "dropped") {
 			drops.show(event.drop);
 			hovered.x = NaN;
@@ -435,6 +438,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			drops.update(step, camera.zoom);
 			words.update(step, camera.zoom);
 			destination.update(step, camera.zoom);
+			spellArea.update(world.spell?.area ?? null, underMouse());
 			drawBox();
 			drawLand();
 			if (footprintsChanged && footprints.visible) {
@@ -486,6 +490,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			for (const view of views.values()) view.fire?.destroy();
 			effects.destroy();
 			destination.destroy();
+			spellArea.destroy();
 			miniatures.destroy();
 			previews.destroy();
 			library.destroy();

@@ -4,6 +4,7 @@ import "./shop.css";
 import "./windows.css";
 import "./tools.css";
 import "./goals.css";
+import "./magic.css";
 import "./rewards.css";
 import "./quest.css";
 import "./islands.css";
@@ -12,6 +13,7 @@ import { createDialogs } from "./dialog.ts";
 import { openDaily } from "./daily.ts";
 import { button, element } from "./dom.ts";
 import { createGoals } from "./goals.ts";
+import { createMagic } from "./magic.ts";
 import { openLand } from "./land.ts";
 import { openLevelUp } from "./levelUp.ts";
 import { createNews } from "./news.ts";
@@ -98,8 +100,9 @@ export const createUi: CreateUi = (parent, options) => {
 	const windows = createWindows(dialogs, thumbnail, createPictures(options.picture, signal), dispatch, () => world);
 	const news = createNews(windows, dialogs);
 	const goals = createGoals(windows, news, () => openDaily(windows), signal);
-	side.prepend(goals.box);
-	main.append(goals.message);
+	const magic = createMagic(windows, signal);
+	side.prepend(goals.box, magic.box);
+	main.append(goals.message, magic.marquee);
 	const prices = new Map<number, Price>();	// of what was chosen in the shop, a placement does not know it
 	const shop = createShop(windows, async () => options.loadCatalog(), ({ kind, price }) => {
 		prices.set(kind.id, price);
@@ -160,6 +163,7 @@ export const createUi: CreateUi = (parent, options) => {
 		dock.hidden = false;
 		badge.hidden = !status.readOnly;
 		goals.update();
+		magic.update();
 		quest.update();
 		islands.update();
 	}
@@ -187,6 +191,8 @@ export const createUi: CreateUi = (parent, options) => {
 			return;
 		}
 		if (event.type === "alarm") return game.status.island ? undefined : quest.alarm(event.x, event.y);
+		if (event.type === "cast") return magic.cast(event.spell);
+		if (event.type === "tool") magic.update();
 		if (event.type === "status") showStatus(game);
 		if (event.type === "collected") notices.collect(event.gained);
 		if (event.type === "refused") {
@@ -222,6 +228,7 @@ export const createUi: CreateUi = (parent, options) => {
 		news.stop();
 		windows.close();
 		goals.stop();
+		magic.stop();
 		selection.stop();
 		notices.stop();
 		resources.stop();

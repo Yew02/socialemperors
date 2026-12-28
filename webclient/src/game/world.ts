@@ -9,6 +9,7 @@ import { Grid, SIZE, tileAt, tileX, tileY } from "./grid.ts";
 import { Pathfinder } from "./path.ts";
 import { Placing } from "./placement.ts";
 import { select } from "./selection.ts";
+import { cast, levelOf, ranksOf } from "./spells.ts";
 import { Training } from "./training.ts";
 import { Building, largestUnits, Unit } from "./units.ts";
 import type { Job, Order } from "./commands.ts";
@@ -17,7 +18,7 @@ import type { Path, Point } from "./path.ts";
 import type { Entity } from "./units.ts";
 import type {
 	Drop, Left,
-	Action, AnimationId, Change, CommandResult, CreateWorld, GameEvent, ItemData, Kind, Refusal, Status, Tool, VillageData, Watch,
+	Action, AnimationId, Change, CommandResult, CreateWorld, GameEvent, ItemData, Kind, Refusal, Spellbook, Status, Tool, VillageData, Watch,
 } from "./types.ts";
 
 type Success = Extract<CommandResult, { ok: true }>;
@@ -26,7 +27,7 @@ type Failure = Extract<CommandResult, { ok: false }>;
 const REHEARSALS = 20;
 /** After these nothing can be done until the village is opened again. */
 /** Not during a scene. */
-const ORDERS: readonly Action["type"][] = ["walk", "attack", "repair", "enter", "callWorker", "capture", "skill"];
+const ORDERS: readonly Action["type"][] = ["walk", "attack", "repair", "enter", "callWorker", "capture", "skill", "prepareSpell", "cast"];
 const FINAL: readonly Refusal[] = ["takenOver", "readOnly", "offline"];
 /** These can be clicked quickly several times. */
 const REPEATED: readonly Order["type"][] = ["train", "hire", "trade", "cancelTraining"];
@@ -46,7 +47,8 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	const placing = new Placing(grid, obstacles, () => events.push({ type: "placement" }));
 	const queue = send && !village.readOnly ? new CommandQueue(send, answered) : null;
 	const errands = new Errands(), training = new Training();
-	const { time: opened, items, kinds: known, ...first } = village;
+	const { time: opened, items, kinds: known, spellbook: book, ...first } = village;
+	const spellbook: Spellbook = { ...book, spells: book.spells.map(spell => ({ ...spell, does: ranksOf(spell.id) })) };
 	const did = new Map<Watch, number>();	// how often, not sent yet
 	let didFor = 0;	// seconds since the first of them
 	const dead = new Set<Entity>();	// the server does not know it yet
@@ -64,6 +66,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	let confirmed: Job | null = null;	// what the placement waits for
 	let built = false;	// a building was added or moved by the last answer
 	let tool: Tool = "select";
+	let spell: Spellbook["spells"][number] | null = null;	// for the tool "magic"
 	let closed: Refusal | null = null;	// the server does not take commands any more
 
 	// ---- events ----
@@ -281,8 +284,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			if (queue && !closed && building.activity?.inside.length && building.kind.window !== "unitStorage") order("leave", building, { kind: null });
 		},
 		settled: unit => { resting.add(unit); },
-		summon(by, kind, x, y) {
-			const unit = add({ kind, x, y, orientation: 0, ready: null, own: by.own, enemy: by.enemy, activity: null }, false) as Unit | null;
+		summon(by, id, x, y, life) {
+			const known = kinds.get(id), kind = known && life ? { ...known, life } : known;
+			const unit = add({ kind: id, x, y, orientation: 0, ready: null, own: by.own, enemy: by.enemy, activity: null }, false, kind) as Unit | null;
 			if (unit) unit.summoned = true;
 			return unit;
 		},
@@ -729,9 +733,37 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	// ---- actions ----
 
 	function setTool(next: Tool) {
+		if (next !== "magic") spell = null;
 		if (tool === next) return;
 		tool = next;
 		events.push({ type: "tool" });
+	}
+
+	const spellLevel = (id: number) => levelOf(status.magic.learned[id] ?? 0, spellbook.ranks);
+	const canCast = ({ id, mana }: { readonly id: number; readonly mana: number }): Refusal | null =>
+		refusal() ?? (status.magic.learned[id] === undefined ? "notFound" : status.magic.mana < mana ? "notAllowed" : null);
+
+	function prepareSpell(id: number) {
+		const found = spellbook.spells.find(one => one.id === id), reason = found ? canCast(found) : "notFound";
+		if (reason) return refuse(reason);
+		endPlacement();
+		spell = found!;
+		tool = "magic";
+		events.push({ type: "tool" });	// also if it was another spell
+	}
+
+	/** MagicManager.castSpell: it happens at once, the server only counts it. */
+	function castSpell(x: number, y: number) {
+		if (tool !== "magic" || !spell) return;
+		const chosen = spell, reason = canCast(chosen);
+		if (reason) refuse(reason);
+		else if (queue!.has(({ type }) => type === "castSpell")) return;	// its mana is not paid yet
+		else {
+			order("castSpell", null, { id: chosen.id });
+			cast(chosen.id, spellLevel(chosen.id), x, y, fights);
+			events.push({ type: "cast", spell: chosen, x, y });
+		}
+		setTool("select");
 	}
 
 	function act(action: Action) {
@@ -808,6 +840,18 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			case "buyTown":
 				order("buyTown", null, { resource: action.resource });
 				break;
+			case "buyMana":
+				order("buyMana", null, { resource: action.resource });
+				break;
+			case "learnSpell":
+				order("learnSpell", null, { id: action.spell, resource: action.resource }, action.spell);
+				break;
+			case "prepareSpell":
+				prepareSpell(action.spell);
+				break;
+			case "cast":
+				castSpell(Math.round(action.x), Math.round(action.y));
+				break;
 			case "skipGoal":
 				order("skipGoal", null, { id: action.goal });
 				break;
@@ -867,6 +911,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				endPlacement();
 				break;
 			case "tool":
+				if (action.tool === "magic") return;	// needs a spell
 				if (action.tool !== "select" && action.tool !== "box" && refusal()) return refuse(refusal()!);
 				endPlacement();
 				if (action.tool === "collect" || action.tool === "remove") setSelection([]);
@@ -915,6 +960,8 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		selection,
 		get placement() { return placing.current; },
 		get tool() { return tool; },
+		spellbook,
+		get spell() { return spell && { id: spell.id, area: spell.does[spellLevel(spell.id)]?.area ?? 1 }; },
 		get scene() { return bosses.scene; },
 		time,
 

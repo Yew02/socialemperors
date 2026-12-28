@@ -243,7 +243,7 @@ def window(data, race):
 		return None
 	if subcat(data) == Constant.SUBCATFUNC_BUILDING_MARKET and int(data["id"]) in MARKET_AMOUNTS:
 		return "market"
-	return {WAREHOUSE: "unitStorage", DRAGONS: "dragons", MONSTERS: "monsters", MIXER: "mixer"}.get(int(data["id"]))
+	return {WAREHOUSE: "unitStorage", DRAGONS: "dragons", MONSTERS: "monsters", MIXER: "mixer", Constant.ID_BUILDING_WIZARDRY: "spellbook"}.get(int(data["id"]))
 
 def farm_cost(data):
 	"""Wood to plant a field again after collecting it."""

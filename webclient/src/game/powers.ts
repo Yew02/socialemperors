@@ -14,6 +14,9 @@ export interface Power {
 	readonly faster?: number;
 	/** Times its size */
 	readonly size?: number;
+	/** Times its speed and its range */
+	readonly speed?: number;
+	readonly range?: number;
 	/** Nobody attacks it, and the player sees that it is hard to see. */
 	readonly hidden?: boolean;
 	/** Buildings are not in its way. */
@@ -59,6 +62,8 @@ export class Powers {
 	#show(unit: Unit) {
 		const powers = this.#of(unit);
 		unit.size = Math.max(1, ...powers.map(({ size = 1 }) => size));
+		unit.speed = powers.reduce((times, { speed = 1 }) => times * speed, 1);
+		unit.reach = powers.reduce((times, { range = 1 }) => times * range, 1);
 		unit.hidden = powers.some(({ hidden }) => hidden);
 	}
 }

@@ -12,6 +12,11 @@ interface Look {
 	readonly seconds: number | null;
 	/** Under the units, as large as the area. Others have the size of their picture. */
 	readonly ground?: boolean;
+	/** Under the units, in the size of its picture */
+	readonly flat?: boolean;
+	readonly alpha?: number;
+	/** Times its picture */
+	readonly scale?: number;
 }
 export const LOOKS: Readonly<Partial<Record<Sight, Look>>> = {
 	fire: { picture: "magicFire", seconds: 0.8 }, flames: { picture: "magicFlames", seconds: 1.5 },
@@ -20,12 +25,14 @@ export const LOOKS: Readonly<Partial<Record<Sight, Look>>> = {
 	hole: { picture: "antimatter", seconds: 4, ground: true },
 	stone: { picture: "magicStone", seconds: null }, fireArrow: { picture: "magicFireArrow", seconds: null }, boulder: { picture: "magicBoulder", seconds: null }, tail: { picture: "magicTail", seconds: null },
 	crack: { picture: "magicCrack", seconds: null, ground: true },
+	spellFire: { picture: "spellFire", seconds: null, scale: 2 }, spellFrozen: { picture: "spellFrozen", seconds: null, scale: 0.5, alpha: 0.7 },
+	spellShield: { picture: "spellShield", seconds: null, alpha: 0.3 }, spellHole: { picture: "spellHole", seconds: null, flat: true, alpha: 0.85 },
 };
 const FADES = 0.25;	// seconds
 const RADIUS = Math.SQRT2 * (tileX(1, 0) - tileX(0, 0));	// px to the side, of an area of one tile
-const MOST = 100;
+const MOST = 200;
 
-interface Shown { readonly sprite: Sprite; readonly look: Look; readonly size: number; age: number }
+interface Shown { readonly sprite: Sprite; readonly look: Look; readonly size: number; readonly seconds: number | null; age: number }
 
 export class Sights {
 	readonly root = new Container();
@@ -38,21 +45,21 @@ export class Sights {
 
 	get count() { return this.#shown.length; }
 
-	show(sight: Sight, x: Tile, y: Tile, size: number) {
+	show(sight: Sight, x: Tile, y: Tile, size: number, seconds?: number) {
 		if (this.#shown.length >= MOST) return;
 		const look = LOOKS[sight] ?? { picture: sight, seconds: null };
 		if (!(look.picture in PICTURES)) return;	// some types have none, also in Flash
 		const sprite = new Sprite();
 		sprite.visible = false;
 		sprite.position.set(tileX(x, y), tileY(x, y));
-		(look.ground ? this.ground : this.root).addChild(sprite);
+		(look.ground || look.flat ? this.ground : this.root).addChild(sprite);
 		this.#effects.prepare(look.picture);
-		this.#shown.push({ sprite, look, size, age: 0 });
+		this.#shown.push({ sprite, look, size, seconds: seconds ?? look.seconds, age: 0 });
 	}
 
 	update(elapsed: number) {
 		for (let i = this.#shown.length; i--;) {
-			const one = this.#shown[i]!, { sprite, look: { picture, seconds, ground }, size } = one, effect = this.#effects.get(picture);
+			const one = this.#shown[i]!, { sprite, look: { picture, ground, alpha = 1, scale: times = 1 }, seconds, size } = one, effect = this.#effects.get(picture);
 			one.age += elapsed;
 			const lasts = seconds ?? (effect ? effect.textures.length / effect.fps : 1);
 			if (one.age >= lasts) {
@@ -65,8 +72,8 @@ export class Sights {
 			sprite.visible = true;
 			sprite.texture = textures[frame % textures.length]!;
 			sprite.anchor.copyFrom(sprite.texture.defaultAnchor!);
-			sprite.scale.set(ground ? size * RADIUS * 2 / Math.max(...textures.map(({ width }) => width)) : scale * Math.max(1, size));
-			sprite.alpha = Math.min(1, (lasts - one.age) / FADES);
+			sprite.scale.set(ground ? size * RADIUS * 2 / Math.max(...textures.map(({ width }) => width)) : scale * times * Math.max(1, size));
+			sprite.alpha = alpha * Math.min(1, (lasts - one.age) / FADES);
 		}
 	}
 

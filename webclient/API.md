@@ -52,6 +52,9 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | `fight` | every item exists; `killed`: is an enemy, `lost`: is own, a unit | see below. An item that does not exist is skipped, not refused |
 | `claimDaily` | `daily.ready` | rewards in `got` |
 | `buyTown {resource}` | `towns.offer`, its level and price | the second town, `towns.list` has it then |
+| `buyMana` | `resource`: gold or cash | `spellbook.manaAmount` more in `status.magic.mana` |
+| `learnSpell` | `id`, `resource` | With gold only from the level of the spell on, with cash always. Brings the mana for the first use |
+| `castSpell` | `id` | Takes the mana and counts the use, `status.magic.learned`. What the spell does is calculated by the client |
 | `startIsland`, `leaveIsland` | see Islands | |
 | `skipGoal` | an active goal, price | the goal is finished |
 | `did` | an active goal with this `watch` | counts for it, otherwise nothing happens |
@@ -143,7 +146,7 @@ border when it loads a village. So `open` puts back what is not done yet; dead b
   `{"ok": true, "time", "village"}`: a village as from `open`, with the island, the army and `status.island`. `notAllowed`: locked, or not enough stars.
 - The battle is only in the memory of the session. Nothing of it is in the save, until `status.island.result` is there: then gold, xp, honor and stars
   are added and the dead that do not recover (40 %) are gone from the village. The server calculates all of it, the client only says who died.
-- On an island there are only `fight`, `collect` (the treasure, wins the battle) and `leaveIsland` (retreat), everything else is `notAllowed`.
+- On an island there are only `fight`, `collect` (the treasure, wins the battle) and `leaveIsland` (retreat), and the three commands for magic, which are saved at once. Everything else is `notAllowed`.
   Items are named by the place where they were at the beginning, `move` does not exist there.
 - The battle is lost when the whole army is dead. If the village is opened again, or the Flash client takes over, it counts as a retreat.
   If the server itself stops, the battle never happened.

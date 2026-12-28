@@ -1,15 +1,19 @@
 /* The goals at the left. Pictures and the 76 px from one to the next are the ones of GoalLinkMC. */
 .ui-side { position: relative; }
-.ui-goals { position: absolute; left: 4px; top: 0; max-height: 100%; display: flex; flex-direction: column; align-items: flex-start; }
+.ui-goals { position: absolute; z-index: 1; left: 4px; top: 0; display: flex; flex-direction: column; align-items: flex-start; }
 .ui-goals button { flex: none; pointer-events: auto; }
-.ui-goal-list { min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.ui-goal-list { display: grid; gap: 20px; }
 .ui .ui-goal { position: relative; display: flex; align-items: center; height: 56px; text-align: left; }
 .ui-goal > img { flex: none; width: 58px; height: 52px; object-fit: contain; z-index: 1; transition: transform .1s; }
 .ui-goal:hover > img { transform: scale(1.1); }
+/* Only the pictures can be seen, like in the original. What it is about comes with the mouse. */
+.ui-goal:not(:hover, :focus-visible) .ui-ribbon { opacity: 0; }
+.ui-goal .ui-ribbon { position: absolute; left: 58px; top: 9px; pointer-events: none; transition: opacity .1s; }
+.ui-goal:is(:hover, :focus-visible) .ui-goal-new { visibility: hidden; }
 .ui-ribbon { width: 180px; height: 37px; margin-left: -16px; padding: 3px 26px 3px 22px; display: flex; flex-direction: column; justify-content: center; background: url("./original/ribbon.webp") 0 0 / 100% 100%; font: 13px/16px var(--title); }
 .ui-goal-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-goal-count { font: 11px/14px "Game Text", var(--other-fonts); font-variant-numeric: tabular-nums; }
-.ui-goal-new { display: flex; align-items: center; gap: 3px; margin-left: -14px; color: #ffe600; -webkit-text-stroke: 3px #000; paint-order: stroke fill; font: 14px var(--title); white-space: nowrap; }
+.ui-goal-new { display: flex; align-items: center; gap: 3px; margin-left: 2px; color: #ffe600; -webkit-text-stroke: 3px #000; paint-order: stroke fill; font: 14px var(--title); white-space: nowrap; }
 .ui-goal-new .ui-icon { height: 30px; transform: scaleX(-1); }
 .ui-impossible > img { filter: grayscale(1); opacity: .75; }
 .ui-impossible .ui-ribbon { filter: grayscale(1); color: #333; }
@@ -38,17 +42,13 @@
 .ui-over { position: absolute; z-index: 11; inset: 8px 0 auto; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 0 6px; text-align: center; }
 
 @media (max-width: 779px) {
-	/* Only the pictures: the title is in the window. */
-	.ui-goal .ui-ribbon, .ui-goal-new { font-size: 0; }
 	.ui .ui-goal { height: 44px; }
 	.ui-goal > img { width: 46px; height: 41px; }
-	.ui-goal .ui-ribbon { width: auto; height: auto; margin: 22px 0 0 -14px; padding: 0 4px; background: #fff; border-radius: 6px; z-index: 2; }
-	.ui-impossible .ui-ribbon { background: #ccc; }
-	.ui-goal .ui-ribbon:not(:has(.ui-goal-count)), .ui-goal-title { display: none; }
-	.ui-goal-count { font-size: 10px; line-height: 13px; }
-	.ui-goal-new { margin-left: 0; }
+	.ui-goal .ui-ribbon { display: none; }
+	.ui-goal-list { gap: 8px; }
+	.ui-goal-new { font-size: 0; }
 	.ui-goal-new .ui-icon { height: 24px; }
-	}
+}
 @media (max-width: 560px) {
 	.ui-goal-body { grid-template-columns: 74px minmax(0, 1fr); gap: 8px; }
 	.ui-person img { max-width: 74px; }

@@ -62,6 +62,9 @@ export class Unit implements Thing {
 	/** src/game/powers.ts: how much larger it is, and whether it is invisible for enemies */
 	size = 1;
 	hidden = false;
+	/** Times those of its kind */
+	speed = 1;
+	reach = 1;
 	ailments: readonly Ailment[] = [];
 	skills: Skills | null = null;
 	summoned = false;
@@ -152,7 +155,7 @@ export class Unit implements Thing {
 	}
 
 	update(seconds: number, random: Random, grid: Grid) {
-		if (this.#path) this.#follow(seconds * this.kind.velocity * SPEED, this.#path, grid);
+		if (this.#path) this.#follow(seconds * this.kind.velocity * this.speed * SPEED, this.#path, grid);
 		else if (this.wandering) this.#wander(seconds * this.kind.velocity * SPEED, random);
 	}
 

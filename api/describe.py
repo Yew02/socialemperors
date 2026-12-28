@@ -1,7 +1,7 @@
 """Describes a village in the format of the web client, see webclient/API.md. Changes nothing."""
 from get_game_config import get_game_config, get_item_from_id
 
-from api import collections, daily, fights, goals, nests, packs, quests, rules, shelves, towns, trophies
+from api import collections, daily, fights, goals, magic, nests, packs, quests, rules, shelves, towns, trophies
 from api.rules import price
 from api.village import MARKET_RESET, MAX_QUEUE, MAX_TRADES
 
@@ -61,6 +61,7 @@ def named_kinds(status, items):
 	numbers = {int(number) for number in status["training"]} | {stored["kind"] for stored in status["storage"]}
 	if status["unitStorage"]:
 		numbers |= {stored["kind"] for stored in status["unitStorage"]["units"]}
+	numbers |= magic.kinds(status)
 	numbers |= {nest["kind"] for nest in (status["dragons"], status["monsters"]) if nest}
 	if status["daily"]:
 		numbers |= rewarded_kinds(reward for day in status["daily"]["days"] for reward in day)
@@ -172,6 +173,7 @@ def status(village, counts=None):
 		"dragons": nests.describe(village, "dragons"),
 		"monsters": nests.describe(village, "monsters"),
 		"quest": quests.describe(village),
+		"magic": magic.describe(village.save),
 		"towns": towns.describe(village),
 		"island": None,	# see islands.py
 	}
@@ -226,6 +228,7 @@ def village(state, read_only=False):
 		"player": {"id": str(info["pid"]), "name": str(info["name"])},
 		"readOnly": read_only,
 		**state_status,
+		"spellbook": magic.book(),
 		"time": state.now,
 		"items": items,
 		"kinds": kinds(named_kinds(state_status, items), state.race),

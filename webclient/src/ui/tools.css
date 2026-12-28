@@ -42,6 +42,7 @@
 	.ui-menu-mouse .ui-pennant { left: 0; transform: none; animation: none; }
 }
 
+canvas[data-cursor="magic"] { cursor: crosshair; }
 canvas[data-cursor="collect"] { cursor: grab; cursor: image-set(url("./original/cursor-collect.webp") 2x) 17 28, grab; }
 canvas[data-cursor="remove"] { cursor: not-allowed; cursor: image-set(url("./original/cursor-remove.webp") 2x) 4 2, not-allowed; }
 canvas[data-cursor="box"] { cursor: crosshair; cursor: image-set(url("./original/cursor-box.webp") 2x) 13 10, crosshair; }

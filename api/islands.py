@@ -15,7 +15,7 @@ from get_game_config import get_game_config, get_item_from_id
 from op import cmd_end_quest, cmd_start_quest, cmd_start_quest_new
 from quests import get_quest_map
 
-from api import describe, rules
+from api import describe, magic, rules
 from api.island_data import ISLANDS, NAMES, PLACES, PLAYABLE
 from api.orders import Refused
 
@@ -279,12 +279,13 @@ _ONLY_IN_VILLAGE = {"sell": None, "collect": None, "accepts": None, "trains": No
 def describe_island(village, island):
 	"""VillageData"""
 	items, info = [thing.describe() for thing in island.things], village.save["playerInfo"]
-	kinds = describe.kinds({thing.kind for thing in island.things}, village.race)
+	kinds = describe.kinds({thing.kind for thing in island.things} | magic.kinds(island.status), village.race)
 	return {
 		"player": {"id": str(info["pid"]), "name": str(info["name"])},
 		"readOnly": False,
 		**island.status,
 		"island": island.describe(),
+		"spellbook": magic.book(),
 		"time": village.now,
 		"items": items,
 		"kinds": {number: {**kind, **_ONLY_IN_VILLAGE} for number, kind in kinds.items()},
