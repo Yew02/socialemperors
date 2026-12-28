@@ -25,9 +25,11 @@ def _limit(kind):
 	"""How many of a kind can be in a team, 0: any"""
 	return rules.number(get_item_from_id(kind), "units_limit")
 
+_COLOSSI = {764, 2162}	# Rodas and Genesis Wind Colossus: the data has them in other groups, so Flash does not count them
+
 def _is_god(kind):
 	"""QuestIslaGodGeneric.requiredGroups"""
-	return get_item_from_id(kind).get("groups") in ("god", "colossus")
+	return kind in _COLOSSI or get_item_from_id(kind).get("groups") in ("god", "colossus")
 
 def _is_team(number, soldiers):
 	"""SelectionTeamWindow.selectionComplete"""

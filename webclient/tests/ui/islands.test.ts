@@ -53,6 +53,7 @@ test("a team is small and needs its gods", async () => {
 	expect(more!.disabled).toBe(true);
 	less!.click();
 	less!.click();
+	expect(find(".ui-isle-army")!.textContent).toContain("Gods or colossi: 1/2");
 	button("[role=dialog]", "Start Battle")!.click();
 	expect(onDepart).not.toHaveBeenCalled();
 	more!.click();

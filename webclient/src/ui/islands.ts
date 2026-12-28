@@ -177,7 +177,8 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 						choice.setAttribute("aria-pressed", String(i + 1 === difficulty));
 					});
 					setText(reward, texts.number(one.gold[difficulty - 1] ?? 0));
-					setText(count, texts.unitsChosen(team ? `${texts.number(soldiers)}/${texts.number(team.most)}` : texts.number(soldiers)));
+					setText(count, texts.unitsChosen(team ? `${texts.number(soldiers)}/${texts.number(team.most)}` : texts.number(soldiers))
+						+ (team?.gods ? ` – ${texts.godsChosen(`${texts.number(gods)}/${texts.number(team.gods)}`)}` : ""));
 					setText(few, soldiers > 0 && soldiers < FEW ? texts.fewUnits : "");
 					for (const row of rows) row.update();
 					block(start, !soldiers ? texts.noArmy : team && gods < team.gods ? texts.teamGods(texts.number(team.gods)) : null);

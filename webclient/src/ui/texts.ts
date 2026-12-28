@@ -276,6 +276,7 @@ export interface Texts {
 	readonly retreatText: string;
 	readonly teamRule: (most: string) => string;
 	readonly teamGods: (count: string) => string;
+	readonly godsChosen: (count: string) => string;
 	readonly enemiesAlive: (count: string) => string;
 	readonly hallsLeft: (count: string) => string;
 	readonly arenas: string;
@@ -726,6 +727,7 @@ export const zhTW: Texts = {
 	retreatText: "確定要結束這場戰鬥嗎？",
 	teamRule: most => `這座島最多只能帶 ${most} 個單位，部分單位另有數量上限。`,
 	teamGods: count => `隊伍裡至少要有 ${count} 個神或巨像`,
+	godsChosen: count => `神或巨像：${count}`,
 	enemiesAlive: count => `剩下 ${count} 個敵人`,
 	arenas: "生存競技場",
 	buyLife: "買一條生命",
@@ -1183,6 +1185,7 @@ export const en: Texts = {
 	retreatText: "Do you want to finalize the battle?",
 	teamRule: most => `Only ${most} units can go to this island, and only a few of some kinds.`,
 	teamGods: count => count === "1" ? "The team needs a god or a colossus" : `The team needs ${count} gods or colossi`,
+	godsChosen: count => `Gods or colossi: ${count}`,
 	enemiesAlive: count => count === "1" ? "1 enemy alive" : `${count} enemies alive`,
 	arenas: "Survival",
 	buyLife: "Buy life for",

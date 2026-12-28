@@ -2906,6 +2906,14 @@ class ApiTest(unittest.TestCase):
 			self.refused(wrong, "notAllowed")
 		self.assertTrue(self.post(start(5, 15)).json["ok"])
 
+	def test_every_colossus_counts_for_the_team(self):
+		"""Two of them have another group in the data."""
+		from api import islands
+		units = [data for data in get_game_config()["items"] if rules.is_unit(data) and data["name"].endswith(" Colossus")]
+		self.assertGreater(len(units), 8)
+		self.assertEqual([data["name"] for data in units if not islands._is_god(int(data["id"]))], [])
+		self.assertFalse(islands._is_god(2095))	# Heaven Colossus Minion
+
 	def test_pieces_on_a_hard_island(self):
 		"""They belong to the player at once, also if the battle is lost later."""
 		from api import battle, islands
