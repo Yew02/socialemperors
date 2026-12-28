@@ -35,6 +35,8 @@ export const STATUS: Omit<Status, "player" | "readOnly"> = {
 	market: { amount: 100, offers: [{ resource: "wood", buy: 120, sell: 80 }], left: 5, until: 2000 },
 	goals: [GOAL],
 	daily: { days: [[{ resource: "xp", amount: 5 }], [{ resource: "cash", amount: 1 }, { kind: 1, count: 2 }]], today: 1, ready: true },
+	forge: { progress: 3, total: 20, items: [{ id: 1, name: "Copper", text: "From islands", count: 3, needed: 15, price: { resource: "cash", amount: 8 }, ready: 1100, skip: { resource: "cash", amount: 1 } }],
+		prizes: [{ kind: 1, needed: 10, taken: false }], all: { resource: "cash", amount: 90 } },
 	quest: { id: 7, title: "Burning mill", text: "Help!", step: 1, steps: 4, place: { x: 10, y: 10 }, next: null,
 		bosses: [{ kind: 1, behavior: "flees" }, { kind: 1, behavior: null }], waves: [{ kinds: [1], door: { kind: 1, x: 3, y: 4 } }], says: "Ha!", damaged: [1] },
 	towns: { current: 0, list: [{ race: "humans", level: 7 }], offer: { level: 20, prices: [{ resource: "gold", amount: 100000 }, { resource: "cash", amount: 22 }] } },

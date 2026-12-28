@@ -39,7 +39,7 @@ def gold_of(save, number, difficulty):
 	"""QuestBase.divideReward"""
 	share = settings()["QUEST_GOLD_REWARD_MULTYPLIERS"][difficulty - 1]
 	again = settings()["QUEST_GOLD_REWARD_REPLAYED"] if stars_of(save, number) >= difficulty else 1
-	return int(settings()["QUEST_GOLD_REWARD"][ISLANDS[number]["tag"]]["g"] * share * again)
+	return int(settings()["QUEST_GOLD_REWARD"].get(ISLANDS[number]["tag"], {"g": 0})["g"] * share * again)
 
 def name_of(number):
 	return str((get_item_from_id(NAMES.get(number)) or {}).get("name", ""))
@@ -70,6 +70,7 @@ class Thing:
 class Island:
 	"""`soldiers`: {kind: count}"""
 	recovers = "PERCENT_UNITS_RECOVERED_ISLE"	# getRecoveredUnitsPercentage
+	opens_next = True	# set_unlocked_index
 	prizes = {}	# race: {kind: count}, sendResults
 
 	def __init__(self, save, number, difficulty, soldiers, town=0):
@@ -248,7 +249,7 @@ class Island:
 		info, before = save["playerInfo"], int(save["playerInfo"]["honor_points"])
 		units = [[kind, count, self.killed[kind], self.killed[kind] - lost[kind]] for kind, count in self.sent.items()]
 		cmd_end_quest(save, None, [json.dumps({"map": self.town, "resources": {"g": self.gold, "x": self.xp}, "units": units, "win": int(won),
-			"voluntary_end": int(not won), "quest_id": self.number, "difficulty": self.difficulty, "set_unlocked_index": 1})], VERSION, self.town)
+			"voluntary_end": int(not won), "quest_id": self.number, "difficulty": self.difficulty, "set_unlocked_index": int(self.opens_next)})], VERSION, self.town)
 		self.result = {
 			"won": won,
 			"honor": int(info["honor_points"]) - before,

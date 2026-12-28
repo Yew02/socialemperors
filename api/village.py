@@ -77,7 +77,7 @@ class Village:
 		"""Nobody sees those who harvest, so a building can be on their place now."""
 		if not self._harvesting:
 			return
-		used = self._used_tiles(self.items())
+		used = self.used_tiles(self.items())
 		for ref, harvest in self.harvests.items():
 			for index, worker in enumerate(harvest["workers"]):
 				item = next((item for item in self._harvesting if item_ref(item) == worker), None)
@@ -290,16 +290,16 @@ class Village:
 
 	# places -----------------------------------------------------------------------------------------------------------
 
-	def _used_tiles(self, items):
+	def used_tiles(self, items):
 		return {tile for item, data in items if rules.number(data, "category_id") != 6	# terrain
 			for tile in rules.footprint(data, int(item[1]), int(item[2]))}
 
 	def is_free(self, x, y):
-		return (x, y) not in self._used_tiles(self.items())
+		return (x, y) not in self.used_tiles(self.items())
 
 	def free_tiles(self, x, y):
 		"""IsoEngine.encontrarTileProximaLibre: where units that come out of something at x, y can stand. The nearest first."""
-		used = self._used_tiles(rules.known_items(self.town))
+		used = self.used_tiles(rules.known_items(self.town))
 		for distance in range(rules.MAP_SIZE):
 			ring = [(tile_x, tile_y) for tile_y in range(max(0, y - distance), min(rules.MAP_SIZE, y + distance + 1))
 				for tile_x in range(max(0, x - distance), min(rules.MAP_SIZE, x + distance + 1))

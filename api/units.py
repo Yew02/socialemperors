@@ -7,7 +7,7 @@ from engine import (add_map_currency, building_activate, map_pop_unit_short, pla
 from constants import Constant
 from get_game_config import get_game_config, get_item_from_id
 
-from api import buildings, describe, drops, quests, rules
+from api import buildings, describe, drops, forge, quests, rules
 from api.orders import (Refused, add, are_neighbors, changed, check_price, check_unit, find, find_building, give, let_out, pay, places_near, ref_key,
 	remove)
 from api.village import MAX_QUEUE, item_ref
@@ -143,6 +143,9 @@ def collect(village, command):
 	add_map_currency(village.town, "xp", rules.number(data, "collect_xp"))
 	if rules.is_harvest(data):
 		return _finish_harvest(village, item, data)
+	choice = rules.has_hour_choice(data) and village.hour_choice(item)
+	if choice:
+		forge.collected(village, item, rules.HOUR_CHOICES[choice][0])
 	item[4] = village.now
 	item[7].pop("cp", None)	# PopupCollect.resetShit: the hours have to be chosen again
 	if rules.subcat(data) == rules.RANCH:

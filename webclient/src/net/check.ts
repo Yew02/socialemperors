@@ -18,7 +18,7 @@ const FACTS: readonly ShopFact["fact"][] = ["life", "attack", "range", "interval
 const REWARDS: readonly string[] = [...RESOURCES, "xp", "mana", "potions"];
 const ACCEPTS = ["workers", "units"];
 const FIGHTS = ["seeker", "civilian", "tower", "healer"];
-const WINDOWS: readonly Kind["window"][] = ["market", "unitStorage", "dragons", "monsters", "mixer", "spellbook"];
+const WINDOWS: readonly Kind["window"][] = ["market", "unitStorage", "dragons", "monsters", "mixer", "spellbook", "forge"];
 const WATCHES: readonly Watch[] = ["zoom", "doubleClick", "box", "repair", "heal", "scorpion", "islands"];
 /** Without "offline": only the client says that. */
 const BEHAVIORS = ["flees", "surrenders", "guarded"];
@@ -238,6 +238,11 @@ function checkIsland(island: unknown, field: string) {
 	checkFlags(result, name, ["won"]);
 	checkNumbers(result, name, ["honor", "recovered"]);
 	for (const list of ["lost", "prizes"]) checkList(result[list], `${name}.${list}`, numbersIn(["kind", "count"]));
+	if (result.found !== undefined) {
+		if (!isObject(result.found)) wrong(`${name}.found`, "an object");
+		checkNumbers(result.found, `${name}.found`, ["place", "owned", "count"]);
+		checkTexts(result.found, `${name}.found`, ["name"]);
+	}
 }
 
 function checkTowns(towns: unknown, field: string) {
@@ -274,6 +279,25 @@ function checkSpellbook(book: unknown, field: string) {
 		checkList(spell.prices, `${name}.prices`, checkPrice);
 		checkKindNumbers(spell.summons, `${name}.summons`);
 	});
+}
+
+function checkForge(forge: unknown, field: string) {
+	if (forge === null) return;
+	if (!isObject(forge)) wrong(field, "an object");
+	checkNumbers(forge, field, ["progress", "total"]);
+	checkList(forge.items, `${field}.items`, (item, place) => {
+		if (!isObject(item)) wrong(place, "an object");
+		checkNumbers(item, place, ["id", "count", "needed"]);
+		checkTexts(item, place, ["name", "text"]);
+		checkNullable(item, place, ["ready"]);
+		for (const cost of ["price", "skip"]) checkPriceOrNull(item[cost], `${place}.${cost}`);
+	});
+	checkList(forge.prizes, `${field}.prizes`, (prize, place) => {
+		if (!isObject(prize)) wrong(place, "an object");
+		checkNumbers(prize, place, ["kind", "needed"]);
+		checkFlags(prize, place, ["taken"]);
+	});
+	checkPriceOrNull(forge.all, `${field}.all`);
 }
 
 function checkNest(nest: unknown, field: string) {
@@ -340,6 +364,7 @@ function checkStatus(status: Fields, path: string) {
 		checkFlags(daily, `${prefix}daily`, ["ready"]);
 	}
 	checkNest(status.dragons, `${prefix}dragons`);
+	checkForge(status.forge, `${prefix}forge`);
 	checkNest(status.monsters, `${prefix}monsters`);
 }
 
@@ -361,6 +386,7 @@ function* namedKinds(status: Omit<Status, "player" | "readOnly">, items: Iterabl
 	for (const { kind } of status.storage) yield kind;
 	for (const { kind } of status.unitStorage?.units ?? []) yield kind;
 	for (const rewards of status.daily?.days ?? []) yield* kindsOfRewards(rewards);
+	for (const { kind } of status.forge?.prizes ?? []) yield kind;
 	for (const nest of [status.dragons, status.monsters]) if (nest && nest.kind !== null) yield nest.kind;
 	for (const { activity } of items) {
 		if (!activity) continue;
@@ -616,7 +642,7 @@ export function checkStart(data: unknown, known: KnownKinds = new Set()): Island
 
 export function checkIslands(data: unknown): Islands {
 	check(isObject(data), "the answer", "an object");
-	checkList(data.islands, "islands", (island, field) => {
+	for (const map of ["islands", "forge"]) checkList(data[map], map, (island, field) => {
 		if (!isObject(island)) wrong(field, "an object");
 		checkTexts(island, field, ["id", "name", "text"]);
 		checkNumbers(island, field, ["x", "y", "stars", "level"]);

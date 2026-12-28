@@ -194,7 +194,7 @@ test.each(LOADERS)("$name: an answer that is not an object is bad data", async (
 });
 
 test("unknown extra fields, the highest level and empty lists are fine", async () => {
-	const village = { ...VILLAGE, nextLevel: null, items: [], land: [], kinds: {}, training: {}, storage: [], unitStorage: null, landOffer: null, market: null, goals: [], daily: null, dragons: null, monsters: null, weather: "rain" };
+	const village = { ...VILLAGE, nextLevel: null, items: [], land: [], kinds: {}, training: {}, storage: [], unitStorage: null, landOffer: null, market: null, goals: [], daily: null, forge: null, dragons: null, monsters: null, weather: "rain" };
 	expect(await setup(() => json({ ...OPENED, village, extra: 1 })).api.open()).toEqual(village);
 });
 

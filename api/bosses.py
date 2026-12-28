@@ -4,8 +4,8 @@ webclient/src/game/giants.ts.
 """
 from constants import Constant
 
-from api import rules
-from api.battle import Island, Thing
+from api import forge, rules
+from api.battle import Island, Thing, stars_of
 from api.island_data import ISLANDS
 
 class Heroes(Island):
@@ -294,8 +294,26 @@ class GoldenDragons(Boss):
 			waves.append({"kinds": [self.EGG], "door": door(self.last)})
 		return {**super().describe(), "bosses": [{"kind": self.BOSS, "behavior": "guarded"}], "waves": waves}
 
+class ForgeIsland(Island):
+	"""QuestCollectable1 to 5: there is only a piece of copper to win, once for every star."""
+	opens_next = False
+
+	def _xp(self, thing):
+		return 0
+
+	def _has_gold(self, thing):
+		return False
+
+	def _win(self, village):
+		is_new = stars_of(village.save, self.number) < self.difficulty
+		super()._win(village)
+		found = forge.add(village, forge.COPPER) if is_new else None
+		if found:
+			self.result["found"] = {"place": found["place"], "name": found["name"], "owned": found["owned"], "count": found["count"]}
+
 _CLASSES = {"QuestIslaHeroes": Heroes, "QuestBossYeti": Yeti, "QuestBossGolem": Golem, "QuestBossWorm": Worm, "QuestBossDragon": Dragon,
 	"QuestBossDragon2": GoldenDragons}
 
 def create(save, number, *args):
-	return _CLASSES.get(ISLANDS[number]["class"], Island)(save, number, *args)
+	data = ISLANDS[number]
+	return _CLASSES.get(data["class"], ForgeIsland if data["rules"] == "forge" else Island)(save, number, *args)

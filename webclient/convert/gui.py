@@ -193,6 +193,9 @@ PARTS = """
 OLD_SWF = os.path.join(REPO, "assets", "flash", "SocialEmpires1.0.10sec.swf")
 OLD_PARTS = {"tab-expand": "tab-expand	TabMC/icon frame=5"}
 # Pictures the Flash client loads: villagers at work, for the choice of the hours. They are small JPEGs already.
+FORGE_SWF = os.path.join(REPO, "assets", "externalized", "IslandForge", "island_progressbar.swf")
+FORGE_PARTS = {"forge-sword": "forge-sword	island_progressbar frame=10", "forge-done": "forge-done	island_progressbar frame=12"}
+
 PHOTOS = {f"{resource}-{n}.jpg": f"collect_{resource[0]}{n}.jpg" for resource in ("gold", "wood", "stone", "food") for n in range(4)}
 
 # Large ones that the Flash client loads as well: name, file, largest width
@@ -204,6 +207,8 @@ LOADED = [
 	("spellbook", "images_new/llibre.png", 760),
 	("dragons-none", "images_new/dragonNestInactive.jpg", 502),
 	("monsters-none", "images_new/monsterNestInactive.jpg", 502),
+	("forge-back", "externalized/IslandForge/bg.jpg", 760),
+	*((f"forge-{number}", f"externalized/IslandForge/{number}.jpg", 90) for number in range(1, 7)),
 ]
 LOADED_QUALITY = 72
 
@@ -256,8 +261,10 @@ def corners(picture, size):
 			result.paste(picture.crop((left, top, left + size, top + size)), (x, y))
 	return result
 
-def loaded():
+def loaded(names=()):
 	for name, path, width in LOADED:
+		if names and name not in names:
+			continue
 		with Image.open(os.path.join(REPO, "assets", path)) as picture:
 			picture = picture.convert("RGBA" if picture.mode in ("P", "RGBA") else "RGB")
 			picture = corners(picture.crop(FRAME), 100) if width is None else picture.resize((width, round(picture.height * width / picture.width)), Image.Resampling.LANCZOS)
@@ -286,18 +293,18 @@ def fonts(raw):
 def main():
 	parts = [line.strip() for line in PARTS.splitlines() if line.strip()]
 	names = sys.argv[1:]
-	unknown = set(names) - {line.split()[0] for line in parts} - set(OLD_PARTS)
+	unknown = set(names) - {line.split()[0] for line in parts} - set(OLD_PARTS) - set(FORGE_PARTS) - {name for name, *_ in LOADED}
 	if unknown:
 		sys.exit("Not in PARTS: " + " ".join(sorted(unknown)))
 	os.makedirs(OUT, exist_ok=True)
 	with tempfile.TemporaryDirectory() as raw:
-		for swf, lines in ((SWF, parts), (OLD_SWF, OLD_PARTS.values())):
+		for swf, lines in ((SWF, parts), (OLD_SWF, OLD_PARTS.values()), (FORGE_SWF, FORGE_PARTS.values())):
 			lines = [line for line in lines if not names or line.split()[0] in names]
 			if lines:
 				pictures(raw, lines, swf)
+		loaded(names)
 		if not names:
 			fonts(raw)
-			loaded()
 			for name, source in PHOTOS.items():
 				shutil.copyfile(os.path.join(IMAGES, source), os.path.join(OUT, name))
 	print(f"{sum(entry.stat().st_size for entry in os.scandir(OUT)) / 1000:.0f} KB in {OUT}")

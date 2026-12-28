@@ -46,8 +46,14 @@ def main(folder):
 			line.putalpha(piece.getchannel("A").point(lambda alpha: 255 if alpha > 100 else 0).filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(0.6)))
 			line.alpha_composite(piece)
 			result.paste(line, (x, y))
-	for layer in ("render", "ui"):
-		result.save(os.path.join(REPO, "webclient", "src", layer, "original", "pieces.webp"), quality=85, method=6)
+	result.save(os.path.join(REPO, "webclient", "src", "ui", "original", "pieces.webp"), quality=85, method=6)
+	# one more line on the map: five of the six materials for the Hell's Forge, the sixth is never found
+	result = result.crop((0, 0, sheet.width, sheet.height + 60))
+	for number in range(5):
+		with Image.open(os.path.join(REPO, "assets", "externalized", "IslandForge", f"{number + 1}.png")) as material:
+			material = material.convert("RGBA").resize((60, 60), Image.LANCZOS)
+			result.paste(material, (60 * number, sheet.height))
+	result.save(os.path.join(REPO, "webclient", "src", "render", "original", "pieces.webp"), quality=85, method=6)
 	# the treasure map, for the menu
 	result.crop((180, 60, 240, 120)).resize((90, 90), Image.LANCZOS).save(os.path.join(REPO, "webclient", "src", "ui", "original", "menu-pieces.webp"), quality=85, method=6)
 

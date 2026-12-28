@@ -38,9 +38,15 @@ def _is_team(number, soldiers):
 def _level(number):
 	return int(settings()["QUESTS_MIN_LEVELS"].get(number) or 0)
 
+FORGE = ("100000055", "100000054", "100000053", "100000052", "100000051")	# CollectGameManager.questsIDs, one after the other
+_FORGE_PLACES = ((298, 236), (571, 272), (558, 450), (380, 553), (157, 460))	# PopupIslandQuestsManager.buttonCoords
+
 def _is_locked(village, number):
 	"""PopupQuestsManager. Islands that can not be played here are not in the way of the next one."""
 	save = village.save
+	if number in FORGE:
+		index = FORGE.index(number)
+		return index > 0 and not stars_of(save, FORGE[index - 1])
 	order, unlocked = settings()["ISLE_ORDER"], save["privateState"].get("unlockedQuestIndex")
 	if number in settings()["UNLOCKED_FOREVER_QUESTS"] or stars_of(save, number):	# also if one before it can be played here only now
 		return False
@@ -50,23 +56,28 @@ def _is_locked(village, number):
 	before = next((place for place in range(index - 1, -1, -1) if order[place] in PLAYABLE), None)
 	return index > int(unlocked or 0) and before is not None and not stars_of(save, order[before])
 
-def overview(village):
-	"""For the map of the islands"""
-	save, soldiers = village.save, army(village)
+def _entry(village, number, x, y):
+	save, is_playable = village.save, number in PLAYABLE
 	return {
-		"islands": [{
-			"id": number,
-			"name": name_of(number),
-			"x": x,
-			"y": y,
-			"stars": stars_of(save, number),
-			"locked": _is_locked(village, number),
-			"level": _level(number),
-			"playable": number in PLAYABLE,
-			"text": rules.literal(ISLANDS[number]["text"]).strip() if number in PLAYABLE else "",
-			"team": {"most": TEAM, "gods": ISLANDS[number]["gods"]} if number in PLAYABLE and ISLANDS[number]["team"] else None,
-			"gold": [gold_of(save, number, difficulty) for difficulty in range(1, STARS + 1)] if number in PLAYABLE else [],
-		} for number, (x, y) in zip(settings()["ISLE_ORDER"], PLACES)],
+		"id": number,
+		"name": name_of(number),
+		"x": x,
+		"y": y,
+		"stars": stars_of(save, number),
+		"locked": _is_locked(village, number),
+		"level": _level(number),
+		"playable": is_playable,
+		"text": rules.literal(ISLANDS[number]["text"]).strip() if is_playable else "",
+		"team": {"most": TEAM, "gods": ISLANDS[number]["gods"]} if is_playable and ISLANDS[number]["team"] else None,
+		"gold": [gold_of(save, number, difficulty) for difficulty in range(1, STARS + 1)] if is_playable else [],
+	}
+
+def overview(village):
+	"""For the map of the islands, and the one of the Hell's Forge"""
+	soldiers = army(village)
+	return {
+		"islands": [_entry(village, number, x, y) for number, (x, y) in zip(settings()["ISLE_ORDER"], PLACES)],
+		"forge": [_entry(village, number, x, y) for number, (x, y) in zip(FORGE, _FORGE_PLACES)],
 		"army": [{"kind": kind, "count": count, "limit": _limit(kind), "god": _is_god(kind)} for kind, count in sorted(soldiers.items())],
 		"kinds": describe.kinds(soldiers, village.race),
 	}
@@ -95,7 +106,7 @@ def start(village, command):
 def status(village):
 	"""Nothing of the village can be used on an island."""
 	return {**describe.status(village), "training": {}, "storage": [], "unitStorage": None, "land": [{"x": 0, "y": 0, "width": SIZE, "height": SIZE}],
-		"landOffer": None, "market": None, "goals": [], "daily": None, "dragons": None, "monsters": None, "quest": None}
+		"landOffer": None, "market": None, "goals": [], "daily": None, "dragons": None, "monsters": None, "quest": None, "forge": None}
 
 _ONLY_IN_VILLAGE = {"sell": None, "collect": None, "accepts": None, "trains": None, "upgrade": None, "window": None, "worker": False, "home": False, "harvest": False}
 

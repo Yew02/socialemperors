@@ -2,6 +2,7 @@
 import "./ui.css";
 import "./shop.css";
 import "./windows.css";
+import "./forge.css";
 import "./tools.css";
 import "./goals.css";
 import "./magic.css";

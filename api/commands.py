@@ -44,6 +44,7 @@ _COMMANDS = {
 	"claimCollection": (bonuses.claim_collection, {"id": int}),
 	"finishPieces": (bonuses.finish_pieces, {"id": int, "buy": bool}),
 	"buyTown": (towns.buy, {"resource": str}),
+	"forge": (bonuses.use_forge, {"do": str, "id": int}),
 	"nest": (bonuses.nest, {"nest": str, "do": str}),
 	"buyMana": (magic.buy_mana, {"resource": str}),
 	"learnSpell": (magic.learn, {"id": int, "resource": str}),
@@ -54,6 +55,7 @@ _COMMANDS = {
 _CHOICES = {
 	**{(name, "resource"): {"gold", "cash"} for name in ("buyTown", "buyMana", "learnSpell")},
 	("did", "watch"): set(goals.WATCH.values()),
+	("forge", "do"): {"buy", "skip", "take", "prize", "all"},
 	("nest", "nest"): {"dragons", "monsters"},
 	("nest", "do"): {"activate", "step", "skip", "take"},
 }

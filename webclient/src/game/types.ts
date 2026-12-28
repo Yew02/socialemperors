@@ -85,7 +85,7 @@ export interface Kind {
 	/** Trees and so on: a worker who is sent there brings `collect`, then it disappears. */
 	readonly harvest: boolean;
 	/** Opens a window of the user interface. */
-	readonly window: "market" | "unitStorage" | "dragons" | "monsters" | "mixer" | "spellbook" | null;
+	readonly window: "market" | "unitStorage" | "dragons" | "monsters" | "mixer" | "spellbook" | "forge" | null;
 }
 
 /** What goes on in a building of the player (or in a tree). Changes with the answers of the server. */
@@ -196,6 +196,8 @@ export interface Status {
 	/** Reward for playing every day. today: index in days of the next one. ready: it can be claimed now. null: all were claimed */
 	readonly daily: { readonly days: readonly (readonly Reward[])[]; readonly today: number; readonly ready: boolean } | null;
 	/** null: there is no such building */
+	/** null: on an island */
+	readonly forge: Forge | null;
 	readonly dragons: Nest | null;
 	readonly monsters: Nest | null;
 	readonly quest: Quest | null;
@@ -231,11 +233,15 @@ export interface Island {
 	readonly bosses: Quest["bosses"];
 	readonly waves: Quest["waves"];
 	/** The battle is over. lost: who does not come back, recovered: how many of the dead do, prizes: they are in the storage */
-	readonly result: { readonly won: boolean; readonly honor: number; readonly prizes: readonly { readonly kind: number; readonly count: number }[]; readonly lost: readonly { readonly kind: number; readonly count: number }[]; readonly recovered: number } | null;
+	readonly result: { readonly won: boolean; readonly honor: number; readonly prizes: readonly { readonly kind: number; readonly count: number }[]; readonly lost: readonly { readonly kind: number; readonly count: number }[]; readonly recovered: number;
+		/** A material for the forge */
+		readonly found?: { readonly place: number; readonly name: string; readonly owned: number; readonly count: number } } | null;
 }
 
 /** The map of the world. x and y are pixels on its pages, a page is 723 wide. */
 export interface Islands {
+	/** The five of the Hell's Forge have a map of their own. */
+	readonly forge: Islands["islands"];
 	readonly islands: readonly {
 		readonly id: string; readonly name: string; readonly x: number; readonly y: number;
 		readonly stars: number; readonly locked: boolean;
@@ -256,6 +262,22 @@ export interface Islands {
 		/** A god or a colossus */
 		readonly god: boolean }[];
 	readonly kinds: VillageData["kinds"];
+}
+
+/** The Hell's Forge: six materials, and what can be made with them. */
+export interface Forge {
+	readonly progress: number;
+	readonly total: number;
+	readonly items: readonly { readonly id: number; readonly name: string; readonly text: string; readonly count: number; readonly needed: number;
+		/** For one more, null: can not be bought */
+		readonly price: Price | null;
+		/** Until then there is no other one. null: now, or it is complete */
+		readonly ready: number | null;
+		/** To wait no longer */
+		readonly skip: Price | null }[];
+	readonly prizes: readonly { readonly kind: number; readonly needed: number; readonly taken: boolean }[];
+	/** Everything at once, null: all prizes are taken */
+	readonly all: Price | null;
 }
 
 /** A quest on the map of the village. Its activators and its treasure are items: they can be collected when they are `ready`. */
@@ -529,6 +551,8 @@ export type Command =
 	| { readonly type: "finishPieces"; readonly id: number; readonly buy: boolean }
 	| { readonly type: "mix"; readonly item: ItemRef }
 	/** activate: resource says how to pay. step: skip pays to do it before it is ready. take: what hatched goes to the storage. */
+	/** id: of a material or a prize */
+	| { readonly type: "forge"; readonly do: "buy" | "skip" | "take" | "prize" | "all"; readonly id: number }
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
 	/** Only on an island: a retreat. */
 	| { readonly type: "leaveIsland" }
@@ -642,6 +666,8 @@ export type Action =
 	| { readonly type: "claimCollection"; readonly collection: number }
 	/** buy: pays instead of having all pieces */
 	| { readonly type: "finishPieces"; readonly collection: number; readonly buy: boolean }
+	/** id: of a material or a prize */
+	| { readonly type: "forge"; readonly do: "buy" | "skip" | "take" | "prize" | "all"; readonly id: number }
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
 	| { readonly type: "startMoving"; readonly id: number }	// a building
 	| { readonly type: "place"; readonly x: Tile; readonly y: Tile }	// moves the placement there
@@ -668,7 +694,7 @@ export type GameEvent =
 	/** Finished, their rewards are in the resources already. */
 	| { readonly type: "goals"; readonly goals: readonly Goal[] }
 	/** From packs, offers, nests, the daily reward and the treasure of a quest ("collect"). by: the action */
-	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "claimDaily" | "collect" | "buyCollected" | "claimCollection" | "finishPieces"; readonly rewards: readonly Reward[] }
+	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "forge" | "claimDaily" | "collect" | "buyCollected" | "claimCollection" | "finishPieces"; readonly rewards: readonly Reward[] }
 	/** `from` attacks: its picture is in Thing.animation. With a projectile, `seconds` until it arrives where the target is now. */
 	| { readonly type: "attack"; readonly from: Thing; readonly to: Thing; readonly projectile: string | null; readonly seconds: number }
 	/** The unit at a place of Thing.activity.inside shoots from the building. */

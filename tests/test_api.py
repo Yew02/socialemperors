@@ -139,6 +139,7 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual(village["player"], {"id": self.player, "name": "Tester"})
 		self.assertEqual((village["readOnly"], village["time"], village["level"], village["xp"]), (False, self.time, 20, 5000))
 		self.assertEqual(village["land"], [{"x": 40, "y": 40, "width": 20, "height": 20}, {"x": 60, "y": 40, "width": 20, "height": 20}])
+		self.assertEqual(village["items"].pop()["kind"], 1530)	# the forge is in no save
 		self.assertEqual(village["items"], [
 			{"kind": TOWN_HALL, "x": 45, "y": 45, "orientation": 0, "ready": None, "own": True, "enemy": False, "activity": self.activity()},
 			{"kind": GOLD_MINE, "x": 50, "y": 50, "orientation": 0, "ready": 1300, "own": True, "enemy": False, "activity": self.activity(inside=[PEASANT], capacity=2, amount=50 * 2, started=1000)},
@@ -1269,7 +1270,7 @@ class ApiTest(unittest.TestCase):
 		self.put(SHEEP, 44, 41)
 		self.put(SHEEP, 5, 5)
 		village = self.open()
-		self.assertEqual([item["enemy"] for item in village["items"]], [False, True, True, True] + [False] * 6)
+		self.assertEqual([item["enemy"] for item in village["items"]], [False, True, True, True] + [False] * 7)	# the last one is the forge
 		graveyard = self.save["privateState"]["resurrectableUnits"] = []
 		coins, xp = self.town["coins"], self.town["xp"]
 		result = self.done(self.fight([(TROLL, 10, 10), (TROLL, 10, 10), (TROLL, 10, 10), (307, 15, 15), (SHEEP, 5, 5), (SOLDIER, 42, 41), (TREE, 0, 0)],
@@ -1294,7 +1295,7 @@ class ApiTest(unittest.TestCase):
 			self.town["race"] = race
 			self.put(kind, 10, 10)
 			self.open()
-			with patch("api.drops.random.random", return_value=luck), patch("api.drops.random.choice", side_effect=lambda found: found[0]):
+			with patch("api.drops.random.random", return_value=luck), patch("api.drops.random.choice", side_effect=lambda found: found[0]), patch("api.forge.look_for"):
 				return self.done(self.fight([(kind, 10, 10)]))["drops"]
 		xp = int(get_item_from_id(TROLL)["collect_xp"])
 		self.assertEqual(kill(TROLL, 0.5), [{"item": {"kind": TROLL, "x": 10, "y": 10}, "gold": 5, "xp": xp, "piece": None}])
@@ -2216,7 +2217,7 @@ class ApiTest(unittest.TestCase):
 		"""The battle ends with the last enemy or the last town hall, except where a treasure is opened after it."""
 		from api import battle, bosses, islands
 		from api.village import Village
-		self.assertEqual(len(islands.PLAYABLE), 28)
+		self.assertEqual(len(islands.PLAYABLE), 33)
 		for number in islands.PLAYABLE:
 			data = islands.ISLANDS[number]
 			if data["rules"] == "boss":
@@ -2230,7 +2231,7 @@ class ApiTest(unittest.TestCase):
 				island = bosses.create(save, number, difficulty, {SOLDIER: 2})
 				full = battle.gold_of(save, number, difficulty)
 				self.assertTrue(battle.name_of(number) and island.describe()["text"], number)
-				self.assertGreater(full, 0)
+				self.assertEqual(full > 0, data["rules"] != "forge")
 				left = island._left()
 				self.assertGreater(len(left), 0, number)
 				if data["rules"] == "civilization":
@@ -2302,6 +2303,84 @@ class ApiTest(unittest.TestCase):
 				self.assertEqual({int(kind): count for kind, count in self.save["maps"][0]["store"].items()}, prizes)
 				self.assertEqual({one["kind"]: one["count"] for one in island.result["prizes"]}, prizes)
 				self.assertGreaterEqual(island.gold, full - 40)
+
+	def test_islands_of_the_forge(self):
+		"""One after the other, and copper for every new star."""
+		from api import bosses, islands
+		from api.village import Village
+		order = islands.FORGE
+		def entries():
+			return self.client.get("/web/api/islands?player=" + self.player).json["forge"]
+		self.assertEqual([(one["id"], one["locked"], one["name"]) for one in entries()][:2], [(order[0], False, "Vulcano Rock"), (order[1], True, "Demon Fortress")])
+		unlocked = self.save["privateState"]["unlockedQuestIndex"]
+		for number in order:
+			_, island, kill, _ = self.boss_island(number)
+			enemies = island._alive()
+			kill(enemies[1:])
+			self.assertIsNone(island.result)
+			kill(enemies[:1])
+			self.assertTrue(island.result["won"])
+			self.assertEqual((island.gold, island.xp, island.result["found"]["place"]), (0, 0, 1))
+		copper = self.save["privateState"]["collectGame"]["1"]
+		self.assertEqual((copper["counter"], self.save["privateState"]["unlockedQuestIndex"]), (5, unlocked))
+		self.assertFalse(any(one["locked"] for one in entries()))
+		again = bosses.create(self.save, order[0], 1, {SOLDIER: 1})	# the same star
+		islands.run(Village(self.save, self.time), again, {"type": "fight", "killed": self.places(again._alive()), "lost": []})
+		self.assertTrue(again.result["won"])
+		self.assertNotIn("found", again.result)
+		self.assertEqual(copper["counter"], 5)
+
+	def test_forge(self):
+		def use(do, number=0):
+			return {"type": "forge", "do": do, "id": number}
+		info, state = self.save["playerInfo"], self.save["privateState"]["collectGame"]
+		info["cash"] = 1000
+		village = self.open()
+		self.assertEqual([item["kind"] for item in village["items"]].count(1530), 1)
+		self.assertEqual((village["forge"]["progress"], village["forge"]["total"], [prize["kind"] for prize in village["forge"]["prizes"]]), (0, 110, [2272, 2269]))
+		self.assertEqual([item["name"] for item in village["forge"]["items"]], ["Copper", "Fang", "Iron", "Skull", "Horn", "Hammer"])
+		hammer = self.done(use("take", 6))["status"]["forge"]["items"][5]
+		self.assertEqual((hammer["count"], hammer["ready"], hammer["skip"]["amount"]), (1, self.time + 90000, 3))
+		self.refused(use("take", 6), "notReady")
+		self.done(use("skip", 6))
+		self.done(use("take", 6))
+		self.refused(use("buy", 6), "notAllowed")
+		for number, cost in ((1, 8), (2, 5), (3, 5), (4, 8), (5, 10)):
+			before = info["cash"]
+			self.assertEqual(self.done(use("buy", number))["status"]["forge"]["items"][number - 1]["count"], 1)
+			self.assertEqual(before - info["cash"], cost)
+		self.refused(use("take", 1), "notAllowed")
+		self.refused(use("prize", 2272), "notReady")
+		self.refused(use("prize", 5), "notAllowed")
+		for number, count in ((1, 15), (2, 25), (3, 25), (4, 20), (6, 5)):
+			state[str(number)]["counter"] = count
+		self.refused(use("prize", 2269), "notReady")
+		self.assertEqual(self.done(use("prize", 2272))["got"], [{"kind": 2272, "count": 1}])
+		self.refused(use("prize", 2272), "notAllowed")
+		self.refused(use("buy", 1), "notAllowed")	# complete
+		price = self.open()["forge"]["all"]["amount"]
+		info["cash"] = price - 1
+		self.refused(use("all"), "notEnough", "cash")
+		info["cash"] = price
+		result = self.done(use("all"))
+		self.assertEqual((result["got"], result["status"]["forge"]["progress"], result["status"]["forge"]["all"], info["cash"]), ([{"kind": 2269, "count": 1}], 110, None, 0))
+		self.assertEqual(self.town["store"], {"2272": 1, "2269": 1})
+		self.refused(use("all"), "notAllowed")
+
+	def test_fangs_and_iron(self):
+		"""A fang at most every 5 minutes"""
+		from unittest.mock import patch
+		for x in (10, 12, 14):
+			self.put(TROLL, x, 10)
+		self.put(GOLD_MINE, 50, 50, [PEASANT], time=1000, cp=1)
+		self.open()
+		with patch("api.forge.random.random", return_value=0.05), patch("api.drops._find_piece", return_value=None):
+			names = lambda result: [drop["piece"]["name"] for drop in result["drops"] if drop["piece"]]
+			self.assertEqual(names(self.done(self.fight([(TROLL, 10, 10), (TROLL, 12, 10)]))), ["Fang"])
+			self.time += 301
+			self.assertEqual(names(self.done(self.fight([(TROLL, 14, 10)]))), ["Fang"])
+		with patch("api.forge.random.random", return_value=0.005):	# 5 minutes: 0.5 %
+			self.assertEqual(names(self.done(self.on(GOLD_MINE, 50, 50, "collect"))), ["Iron"])
 
 	def test_yeti_shot_over_its_gate(self):
 		_, island, kill, _ = self.boss_island("100000002")

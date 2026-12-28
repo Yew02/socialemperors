@@ -48,6 +48,8 @@ export function createWindows(dialogs: Dialogs, thumbnail: Thumbnail, picture: P
 	}
 	return {
 		thumbnail, picture, dispatch, world, open, update,
+		/** What other parts can open, set by createIslands */
+		links: { forgeIslands: () => {} },
 		/** Yes or no, no is the default. */
 		ask(title: string, name: string, onYes: () => void, options: { readonly valid?: () => boolean; readonly onClose?: () => void } = {}) {
 			return open({

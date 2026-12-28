@@ -287,7 +287,7 @@ test("a result can have unknown extra fields", async () => {
 });
 
 test("a departure waits for the commands before it, and the island has the same session", async () => {
-	const { api, calls } = setup((url, count) => json(url.includes("islands") ? { islands: [], army: [], kinds: {} } : count === 1 ? OPENED : count === 2 ? { ok: false, time: 5, reason: "notReady" } : { ok: true, time: 7, village: VILLAGE }));
+	const { api, calls } = setup((url, count) => json(url.includes("islands") ? { islands: [], forge: [], army: [], kinds: {} } : count === 1 ? OPENED : count === 2 ? { ok: false, time: 5, reason: "notReady" } : { ok: true, time: 7, village: VILLAGE }));
 	await api.open("p1");
 	const first = api.send({ type: "claimDaily" }), start = api.depart({ type: "startIsland", island: "6", difficulty: 1, army: [{ kind: 1, count: 2 }] });
 	expect((await first).ok).toBe(false);
@@ -295,7 +295,7 @@ test("a departure waits for the commands before it, and the island has the same 
 	expect(calls.length).toBe(3);
 	expect(calls[2]!.body).toMatchObject({ session: "s1", command: { type: "startIsland", island: "6" } });
 	expect(calls[2]!.body.number).toBe(calls[1]!.body.number + 1);
-	expect(await api.islands()).toEqual({ islands: [], army: [], kinds: {} });
+	expect(await api.islands()).toEqual({ islands: [], forge: [], army: [], kinds: {} });
 	expect(calls[3]!.url).toContain("islands?player=p1");
 });
 

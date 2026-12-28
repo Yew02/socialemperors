@@ -33,7 +33,7 @@ const FINAL: readonly Refusal[] = ["takenOver", "readOnly", "offline"];
 const REPEATED: readonly Order["type"][] = ["train", "hire", "trade", "cancelTraining"];
 const MOST_REPEATED = 10;
 /** The player sees what came out of these. */
-const SURPRISES = ["buyPack", "buyOffer", "nest", "claimDaily", "collect", "buyCollected", "claimCollection", "finishPieces"] as const;
+const SURPRISES = ["buyPack", "buyOffer", "nest", "forge", "claimDaily", "collect", "buyCollected", "claimCollection", "finishPieces"] as const;
 const MOST_DROPS = 6;	// Token.<init>: if so many lie there, the next ones are picked up at once
 const PIECE = 20, PIECES = 5, SEA = 5;	// tiles of a piece of the ground, pieces in a line, number of the sea
 const COLLECT_DID = 1, COLLECT_DEAD = 1;	// seconds
@@ -510,7 +510,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	}
 
 	/** An order for a thing on the map, if it can get this one. */
-	function orderThing(action: Extract<Action, { id: number }> & { type: Order["type"] }) {
+	function orderThing(action: Exclude<Extract<Action, { id: number }>, { type: "forge" }> & { type: Order["type"] }) {
 		const thing = things.get(action.id);
 		if (!thing?.server) return;
 		const { kind } = thing, isReady = () => thing.ready !== null && thing.ready <= time();
@@ -877,6 +877,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				break;
 			case "finishPieces":
 				order("finishPieces", null, { id: action.collection, buy: action.buy });
+				break;
+			case "forge":
+				order("forge", null, { do: action.do, id: action.id });
 				break;
 			case "nest":
 				order("nest", null, { nest: action.nest, do: action.do, ...(action.resource && { resource: action.resource }) });

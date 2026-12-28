@@ -2,6 +2,7 @@
 // (GuiManager.assaultUpdate, countdownAssault) and the result (PopupQuestFinished).
 import { block, button, element, order, setText } from "./dom.ts";
 import { withBubble } from "./facts.ts";
+import { material, openForge } from "./forge.ts";
 import { largeIcon } from "./icons.ts";
 import { texts } from "./texts.ts";
 import type { UiOptions } from "./types.ts";
@@ -32,19 +33,22 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 		element("div", "ui-battle-banner", place));
 	panel.setAttribute("aria-label", texts.quests);
 	panel.hidden = true;
-	let page = -1, showed = "";	// the page the player has seen last; the island whose treasure or result was shown
+	let lastPage = -1, showed = "";	// the page the player has seen last; the island whose treasure or result was shown
 
 	const island = () => windows.world()?.status.island ?? null;
 
 	// ---- the map ----
 
-	function open() {
+	/** forge: only the islands of the Hell's Forge (PopupIslandQuestsManager) */
+	function open(forge = false) {
+		const count = forge ? 1 : PAGES;
+		let page = forge ? 0 : lastPage;
 		windows.dispatch({ type: "did", watch: "islands" });
 		windows.open({
-			title: texts.quests, className: "ui-islands",
+			title: forge ? texts.forge : texts.quests, className: "ui-islands",
 			content(signal) {
 				const total = element("p", "ui-isle-total"), pages = element("div", "ui-isle-pages"), view = element("div", "ui-isle-view", pages);
-				const turn = (by: number) => { page += by; move(); };
+				const turn = (by: number) => { page += by; move(); if (!forge) lastPage = page; };
 				const previous = button("ui-arrow", signal, () => turn(-1)), next = button("ui-arrow ui-next", signal, () => turn(1));
 				previous.setAttribute("aria-label", texts.previous);
 				next.setAttribute("aria-label", texts.next);
@@ -52,15 +56,15 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 				signal.addEventListener("abort", () => listeners.abort(), { once: true });
 
 				function move() {
-					page = Math.min(Math.max(0, page), PAGES - 1);
+					page = Math.min(Math.max(0, page), count - 1);
 					pages.style.transform = `translateX(${-page * PAGE}px)`;
 					previous.disabled = page === 0;
-					next.disabled = page === PAGES - 1;
+					next.disabled = page === count - 1;
 					[...pages.children].forEach((one, i) => { (one as HTMLElement).inert = i !== page; });
 				}
 				function place(data: Islands, one: Entry) {
 					const reason = !one.playable ? texts.impossible : one.locked ? one.level > (windows.world()?.status.level ?? 0) ? texts.needsLevel(texts.number(one.level)) : texts.isleLocked : null;
-					const enter = button("ui-isle", listeners.signal, () => { if (!reason) openStart(data, one); },
+					const enter = button("ui-isle", listeners.signal, () => { if (!reason) openStart(data, one, forge); },
 						element("span", `ui-isle-enter${one.locked ? " ui-isle-locked" : ""}`, one.locked ? "" : one.playable ? texts.enterIsle : texts.isleLater),
 						element("span", "ui-isle-name", one.name), stars(one.stars));
 					block(enter, reason);
@@ -72,9 +76,9 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 				function show(data: Islands) {
 					listeners.abort();
 					listeners = new AbortController();
-					const { islands } = data;
-					pages.replaceChildren(...Array.from({ length: PAGES }, (_, number) => element("div", "ui-isle-page",
-						windows.picture(`quests_manager_img_${number + 1}.jpg`, "ui-isle-sea"),
+					const islands = forge ? data.forge : data.islands;
+					pages.replaceChildren(...Array.from({ length: count }, (_, number) => element("div", "ui-isle-page",
+						windows.picture(`${forge ? "quests_island" : "quests"}_manager_img_${number + 1}.jpg`, "ui-isle-sea"),
 						...islands.filter(({ x }) => Math.floor(x / PAGE) === number).map(one => place(data, one)))));
 					setText(total, `${islands.reduce((sum, one) => sum + one.stars, 0)}/${islands.length * STARS.length}`);
 					if (page < 0) page = Math.floor((islands.findLast(one => one.playable && !one.locked)?.x ?? 0) / PAGE);
@@ -95,14 +99,17 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 				}
 				previous.disabled = next.disabled = true;
 				void fill();
-				return { nodes: [view, total, previous, next] };
+				const beside = forge ? button("ui-blue ui-isle-beside", signal, () => openForge(windows), texts.back)
+					: button("ui-blue ui-isle-beside", signal, () => openForge(windows), texts.forge);
+				previous.hidden = next.hidden = forge;
+				return { nodes: [view, total, previous, next, beside] };
 			},
 		});
 	}
 
 	// ---- before the battle ----
 
-	function openStart({ army, kinds }: Islands, one: Entry) {
+	function openStart({ army, kinds }: Islands, one: Entry, forge: boolean) {
 		const kindOf = (id: number): Kind | null => windows.world()?.kind(id) ?? (kinds[id] ? { ...kinds[id], id } : null);
 		windows.open({
 			title: one.name, className: "ui-plated ui-isle-start",
@@ -177,12 +184,12 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 						element("div", "ui-isle-info", windows.picture("TESORO.jpg", "ui-isle-photo"), element("div", "",
 							element("p", "ui-isle-task", one.text),
 							element("p", "", `${texts.difficulty}: `, element("span", "ui-isle-choice", ...choices)),
-							element("p", "", `${texts.reward}: `, reward, " ", largeIcon("gold", texts.resources.gold)),
+							element("p", "", `${texts.reward}: `, ...forge ? [material(1)] : [reward, " ", largeIcon("gold", texts.resources.gold)]),
 							...team ? [element("p", "ui-isle-rule", texts.teamRule(texts.number(team.most)), ...team.gods ? [" ", texts.teamGods(texts.number(team.gods)), "."] : [])] : [],
 							element("p", "ui-isle-rule", texts.isleRule))),
 						element("div", "ui-isle-army", count, button("ui-blue", signal, everybody(true), texts.everybody), button("ui-blue", signal, everybody(false), texts.nobody), few),
 						army.length ? list : element("p", "ui-empty-line", texts.noArmy),
-						element("div", "ui-buttons", button("ui-brown", signal, open, texts.back), start), info.bubble,
+						element("div", "ui-buttons", button("ui-brown", signal, () => open(forge), texts.back), start), info.bubble,
 					],
 					focus: start,
 				};
@@ -193,7 +200,7 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 	// ---- the result ----
 
 	function openResult({ name, gold, xp, difficulty, result }: Island) {
-		const { won, honor, lost, recovered, prizes } = result!, fallen = lost.reduce((sum, { count }) => sum + count, 0);
+		const { won, honor, lost, recovered, prizes, found } = result!, fallen = lost.reduce((sum, { count }) => sum + count, 0);
 		windows.open({
 			title: texts.battleResult, className: "ui-plated ui-isle-result", onClose: onReturn,
 			content(signal, close) {
@@ -210,6 +217,7 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 						element("div", "ui-isle-end", windows.picture(won ? "ataque_ganado.jpg" : "ataque_perdido.jpg", "ui-isle-photo"),
 							element("p", "ui-isle-word", won ? texts.battleWon : texts.battleLost), element("p", "", name, " ", stars(won ? difficulty : 0))),
 						...gifts.length ? [element("h3", "", texts.prizes), element("ul", "ui-grid", ...gifts)] : [],
+						...found ? [element("p", "ui-isle-found", material(found.place), ` ${found.name} ${texts.number(found.owned)}/${texts.number(found.count)}`)] : [],
 						element("h3", "", fallen ? texts.unitsLost(texts.number(fallen)) : texts.noUnitsLost),
 						...units.length ? [element("ul", "ui-grid", ...units)] : [],
 						...recovered ? [element("p", "", texts.recovered(texts.number(recovered)))] : [],
@@ -221,8 +229,9 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 		});
 	}
 
+	windows.links.forgeIslands = () => open(true);
 	return {
-		panel, open,
+		panel, open: () => open(),
 		retreat: () => windows.ask(texts.retreat, texts.retreatText, () => windows.dispatch({ type: "leaveIsland" }), { valid: () => !!island() && !island()!.result }),
 		/** Something of the status has changed. */
 		update() {

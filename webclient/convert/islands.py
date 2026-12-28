@@ -44,6 +44,8 @@ def main(folder):
 		return ""
 
 	def rules(name):
+		if name.startswith("QuestCollectable"):
+			return "forge"
 		while name and name not in RULES:
 			name = sources[name][1] if name in sources else None
 		return RULES.get(name)
@@ -83,13 +85,15 @@ def main(folder):
 			continue
 		kind = rules(name)
 		# those of the civilizations are only counted, mapLoaded makes them enemies
-		guests = [] if kind == "civilization" else [(number(unit), int(count)) for unit, count in re.findall(r"\[(Constants\.\w+),(\d+)\]", method(name, "getFreeUnits"))]
+		guests = [] if kind == "civilization" else [(int(unit) if unit.isdigit() else number(unit), int(count)) for unit, count in re.findall(r"\[(Constants\.\w+|\d+),(\d+)\]", method(name, "getFreeUnits"))]
 		text = re.search(r"questDescrip = Language\.getLiteral\(Language\.(\w+)", sources[name][0])
 		if name == "QuestBossGolem":	# it only has a picture
 			texts[quest] = int(literals["QUEST_GOLEM_GEMAS"])
 		needed = re.search(r"amountOfGroupsRequired(?::int)? = (\d+)", sources[name][0])
 		islands[quest] = {"tag": tag, "class": name, "name": names.get(quest), "text": int(literals[text[1]]) if text else texts.get(quest), "rules": kind, "team": quest in teams,
 			"gods": (int(needed[1]) if needed else 1) if kind == "god" else 0, "terrain": TERRAINS[terrain[1]], "ground": pieces, "start": tuple(start), "guests": guests}
+	manager = read("popups", "PopupIslandQuestsManager.as")
+	names.update((quest, number(kind)) for quest, kind in re.findall(r'"(\d+)":(Constants\.\w+)', manager))
 	with open(OUT, "w") as f:
 		f.write('"""Made by webclient/convert/islands.py from the Flash client, do not edit."""\n\n')
 		f.write("# number of the quest: its data. name: item with the name of the island; text: literal; ground: frames of 5 x 5 pieces, 5: sea;\n# rules: see api/islands.py, None: not there yet; team: only few can go; gods: how many of them have to go\nISLANDS = {\n")

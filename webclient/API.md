@@ -174,3 +174,13 @@ The Flash client has the same window (`PopupRaceSelector`), but its newer versio
 
 `GET /web/api/collections?player=` has the 128 collections of units (`PopupAllUnits`), what is missing and its price. Not part of `open`: the window
 loads it again after every purchase. Own is what is in `boughtUnits`, in the storage or on the map.
+
+## The Hell's Forge (`api/forge.py`, `src/ui/forge.ts`)
+
+`status.forge` has the six materials and the prizes of `PopupIslandForge` (`null` on an island). Command `forge {do, id}`: `buy` and `skip` (cash) and `take` (the hammer, every 25 hours)
+for a material, `prize` for a dragon, `all` buys the rest. `GET /web/api/islands` has the five islands 100000051 to 055 in `forge`, they need the one before.
+
+- Copper: one for every new star of these islands, `result.found`. There is no gold and no xp. Fangs: of enemies in the village, at most one every 5 minutes. Iron: when a building
+  with a choice of hours is collected. Both are more likely the more is missing (`generate`) and lie on the ground like a `piece` of the collection 24. Skulls and horns can only be bought, until there are attacks on players and friends.
+- The island 1530 is an item of `open` that is in no save, near the corner of the map. The map of the islands has a button for the window as well.
+- Different from Flash: it is always open, there it was an event of some days; and there is no waiting time for its islands (20 hours).

@@ -15,6 +15,7 @@ MAP_SIZE = 100
 LAND_SIZE = 20		# Config.EI_TILES_IN_BIGTILE, 5 x 5 pieces of land with the numbers 1 to 25
 SELL_DIVISOR = 20
 RESOURCES = {"g": "gold", "w": "wood", "s": "stone", "f": "food", "c": "cash"}
+FORGE = 1530	# the Hell's Forge Island, it belongs to nobody
 HOUR_CHOICES = {1: (5 * 60, 0.5), 2: (3600, 1), 3: (4 * 3600, 2), 4: (8 * 3600, 3)}	# Config.COLLECT_MINUTES, COLLECT_MULTIPLIER
 
 FARM = Constant.SUBCATFUNC_BUILDING_FARM
@@ -239,6 +240,8 @@ def helpers(data):
 	return info and ([name.strip() for name in info["workers"].split(",")], int(info["worker_cost"]))
 
 def window(data, race):
+	if int(data["id"]) == FORGE:
+		return "forge"
 	if is_unit(data) or not is_own_kind(data, race):
 		return None
 	if subcat(data) == Constant.SUBCATFUNC_BUILDING_MARKET and int(data["id"]) in MARKET_AMOUNTS:

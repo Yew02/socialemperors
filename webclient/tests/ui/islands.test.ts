@@ -7,6 +7,7 @@ const one = (part: Partial<Islands["islands"][number]>): Islands["islands"][numb
 	({ id: "6", name: "Trolls", x: 200, y: 300, stars: 0, locked: false, level: 0, playable: true, text: "Kill the trolls", gold: [100, 200, 300], team: null, ...part });
 const DATA: Islands = {
 	islands: [one({ stars: 1 }), one({ id: "7", name: EVIL, x: 900 }), one({ id: "8", name: "Far", x: 950, locked: true }), one({ id: "9", name: "High", x: 960, locked: true, level: 40 }), one({ id: "12", name: "Other", x: 1500, playable: false })],
+	forge: [one({ id: "55", name: "Rock", gold: [0, 0, 0] }), one({ id: "54", name: "Fortress", locked: true })],
 	army: [{ kind: knight.id, count: 25, limit: 0, god: false }, { kind: villager.id, count: 1, limit: 0, god: false }], kinds: {},
 };
 const island: Island = { id: "6", name: "Trolls", text: "", difficulty: 2, terrain: "desert", ground: [], start: { x: 9, y: 9 }, goal: "enemies", enemies: 3, gold: 50, xp: 70, bosses: [], waves: [], result: null };
@@ -137,4 +138,27 @@ test("the result, and the way home", async () => {
 	expect(onReturn).not.toHaveBeenCalled();
 	button("[role=dialog]", "Back to the village")!.click();
 	expect(onReturn).toHaveBeenCalledTimes(1);
+});
+
+test("the islands of the forge have their own map, from the window of the forge", async () => {
+	const forge: NonNullable<Status["forge"]> = {
+		progress: 95, total: 110, all: { resource: "cash", amount: 9 }, prizes: [{ kind: knight.id, needed: 90, taken: false }, { kind: villager.id, needed: 110, taken: false }],
+		items: [{ id: 1, name: "Copper", text: "From islands", count: 1, needed: 15, price: { resource: "cash", amount: 8 }, ready: null, skip: null },
+			{ id: 6, name: "Hammer", text: "Forge it", count: 1, needed: 20, price: null, ready: 1e10, skip: { resource: "cash", amount: 3 } }],
+	};
+	const { map, isle, dialog, actions, find } = await open({ forge });
+	await map();
+	const press = (text: string) => [...dialog()!.querySelectorAll("button")].find(node => node.textContent === text)!.click();
+	press("Hell's Forge Island");
+	const visible = () => [...dialog()!.querySelectorAll<HTMLButtonElement>(".ui-forge-body button")].filter(node => !node.hidden).map(node => node.textContent!.trim());
+	expect(visible()).toEqual(["Get", "Go Quests", expect.stringContaining("Buy 8"), expect.stringMatching(/^speed.*3/i), expect.stringContaining("Buy Now 9")]);
+	expect(find(".ui-forge-progress")!.textContent).toContain("95/110");
+	press("Get");
+	expect(actions()).toContainEqual({ type: "forge", do: "prize", id: knight.id });
+	press("Go Quests");
+	await vi.waitFor(() => { if (!isle("Rock")) throw new Error("not there yet"); });
+	expect(isle("Fortress").getAttribute("aria-disabled")).toBe("true");
+	expect(isle("Trolls")).toBeUndefined();
+	isle("Rock").click();
+	expect(dialog()!.querySelector(".ui-material")).not.toBeNull();
 });

@@ -1,7 +1,10 @@
-"""Commands: daily reward, goals, packs, offers, collections and nests."""
+"""Commands: daily reward, goals, packs, offers, collections and nests, forge."""
+from engine import HELLFORGE_INVITE_ITEM
+from event_system import hellforge_buy_all_price
 from get_game_config import get_item_from_id
+from op import cmd_event_buy_friend, cmd_hellforge_add_item, cmd_hellforge_buy_all, cmd_hellforge_reward_given, cmd_hellforge_speed_up
 
-from api import collections, daily, goals, nests, packs, trophies
+from api import collections, daily, forge, goals, nests, packs, trophies
 from api.orders import TYPES, Refused, check_price, pay, reward
 from api.packs import stored
 from api.pieces import PIECES
@@ -137,3 +140,55 @@ def _look_after(village, state):
 	state.set(step=state.step + 1, ts=village.now)
 	if state.name == "dragon":
 		village.note("fed", 1)
+
+def _pay_cash(village, amount, run, *args):
+	"""The command of the old server takes the cash itself."""
+	check_price(village, {"c": amount})
+	if not run(village.save, None, list(args), None, village.number):
+		raise Refused("notAllowed")
+
+def _give_prizes(village, kinds):
+	for kind in kinds:
+		cmd_hellforge_reward_given(village.save, None, [kind], None, village.number)
+	reward(village, [{"kind": kind, "count": 1} for kind in kinds])
+
+def use_forge(village, command):
+	"""PopupIslandForge"""
+	number, given = command["id"], village.save["privateState"]["collectGameGivenPrizes"]
+	if command["do"] == "prize":
+		needed = next((needed for needed, kind in forge.prizes().items() if kind == number), None)
+		if needed is None or number in given:
+			raise Refused("notAllowed")
+		if forge.progress(village.save) < needed:
+			raise Refused("notReady")
+		_give_prizes(village, [number])
+		return []
+	if command["do"] == "all":
+		left = [kind for kind in forge.prizes().values() if kind not in given]
+		if not left:
+			raise Refused("notAllowed")
+		_pay_cash(village, hellforge_buy_all_price(village.save), cmd_hellforge_buy_all, forge.EVENT)
+		_give_prizes(village, left)
+		return []
+	item = forge.items().get(number)
+	if item is None or forge.count(village.save, number, item) >= int(item["required"]):
+		raise Refused("notAllowed")
+	ready = forge.ready_at(village, number, item)
+	if command["do"] == "take":
+		if number != forge.HAMMER:
+			raise Refused("notAllowed")
+		if ready:
+			raise Refused("notReady")
+		forge.add(village, number)
+	elif command["do"] == "skip":
+		if not ready:
+			raise Refused("notAllowed")
+		_pay_cash(village, int(item["speedup_cost"]), cmd_hellforge_speed_up, number)
+	else:
+		cost = forge.price(item, forge.count(village.save, number, item))
+		if not cost:
+			raise Refused("notAllowed")
+		_pay_cash(village, cost, cmd_hellforge_add_item, number, 1)
+		if number == HELLFORGE_INVITE_ITEM:
+			cmd_event_buy_friend(village.save, None, [forge.OFFER], None, village.number)
+	return []

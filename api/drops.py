@@ -5,7 +5,7 @@ import random
 from constants import Constant
 from engine import add_map_currency
 
-from api import describe, rules, trophies
+from api import describe, forge, rules, trophies
 from api.pieces import PIECES
 
 GOLD = 5	# as in engine.map_kill_item
@@ -59,6 +59,8 @@ def leave(village, item, data):
 	add_map_currency(village.town, "xp", xp)
 	piece = _find_piece(village, data) if rules.is_unit(data) else None
 	village.drops.append({"item": describe.item_ref(item), "gold": GOLD, "xp": xp, "piece": _keep(village, *piece) if piece else None})
+	if rules.is_unit(data):
+		forge.killed(village, item)
 
 def harvested(village, item, data):
 	"""IsoElement.tick: a tree, stones or gold can also have a piece."""

@@ -258,6 +258,13 @@ export interface Texts {
 	readonly teamGods: (count: string) => string;
 	readonly enemiesAlive: (count: string) => string;
 	readonly hallsLeft: (count: string) => string;
+	readonly forge: string;
+	readonly forgeText: string;
+	readonly forgeIslands: string;
+	readonly forgeHammer: string;
+	readonly forgeTake: string;
+	readonly forgeAll: string;
+	readonly buyOne: string;
 	readonly keysLeft: (count: string) => string;
 	readonly gemsLeft: (count: string) => string;
 	readonly braziersLeft: (count: string) => string;
@@ -623,6 +630,13 @@ export const zhTW: Texts = {
 	teamRule: most => `這座島最多只能帶 ${most} 個單位，部分單位另有數量上限。`,
 	teamGods: count => `隊伍裡至少要有 ${count} 個神或巨像`,
 	enemiesAlive: count => `剩下 ${count} 個敵人`,
+	forge: "地獄熔爐",
+	forgeText: "用地獄的材料鑄造岩漿之劍，換取它的龍",
+	forgeIslands: "前往任務",
+	forgeHammer: "鍛造",
+	forgeTake: "領取",
+	forgeAll: "全部買下",
+	buyOne: "購買",
 	hallsLeft: count => `剩下 ${count} 座城鎮中心`,
 	keysLeft: count => `還有 ${count} 把鑰匙`,
 	gemsLeft: count => `還有 ${count} 顆寶石要啟動`,
@@ -991,6 +1005,13 @@ export const en: Texts = {
 	teamRule: most => `Only ${most} units can go to this island, and only a few of some kinds.`,
 	teamGods: count => count === "1" ? "The team needs a god or a colossus" : `The team needs ${count} gods or colossi`,
 	enemiesAlive: count => count === "1" ? "1 enemy alive" : `${count} enemies alive`,
+	forge: "Hell's Forge Island",
+	forgeText: "Forge the magma sword with the infernal objects while you get its dragons",
+	forgeIslands: "Go Quests",
+	forgeHammer: "Forge",
+	forgeTake: "Get",
+	forgeAll: "Buy Now",
+	buyOne: "Buy",
 	hallsLeft: count => count === "1" ? "1 town hall left" : `${count} town halls left`,
 	keysLeft: count => count === "1" ? "1 key left" : `${count} keys left`,
 	gemsLeft: count => count === "1" ? "1 gem to activate" : `${count} gems to activate`,
