@@ -10,7 +10,7 @@ const kinds: VillageData["kinds"] = {
 };
 const island: Island = {
 	id: "1", name: "Trolls", text: "", difficulty: 1, terrain: "desert", ground: Array.from({ length: 25 }, (_, i) => i % 5 ? 1 : 5),	// the first 20 columns are the sea
-	start: { x: 30, y: 30 }, goal: "enemies", enemies: 1, gold: 0, xp: 0, bosses: [], waves: [], result: null,
+	start: { x: 30, y: 30 }, goal: "enemies", enemies: 1, gold: 0, xp: 0, bosses: [], waves: [], survival: null, result: null,
 };
 const knight: Item = [KNIGHT, 30, 30], troll: Item = [TROLL, 45, 30, 0, null, false, null, true];
 const land = (items: Item[], more: Partial<Island> = {}) => connected(items, { kinds, island: { ...island, ...more } });

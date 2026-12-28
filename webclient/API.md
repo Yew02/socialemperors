@@ -184,3 +184,17 @@ for a material, `prize` for a dragon, `all` buys the rest. `GET /web/api/islands
   with a choice of hours is collected. Both are more likely the more is missing (`generate`) and lie on the ground like a `piece` of the collection 24. Skulls and horns can only be bought, until there are attacks on players and friends.
 - The island 1530 is an item of `open` that is in no save, near the corner of the map. The map of the islands has a button for the window as well.
 - Different from Flash: it is always open, there it was an event of some days; and there is no waiting time for its islands (20 hours).
+
+## The survival arenas (`api/survival.py`, `api/arenas.py`, `src/game/survival.ts`, `src/ui/survival.ts`)
+
+A relic is protected as long as possible, for 5, 8, 12 and 15 minutes there is a unit. `status.survival` has what `PopupSurvival` shows (`null` on an island): `lives`
+counts all of them, those whose time in `back` is not over yet are used. The way there is a button on the map of the islands. Only two of the five arenas exist, as in the Flash client.
+
+- `startIsland` with the number of an arena, difficulty 1 and an empty `army`: the server takes the 30 strongest. `status.island` has `goal: "relic"` and `survival`:
+  the relic, the doors and the waves. **The client makes the enemies**, the server never hears of them. Nobody of the army is lost, there is no gold, xp or honor.
+- `survived {seconds}`: the relic is destroyed or the player has enough. More seconds than since the start do not count. `result.survived {seconds, best}`, the unit is in `prizes` and in the storage.
+  With `leaveIsland`, or if the village is opened again, there is no prize.
+- `buyLife`: one more, for cash.
+- Waves: four, then a boss, five times, after that kamikazes from everywhere. While the boss lives there are only two more waves, from all sides. Enemies go to the relic and only
+  fight others when they are attacked; a boss does not even do that, and it is slow.
+- `TAKES_LIVES` in arenas.py is off while the islands are tested: a battle costs no life. With it, a life is back after 3 hours.

@@ -2382,6 +2382,62 @@ class ApiTest(unittest.TestCase):
 		with patch("api.forge.random.random", return_value=0.005):	# 5 minutes: 0.5 %
 			self.assertEqual(names(self.done(self.on(GOLD_MINE, 50, 50, "collect"))), ["Iron"])
 
+	def test_survival(self):
+		"""A relic is protected as long as possible, the server only knows the time."""
+		from api import arenas
+		state, info = self.save["privateState"], self.save["playerInfo"]
+		start = lambda number="100000035": self.post({"type": "startIsland", "island": number, "difficulty": 1, "army": []})
+		for x in range(40):
+			self.put(SOLDIER, 41 + x % 15, 55 + x // 15)
+		self.put(PEASANT, 41, 41)
+		village = self.open()
+		self.assertEqual((village["survival"]["lives"], village["survival"]["back"], [arena["open"] for arena in village["survival"]["arenas"]]), (3, [], [True, True, False, False, False]))
+		self.assertEqual(start("100000037").json["reason"], "notAllowed")
+		self.open()
+		before = copy.deepcopy(self.town)
+		def play(seconds, waits, **answers):
+			"""The player says `seconds`, after `waits` of them"""
+			self.open()
+			island = start().json["village"]
+			self.number = 1
+			self.assertIsNone(island["survival"])
+			self.assertEqual([(item["own"], item["x"], item["y"]) for item in island["items"] if item["kind"] == arenas.RELIC], [(True, 50, 49)])
+			soldiers = [item for item in island["items"] if item["kind"] == SOLDIER]
+			self.assertEqual((len(soldiers), sum(item["enemy"] for item in island["items"]), island["island"]["goal"]), (30, 0, "relic"))
+			for wave in island["island"]["survival"]["waves"]:
+				self.assertTrue(all(str(kind) in island["kinds"] for kind in wave["kinds"]))
+			dead = self.post({"type": "fight", "killed": [], "lost": [{key: item[key] for key in ("kind", "x", "y")} for item in soldiers]})
+			self.number += 1
+			self.assertIsNone(dead.json["status"]["island"]["result"])	# the relic is still there
+			self.time += waits
+			result = self.post({"type": "survived", "seconds": seconds}).json["status"]["island"]["result"]
+			self.number += 1
+			return result
+		self.assertEqual([play(seconds, 2000)["prizes"] for seconds in (0, 300, 301, 480, 900)],
+			[[], []] + [[{"kind": kind, "count": 1}] for kind in (619, 577, 629)])
+		self.assertEqual(play(5000, 100)["survived"], {"seconds": 100, "best": False})	# no longer than it was
+		self.assertEqual((state["survivalMaps"]["100000035"]["tp"], self.town["store"]), (900, {"619": 1, "577": 1, "629": 1}))
+		self.assertEqual(self.town["items"], before["items"])	# nobody is lost
+		self.assertEqual((self.town["xp"], self.town["coins"]), (before["xp"], before["coins"]))
+		info["cash"] = 4
+		self.open()
+		self.assertEqual(self.done({"type": "buyLife"})["status"]["survival"]["lives"], 4)
+		self.refused({"type": "buyLife"}, "notEnough", "cash")
+		self.refused({"type": "survived", "seconds": 5}, "notAllowed")
+		with mock.patch("api.arenas.TAKES_LIVES", True), mock.patch("op.timestamp_now", lambda: self.time):
+			for _ in range(4):
+				self.open()
+				self.assertTrue(start().json["ok"])
+			village = self.open()
+			self.assertEqual((village["survival"]["lives"], village["survival"]["back"]), (3, [self.time + 3 * 3600] * 3))
+			self.assertEqual(start().json["reason"], "notReady")
+			self.time += 3 * 3600
+			self.assertEqual(self.open()["survival"]["back"], [])
+			self.assertTrue(start().json["ok"])
+		self.town["level"] = 19
+		self.open()
+		self.assertEqual(start().json["reason"], "notAllowed")
+
 	def test_yeti_shot_over_its_gate(self):
 		_, island, kill, _ = self.boss_island("100000002")
 		kill(island._bosses())

@@ -174,6 +174,7 @@ PARTS = """
 	sign-gem	IconResourcesMC frame=9
 
 	battle		GuiMC/barraAttackArriba frame=3 only=#338,#341
+	survival	GuiMC/barraAttackArriba frame=5 only=#326,#347
 	select-all	GuiMC/bgBar/btnSelectAll
 	select-specials	GuiMC/bgBar/btnSelectSpecials
 	tool-pointer	GuiMC/bgBar/normalMouse without=btnArrow

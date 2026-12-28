@@ -40,3 +40,4 @@
 
 .ui .ui-isle-beside { position: absolute; z-index: 2; left: 14px; bottom: 12px; }
 .ui-isle-found { display: flex; align-items: center; justify-content: center; gap: 6px; font: 16px var(--title) !important; }
+.ui .ui-isle-arenas { left: auto; right: 14px; }

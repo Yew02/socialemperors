@@ -4,6 +4,7 @@ import { block, button, element, order, setText } from "./dom.ts";
 import { withBubble } from "./facts.ts";
 import { material, openForge } from "./forge.ts";
 import { largeIcon } from "./icons.ts";
+import { createArenaBar, openArenaResult, openArenas } from "./survival.ts";
 import { texts } from "./texts.ts";
 import type { UiOptions } from "./types.ts";
 import type { Windows } from "./windows.ts";
@@ -11,7 +12,7 @@ import type { Island, Islands, Kind, Refusal } from "../game/types.ts";
 
 const PAGE = 723, PAGES = 7;	// px of a page of the map
 const STARS = [1, 2, 3];
-const LEFT = { enemies: texts.enemiesAlive, halls: texts.hallsLeft, keys: texts.keysLeft, gems: texts.gemsLeft, braziers: texts.braziersLeft };
+const LEFT = { relic: () => "", enemies: texts.enemiesAlive, halls: texts.hallsLeft, keys: texts.keysLeft, gems: texts.gemsLeft, braziers: texts.braziersLeft };
 const FEW = 20;	// units, then the original asks whether the player is sure
 
 type Options = Pick<UiOptions, "loadIslands" | "onDepart" | "onReturn" | "look">;
@@ -33,6 +34,7 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 		element("div", "ui-battle-banner", place));
 	panel.setAttribute("aria-label", texts.quests);
 	panel.hidden = true;
+	const arena = createArenaBar(windows);
 	let lastPage = -1, showed = "";	// the page the player has seen last; the island whose treasure or result was shown
 
 	const island = () => windows.world()?.status.island ?? null;
@@ -101,8 +103,10 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 				void fill();
 				const beside = forge ? button("ui-blue ui-isle-beside", signal, () => openForge(windows), texts.back)
 					: button("ui-blue ui-isle-beside", signal, () => openForge(windows), texts.forge);
+				const arenas = button("ui-blue ui-isle-beside ui-isle-arenas", signal, () => openArenas(windows, onDepart, refuse, () => open()), texts.arenas);
+				arenas.hidden = forge || !windows.world()?.status.survival;
 				previous.hidden = next.hidden = forge;
-				return { nodes: [view, total, previous, next, beside] };
+				return { nodes: [view, total, previous, next, beside, arenas] };
 			},
 		});
 	}
@@ -231,12 +235,13 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 
 	windows.links.forgeIslands = () => open(true);
 	return {
-		panel, open: () => open(),
-		retreat: () => windows.ask(texts.retreat, texts.retreatText, () => windows.dispatch({ type: "leaveIsland" }), { valid: () => !!island() && !island()!.result }),
+		panel, arena, open: () => open(),
+		retreat: () => windows.ask(texts.retreat, island()?.survival ? texts.leaveArena : texts.retreatText, () => windows.dispatch({ type: "leaveIsland" }), { valid: () => !!island() && !island()!.result }),
 		/** Something of the status has changed. */
 		update() {
 			const now = island();
-			panel.hidden = !now;
+			panel.hidden = !now || !!now.survival;
+			arena.update();
 			if (!now) {
 				showed = "";
 				return;
@@ -248,7 +253,10 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 			setText(xp, texts.number(now.xp));
 			if (now.result && showed !== "result") {
 				showed = "result";
-				openResult(now);
+				if (now.result.survived) openArenaResult(windows, now, onReturn);
+				else openResult(now);
+			} else if (now.survival) {
+				// nothing else to do
 			} else if (!now.result && !now.enemies && !showed) {
 				showed = "chest";
 				const chest = [...world.things.values()].find(({ kind, own, ready }) => !own && !kind.unit && ready !== null);

@@ -34,10 +34,10 @@ afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 async function setup() {
 	const things = new Map<number, Thing>(), listeners = new Set<(event: GameEvent) => void>();
 	const world: Writable<World> = {
-		size: 100, things, drops: new Map(), dispatch() {}, update() {}, time: () => 1000, selection: new Set(), placement: null, tool: "select", spellbook: { spells: [], ranks: [], manaPrices: [], manaAmount: 5 }, spell: null, scene: null,
+		size: 100, things, drops: new Map(), dispatch() {}, update() {}, time: () => 1000, selection: new Set(), placement: null, survival: null, tool: "select", spellbook: { spells: [], ranks: [], manaPrices: [], manaAmount: 5 }, spell: null, scene: null,
 		land: [{ x: 20, y: 20, width: 60, height: 60 }],
 		status: { player: null, readOnly: false, level: 1, xp: 0, levelStart: 0, nextLevel: null, resources: { gold: 0, wood: 0, stone: 0, food: 0, cash: 0 },
-			population: { used: 0, limit: 0 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null, goals: [], daily: null, forge: null, dragons: null, monsters: null, quest: null, towns: { current: 0, list: [{ race: "humans", level: 1 }], offer: null }, magic: { mana: 0, learned: {} }, island: null },
+			population: { used: 0, limit: 0 }, training: {}, storage: [], unitStorage: null, land: [], landOffer: null, market: null, goals: [], daily: null, forge: null, survival: null, dragons: null, monsters: null, quest: null, towns: { current: 0, list: [{ race: "humans", level: 1 }], offer: null }, magic: { mana: 0, learned: {} }, island: null },
 		kind: () => null,
 		listen(listener) { listeners.add(listener); return () => listeners.delete(listener); },
 	};

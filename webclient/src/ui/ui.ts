@@ -9,6 +9,7 @@ import "./magic.css";
 import "./rewards.css";
 import "./quest.css";
 import "./islands.css";
+import "./survival.css";
 import { createDeveloperPanel, decimals } from "./developer.ts";
 import { createDialogs } from "./dialog.ts";
 import { openDaily } from "./daily.ts";
@@ -117,7 +118,7 @@ export const createUi: CreateUi = (parent, options) => {
 	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, islands: () => islands.open(), retreat: () => islands.retreat(), build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows), towns: () => openTowns(windows, options.onTravel) }, signal);
 	const quest = createQuest(windows, options, signal);
 	const islands = createIslands(windows, options, reason => notices.refuse(reason), signal);
-	resources.bar.after(islands.panel);
+	resources.bar.after(islands.panel, islands.arena.panel);
 	// The scroll at the bottom
 	const dock = element("div", "ui-dock", selection.panel, placement.panel, tools.root, quest.root);
 	dock.hidden = true;
@@ -191,6 +192,7 @@ export const createUi: CreateUi = (parent, options) => {
 			if (lifeTimer === undefined && game.selection.has(event.thing.id)) lifeTimer = setTimeout(() => { lifeTimer = undefined; selection.show(); }, LIFE_MS);
 			return;
 		}
+		if (event.type === "survival") return islands.arena.update();
 		if (event.type === "alarm") return game.status.island ? undefined : quest.alarm(event.x, event.y);
 		if (event.type === "cast") return magic.cast(event.spell);
 		if (event.type === "tool") magic.update();

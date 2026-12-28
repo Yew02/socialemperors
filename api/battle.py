@@ -42,7 +42,7 @@ def gold_of(save, number, difficulty):
 	return int(settings()["QUEST_GOLD_REWARD"].get(ISLANDS[number]["tag"], {"g": 0})["g"] * share * again)
 
 def name_of(number):
-	return str((get_item_from_id(NAMES.get(number)) or {}).get("name", ""))
+	return str((number in NAMES and get_item_from_id(NAMES[number]) or {}).get("name", ""))
 
 # the island -----------------------------------------------------------------------------------------------------------
 
@@ -276,6 +276,7 @@ class Island:
 			"enemies": count,
 			"bosses": [],
 			"waves": [],
+			"survival": None,
 			"gold": self.gold,
 			"xp": self.xp,
 			"result": self.result,

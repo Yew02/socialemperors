@@ -198,6 +198,8 @@ export interface Status {
 	/** null: there is no such building */
 	/** null: on an island */
 	readonly forge: Forge | null;
+	/** null: on an island */
+	readonly survival: Arenas | null;
 	readonly dragons: Nest | null;
 	readonly monsters: Nest | null;
 	readonly quest: Quest | null;
@@ -223,7 +225,7 @@ export interface Island {
 	/** Where the army goes on land */
 	readonly start: { readonly x: Tile; readonly y: Tile };
 	/** What `enemies` counts: all units, only the town halls, or what has to be collected before the boss comes. boss: nothing is counted */
-	readonly goal: "enemies" | "halls" | "keys" | "gems" | "braziers" | "boss";
+	readonly goal: "enemies" | "halls" | "keys" | "gems" | "braziers" | "boss" | "relic";
 	/** How many are left. 0: the treasure can be collected, that wins. Without a treasure the battle is over then */
 	readonly enemies: number;
 	/** What the player will get */
@@ -232,10 +234,20 @@ export interface Island {
 	/** Like those of a quest of the village */
 	readonly bosses: Quest["bosses"];
 	readonly waves: Quest["waves"];
+	/** A survival arena: enemies come until the relic is destroyed. null: another island */
+	readonly survival: {
+		readonly relic: ItemRef;
+		/** Where they come from */
+		readonly doors: readonly { readonly x: Tile; readonly y: Tile }[];
+		/** One after the other. seconds: until the next one. count: how many, of one of the kinds each. times: null: for ever */
+		readonly waves: readonly { readonly kinds: readonly number[]; readonly seconds: number; readonly count: number; readonly boss: boolean; readonly times: number | null }[];
+	} | null;
 	/** The battle is over. lost: who does not come back, recovered: how many of the dead do, prizes: they are in the storage */
 	readonly result: { readonly won: boolean; readonly honor: number; readonly prizes: readonly { readonly kind: number; readonly count: number }[]; readonly lost: readonly { readonly kind: number; readonly count: number }[]; readonly recovered: number;
 		/** A material for the forge */
-		readonly found?: { readonly place: number; readonly name: string; readonly owned: number; readonly count: number } } | null;
+		readonly found?: { readonly place: number; readonly name: string; readonly owned: number; readonly count: number };
+		/** In an arena. best: longer than ever */
+		readonly survived?: { readonly seconds: number; readonly best: boolean } } | null;
 }
 
 /** The map of the world. x and y are pixels on its pages, a page is 723 wide. */
@@ -262,6 +274,25 @@ export interface Islands {
 		/** A god or a colossus */
 		readonly god: boolean }[];
 	readonly kinds: VillageData["kinds"];
+}
+
+/** The survival arenas: a relic is protected as long as possible. */
+export interface Arenas {
+	/** The player needs it. */
+	readonly level: number;
+	/** The rules */
+	readonly text: string;
+	/** All of them, also those that are used. Every battle costs one. */
+	readonly lives: number;
+	/** When each of the used ones can be used again, the first one first */
+	readonly back: readonly Time[];
+	/** Of one more */
+	readonly price: Price;
+	readonly arenas: readonly { readonly id: string; readonly name: string; readonly picture: string; readonly open: boolean;
+		/** Seconds, 0: never played */
+		readonly best: number;
+		/** For so many minutes the player gets one of these. The first one first */
+		readonly prizes: readonly { readonly minutes: number; readonly kind: number }[] }[];
 }
 
 /** The Hell's Forge: six materials, and what can be made with them. */
@@ -556,6 +587,8 @@ export type Command =
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
 	/** Only on an island: a retreat. */
 	| { readonly type: "leaveIsland" }
+	| { readonly type: "survived"; readonly seconds: number }
+	| { readonly type: "buyLife" }
 	| { readonly type: "buyMana"; readonly resource: "gold" | "cash" }
 	| { readonly type: "learnSpell"; readonly id: number; readonly resource: "gold" | "cash" }
 	/** The mana is paid at once, the client calculates what the spell does. */
@@ -646,6 +679,7 @@ export type Action =
 	| { readonly type: "cast"; readonly x: Tile; readonly y: Tile }
 	/** The battle is lost, but not all of the army. */
 	| { readonly type: "leaveIsland" }
+	| { readonly type: "buyLife" }
 	/** The nearest selected unit walks to a wild animal and catches it. */
 	| { readonly type: "capture"; readonly id: number }
 	/** Selected units attack an enemy. Healers do nothing. */
@@ -714,6 +748,8 @@ export type GameEvent =
 	| { readonly type: "died"; readonly thing: Thing }
 	/** World.scene is another one now, or null. */
 	| { readonly type: "scene" }
+	/** World.survival has changed, at least every second. */
+	| { readonly type: "survival" }
 	/** Something of the player is attacked, at most every 30 seconds. */
 	| { readonly type: "alarm"; readonly x: Tile; readonly y: Tile }
 	| { readonly type: "selection" }
@@ -724,6 +760,17 @@ export type GameEvent =
 	| { readonly type: "placement" }
 	| { readonly type: "collected"; readonly thing: Thing; readonly gained: Price }
 	| { readonly type: "refused"; readonly reason: Refusal; readonly resource?: Resource };
+
+export interface Survival {
+	/** How long the relic is protected already */
+	readonly seconds: number;
+	readonly killed: number;
+	readonly relic: Thing;
+	/** It was hurt a moment ago. */
+	readonly attacked: boolean;
+	/** What comes now, only for some seconds */
+	readonly coming: { readonly boss: boolean; readonly number: number } | null;
+}
 
 export interface World {
 	readonly size: Tile;
@@ -743,6 +790,8 @@ export interface World {
 	readonly spell: { readonly id: number; readonly area: number } | null;
 	/** null: the game goes on. Orders to units are ignored during a scene. */
 	readonly scene: Scene | null;
+	/** In a survival arena */
+	readonly survival: Survival | null;
 	/** Server clock, goes on between answers. */
 	time(): Time;
 	dispatch(action: Action): void;

@@ -258,6 +258,26 @@ export interface Texts {
 	readonly teamGods: (count: string) => string;
 	readonly enemiesAlive: (count: string) => string;
 	readonly hallsLeft: (count: string) => string;
+	readonly arenas: string;
+	readonly buyLife: string;
+	readonly nextLife: (time: string) => string;
+	readonly lives: (count: string) => string;
+	readonly noLife: string;
+	readonly bestTime: (time: string) => string;
+	readonly surviveAndWin: string;
+	readonly minutes: (count: string) => string;
+	readonly survivalTime: string;
+	readonly killed: string;
+	readonly relicAttacked: string;
+	readonly relicLost: string;
+	readonly bossComes: (number: string) => string;
+	readonly waveComes: (number: string) => string;
+	readonly leaveArena: string;
+	readonly arenaWon: string;
+	readonly arenaLost: string;
+	readonly arenaTime: string;
+	readonly arenaPrize: string;
+	readonly newRecord: string;
 	readonly forge: string;
 	readonly forgeText: string;
 	readonly forgeIslands: string;
@@ -630,6 +650,26 @@ export const zhTW: Texts = {
 	teamRule: most => `這座島最多只能帶 ${most} 個單位，部分單位另有數量上限。`,
 	teamGods: count => `隊伍裡至少要有 ${count} 個神或巨像`,
 	enemiesAlive: count => `剩下 ${count} 個敵人`,
+	arenas: "生存競技場",
+	buyLife: "買一條生命",
+	nextLife: time => `下一條生命：${time}`,
+	lives: count => `${count} 條生命`,
+	noLife: "沒有生命了",
+	bestTime: time => `最佳：${time}`,
+	surviveAndWin: "撐住就能贏得",
+	minutes: count => `${count} 分鐘`,
+	survivalTime: "撐了多久",
+	killed: "擊殺",
+	relicAttacked: "敵人正在攻擊你的聖物！！！",
+	relicLost: "你的聖物被摧毀了！！！",
+	bossComes: number => `第 ${number} 個頭目來了！！！`,
+	waveComes: number => `第 ${number} 波敵人來了！！！`,
+	leaveArena: "確定要離開生存地圖嗎？",
+	arenaWon: "做得好！！",
+	arenaLost: "再試一次",
+	arenaTime: "你撐了",
+	arenaPrize: "你贏得獎品！",
+	newRecord: "新紀錄！",
 	forge: "地獄熔爐",
 	forgeText: "用地獄的材料鑄造岩漿之劍，換取它的龍",
 	forgeIslands: "前往任務",
@@ -1005,6 +1045,26 @@ export const en: Texts = {
 	teamRule: most => `Only ${most} units can go to this island, and only a few of some kinds.`,
 	teamGods: count => count === "1" ? "The team needs a god or a colossus" : `The team needs ${count} gods or colossi`,
 	enemiesAlive: count => count === "1" ? "1 enemy alive" : `${count} enemies alive`,
+	arenas: "Survival",
+	buyLife: "Buy life for",
+	nextLife: time => `Next life in ${time}`,
+	lives: count => `${count} lives`,
+	noLife: "No lives left",
+	bestTime: time => `Best time: ${time}`,
+	surviveAndWin: "SURVIVE AND WIN",
+	minutes: count => `${count} min.`,
+	survivalTime: "Survival time",
+	killed: "Killed",
+	relicAttacked: "ENEMIES ARE ATTACKING YOUR RELIC!!!",
+	relicLost: "YOUR RELIC HAS BEEN DESTROYED!!!",
+	bossComes: number => `BOSS ${number} IS COMING!!!`,
+	waveComes: number => `ENEMY WAVE ${number} IS COMING!!!`,
+	leaveArena: "Are you sure you want to exit the survival map?",
+	arenaWon: "Good Job!!",
+	arenaLost: "Try it again",
+	arenaTime: "Your survival time was",
+	arenaPrize: "You win a prize!",
+	newRecord: "New best time!",
 	forge: "Hell's Forge Island",
 	forgeText: "Forge the magma sword with the infernal objects while you get its dragons",
 	forgeIslands: "Go Quests",

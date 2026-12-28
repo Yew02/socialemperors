@@ -5,7 +5,8 @@ from constants import Constant
 from engine import add_mana, add_store_item, give_levelup_reward
 from get_game_config import get_game_config, get_item_from_id
 
-from api import arrivals, bonuses, buildings, describe, goals, islands, magic, rules, towns, units
+from api import arenas, arrivals, bonuses, buildings, describe, goals, islands, magic, rules, towns, units
+from api.survival import ARENAS
 from api.orders import Refused, add, remove
 
 MAX_ITEMS = 5000	# in the list of a command
@@ -51,6 +52,8 @@ _COMMANDS = {
 	"castSpell": (magic.cast, {"id": int}),
 	"startIsland": (None, {"island": str, "difficulty": int, "army": list}),
 	"leaveIsland": (None, {}),
+	"survived": (None, {"seconds": int}),
+	"buyLife": (arenas.buy_life, {}),
 }
 _CHOICES = {
 	**{(name, "resource"): {"gold", "cash"} for name in ("buyTown", "buyMana", "learnSpell")},
@@ -91,7 +94,7 @@ def check_format(command):
 		elif expected is dict:
 			_check_ref(command[name])
 		elif expected is list:
-			if len(command[name]) > MAX_ITEMS or not command[name] and command["type"] != "fight":
+			if len(command[name]) > MAX_ITEMS or not command[name] and command["type"] != "fight" and command.get("island") not in ARENAS:
 				raise ValueError(f"wrong number of {name}")
 			for entry in command[name]:
 				if name == "army":

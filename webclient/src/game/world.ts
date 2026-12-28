@@ -1,5 +1,6 @@
 // The village: what is there, what the player does with it, and what the server says about it.
 import { Bosses } from "./bosses.ts";
+import { Survival } from "./survival.ts";
 import { exchange, findThings } from "./changes.ts";
 import { CommandQueue } from "./commands.ts";
 import { equal } from "./equal.ts";
@@ -32,6 +33,7 @@ const FINAL: readonly Refusal[] = ["takenOver", "readOnly", "offline"];
 /** These can be clicked quickly several times. */
 const REPEATED: readonly Order["type"][] = ["train", "hire", "trade", "cancelTraining"];
 const MOST_REPEATED = 10;
+const BOSS_VELOCITY = 2;	// QuestSurvival.spawnEnemies
 /** The player sees what came out of these. */
 const SURPRISES = ["buyPack", "buyOffer", "nest", "forge", "claimDaily", "collect", "buyCollected", "claimCollection", "finishPieces"] as const;
 const MOST_DROPS = 6;	// Token.<init>: if so many lie there, the next ones are picked up at once
@@ -271,16 +273,21 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		}
 		remove(thing);
 		events.push({ type: "died", thing });
+		survival?.died(thing);
 		bosses.look();
 	}
 
 	const fights = new Fights({
 		things, finder, random,
-		emit: event => { events.push(event); },
+		emit: event => {
+			events.push(event);
+			if (event.type === "life" && event.amount < 0 && event.thing === survival?.relic) survival.hurt();
+		},
 		isOurs: thing => isOurs(thing),
 		hasWork: unit => errands.has(unit) || !!queue?.has(job => job.type === "enter" && job.units.includes(unit)),
 		died, bosses,
 		ruined(building) {	// IsoBuilding.popAll
+			if (building === survival?.relic) return endSurvival();
 			if (queue && !closed && building.activity?.inside.length && building.kind.window !== "unitStorage") order("leave", building, { kind: null });
 		},
 		settled: unit => { resting.add(unit); },
@@ -295,7 +302,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			const kind = typeof to === "number" ? kinds.get(to) : to;
 			if (!kind) return null;
 			const { x, y, orientation, ready, own, enemy, activity } = unit;
-			return swap(unit, { kind: kind.id, x, y, orientation, ready, own, enemy, activity }, kind) as Unit | null;
+			const next = swap(unit, { kind: kind.id, x, y, orientation, ready, own, enemy, activity }, kind) as Unit | null;
+			if (next) survival?.replaced(unit, next);
+			return next;
 		},
 		convert(unit, by) {
 			const { kind, x, y, life } = unit, before = unit.server;
@@ -320,6 +329,33 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		did: noteDid,
 		stars: () => status.island?.difficulty ?? 1,
 	});
+
+	const arena = first.island?.survival ?? null;
+	let survival: Survival | null = null, survived = false;	// begins when the things are there
+
+	function begin({ relic: { kind, x, y } }: NonNullable<typeof arena>) {
+		const relic = [...things.values()].find(thing => thing.kind.id === kind && thing.x === x && thing.y === y);
+		if (!relic) return;
+		survival = new Survival(arena!, relic, {
+			random,
+			spawn(id, x, y, boss) {
+				const known = kinds.get(id), place = known && fights.place(known, x, y);
+				if (!place) return null;
+				const unit = add({ kind: id, ...place, orientation: 0, ready: null, own: false, enemy: true, activity: null }, false, boss ? { ...known, boss, velocity: BOSS_VELOCITY } : known) as Unit;
+				unit.summoned = true;
+				fights.besiege(unit, relic, boss);
+				return unit;
+			},
+			changed() { events.push({ type: "survival" }); },
+		});
+	}
+
+	/** The relic is destroyed, or the player has enough. */
+	function endSurvival() {
+		if (!survival || survived) return;
+		survived = true;
+		order("survived", null, { seconds: survival.seconds }, {}, () => !isOver());
+	}
 
 	/** Tells the server about the dead, all of a second together. */
 	function sendDead(seconds: number) {
@@ -840,7 +876,8 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				break;
 			}
 			case "leaveIsland":
-				if (isIsland) order("leaveIsland", null, {}, {}, () => !isOver());
+				if (survival) endSurvival();
+				else if (isIsland) order("leaveIsland", null, {}, {}, () => !isOver());
 				break;
 			case "enlargeStorage": case "claimDaily":
 				order(action.type, null);
@@ -877,6 +914,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				break;
 			case "finishPieces":
 				order("finishPieces", null, { id: action.collection, buy: action.buy });
+				break;
+			case "buyLife":
+				order("buyLife", null);
 				break;
 			case "forge":
 				order("forge", null, { do: action.do, id: action.id });
@@ -959,6 +999,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	});
 	for (const item of items) add(item);
 	rehearse(finder);
+	if (arena) begin(arena);
 	events.length = 0;	// nobody can listen yet
 
 	return {
@@ -974,6 +1015,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		spellbook,
 		get spell() { return spell && { id: spell.id, area: spell.does[spellLevel(spell.id)]?.area ?? 1 }; },
 		get scene() { return bosses.scene; },
+		get survival() { return survival; },
 		time,
 
 		dispatch(action) {
@@ -985,6 +1027,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		update(seconds) {
 			bosses.update(seconds);
 			const isPaused = !!bosses.scene || isOver();
+			if (!isPaused && !survived) survival?.update(seconds);
 			if (!isPaused) for (const unit of units) if (!fights.isStuck(unit)) unit.update(seconds, random, grid);
 			if (!queue || closed) return sendEvents();
 			training.update(time(), now(), finishTraining);

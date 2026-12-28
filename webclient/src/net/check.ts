@@ -228,16 +228,34 @@ function checkIsland(island: unknown, field: string) {
 	if (!isObject(island)) wrong(field, "an object");
 	checkTexts(island, field, ["id", "name", "text", "terrain"]);
 	checkNumbers(island, field, ["difficulty", "enemies", "gold", "xp"]);
-	if (!isOneOf(["enemies", "halls", "keys", "gems", "braziers", "boss"], island.goal)) wrong(`${field}.goal`, "a goal");
+	if (!isOneOf(["enemies", "halls", "keys", "gems", "braziers", "boss", "relic"], island.goal)) wrong(`${field}.goal`, "a goal");
 	checkBosses(island, field);
 	checkList(island.ground, `${field}.ground`, checkNumber);
 	numbersIn(["x", "y"])(island.start, `${field}.start`);
+	if (island.survival !== null) {
+		const survival = island.survival, name = `${field}.survival`;
+		if (!isObject(survival)) wrong(name, "an object or null");
+		numbersIn(["kind", "x", "y"])(survival.relic, `${name}.relic`);
+		checkList(survival.doors, `${name}.doors`, numbersIn(["x", "y"]));
+		checkList(survival.waves, `${name}.waves`, (wave, place) => {
+			if (!isObject(wave)) wrong(place, "an object");
+			checkNumbers(wave, place, ["seconds", "count"]);
+			checkNullable(wave, place, ["times"]);
+			checkFlags(wave, place, ["boss"]);
+			checkList(wave.kinds, `${place}.kinds`, checkNumber);
+		});
+	}
 	if (island.result === null) return;
 	const result = island.result, name = `${field}.result`;
 	if (!isObject(result)) wrong(name, "an object or null");
 	checkFlags(result, name, ["won"]);
 	checkNumbers(result, name, ["honor", "recovered"]);
 	for (const list of ["lost", "prizes"]) checkList(result[list], `${name}.${list}`, numbersIn(["kind", "count"]));
+	if (result.survived !== undefined) {
+		if (!isObject(result.survived)) wrong(`${name}.survived`, "an object");
+		checkNumbers(result.survived, `${name}.survived`, ["seconds"]);
+		checkFlags(result.survived, `${name}.survived`, ["best"]);
+	}
 	if (result.found !== undefined) {
 		if (!isObject(result.found)) wrong(`${name}.found`, "an object");
 		checkNumbers(result.found, `${name}.found`, ["place", "owned", "count"]);
@@ -278,6 +296,23 @@ function checkSpellbook(book: unknown, field: string) {
 		checkTexts(spell, name, ["name", "text", "image"]);
 		checkList(spell.prices, `${name}.prices`, checkPrice);
 		checkKindNumbers(spell.summons, `${name}.summons`);
+	});
+}
+
+function checkArenas(survival: unknown, field: string) {
+	if (survival === null) return;
+	if (!isObject(survival)) wrong(field, "an object");
+	checkNumbers(survival, field, ["level", "lives"]);
+	checkTexts(survival, field, ["text"]);
+	checkList(survival.back, `${field}.back`, checkNumber);
+	checkPriceOrNull(survival.price, `${field}.price`);
+	if (!survival.price) wrong(`${field}.price`, "a price");
+	checkList(survival.arenas, `${field}.arenas`, (arena, place) => {
+		if (!isObject(arena)) wrong(place, "an object");
+		checkTexts(arena, place, ["id", "name", "picture"]);
+		checkFlags(arena, place, ["open"]);
+		checkNumbers(arena, place, ["best"]);
+		checkList(arena.prizes, `${place}.prizes`, numbersIn(["minutes", "kind"]));
 	});
 }
 
@@ -365,6 +400,7 @@ function checkStatus(status: Fields, path: string) {
 	}
 	checkNest(status.dragons, `${prefix}dragons`);
 	checkForge(status.forge, `${prefix}forge`);
+	checkArenas(status.survival, `${prefix}survival`);
 	checkNest(status.monsters, `${prefix}monsters`);
 }
 
@@ -387,6 +423,7 @@ function* namedKinds(status: Omit<Status, "player" | "readOnly">, items: Iterabl
 	for (const { kind } of status.unitStorage?.units ?? []) yield kind;
 	for (const rewards of status.daily?.days ?? []) yield* kindsOfRewards(rewards);
 	for (const { kind } of status.forge?.prizes ?? []) yield kind;
+	for (const { prizes } of status.survival?.arenas ?? []) for (const { kind } of prizes) yield kind;
 	for (const nest of [status.dragons, status.monsters]) if (nest && nest.kind !== null) yield nest.kind;
 	for (const { activity } of items) {
 		if (!activity) continue;

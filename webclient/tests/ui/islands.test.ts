@@ -10,7 +10,7 @@ const DATA: Islands = {
 	forge: [one({ id: "55", name: "Rock", gold: [0, 0, 0] }), one({ id: "54", name: "Fortress", locked: true })],
 	army: [{ kind: knight.id, count: 25, limit: 0, god: false }, { kind: villager.id, count: 1, limit: 0, god: false }], kinds: {},
 };
-const island: Island = { id: "6", name: "Trolls", text: "", difficulty: 2, terrain: "desert", ground: [], start: { x: 9, y: 9 }, goal: "enemies", enemies: 3, gold: 50, xp: 70, bosses: [], waves: [], result: null };
+const island: Island = { id: "6", name: "Trolls", text: "", difficulty: 2, terrain: "desert", ground: [], start: { x: 9, y: 9 }, goal: "enemies", enemies: 3, gold: 50, xp: 70, bosses: [], waves: [], survival: null, result: null };
 afterEach(() => { document.body.replaceChildren(); });
 
 async function open(status: Partial<Status> = {}, loadIslands = async () => DATA) {

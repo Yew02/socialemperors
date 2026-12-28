@@ -67,6 +67,8 @@ interface Fighter {
 	readonly state: SpecialState;
 	readonly giant: Giant | null;
 	/** Nobody can get there, until then. */
+	/** An enemy in a survival arena goes there, except when somebody attacks it. A boss never does anything else. */
+	siege: { readonly target: Entity; readonly always: boolean } | null;
 	avoided: Entity | null;
 	avoidedUntil: number;
 	/** Of a fortress: whom those inside shoot at, by their place */
@@ -181,7 +183,7 @@ export class Fights implements Arena {
 		this.#fighters.set(thing, {
 			target: null, ordered: false, busy: false, chasing: false, repairing: false,
 			nextLook: this.#clock + chance(LOOK), nextAttack: this.#clock + chance(FIRST_DELAY),
-			nextWay: 0, special: thing.kind.unit ? specialOf(thing.kind.id) : null, state: new SpecialState(), giant: this.#giants.of(thing, this), avoided: null, avoidedUntil: 0, guards: [], homeX: thing.x, homeY: thing.y,
+			nextWay: 0, special: thing.kind.unit ? specialOf(thing.kind.id) : null, state: new SpecialState(), giant: this.#giants.of(thing, this), siege: null, avoided: null, avoidedUntil: 0, guards: [], homeX: thing.x, homeY: thing.y,
 		});
 		if (thing instanceof Unit) this.#fighters.get(thing)!.special?.begins?.(thing, this);
 	}
@@ -270,6 +272,7 @@ export class Fights implements Arena {
 	}
 
 	attack(units: Iterable<Unit>, target: Entity) { this.#order(units, target, false); }
+	besiege(unit: Unit, target: Entity, always: boolean) { this.#fighters.get(unit)!.siege = { target, always }; }
 	repair(units: Iterable<Unit>, target: Entity) { this.#order(units, target, true); }
 
 	#order(units: Iterable<Unit>, target: Entity, repairing: boolean) {
@@ -423,7 +426,8 @@ export class Fights implements Arena {
 			fighter.nextLook = this.#clock + LOOK;
 			if (this.#world.hasWork(unit) || !unit.enemy && !unit.own) return;
 			if (kind.fights !== "seeker" && kind.fights !== "healer") return this.#rest(unit);
-			fighter.target = this.#find(unit, fighter, kind.fights === "healer" ? Math.max(kind.range, SIGHT) : Math.max(kind.sight ?? SIGHT, unit.reach > 1 ? rangeOf(unit) : 0));
+			const { siege } = fighter, canBesiege = siege && unit.enemy && this.#isValid(unit, fighter, siege.target) && !(fighter.avoided === siege.target && this.#clock < fighter.avoidedUntil);
+			fighter.target = canBesiege ? siege.target : this.#find(unit, fighter, kind.fights === "healer" ? Math.max(kind.range, SIGHT) : Math.max(kind.sight ?? SIGHT, unit.reach > 1 ? rangeOf(unit) : 0));
 			if (!fighter.target) return this.#rest(unit);
 			fighter.nextWay = 0;
 		}
@@ -503,14 +507,14 @@ export class Fights implements Arena {
 		if (!unit.walking && unit.own && !this.#world.hasWork(unit)) this.#world.settled(unit);
 	}
 
-	/** IsoEngine.amOverattacked: a small army is not overrun by everybody at once. */
+	/** IsoEngine.amOverattacked: a small army is not overrun by everybody at once. Not in a survival arena, see IASurvival.BackToAggroPoint. */
 	#sendBack() {
 		let soldiers = 0;
 		const attackers: Unit[] = [];
-		for (const [thing, { target }] of this.#fighters) {
+		for (const [thing, { target, siege }] of this.#fighters) {
 			if (!(thing instanceof Unit)) continue;
 			if (thing.enemy) {
-				if (target) attackers.push(thing);
+				if (target && !siege) attackers.push(thing);
 			} else if (thing.own && thing.kind.fights === "seeker") {
 				soldiers++;
 			}
@@ -703,7 +707,7 @@ export class Fights implements Arena {
 	flies(unit: Unit) { return this.#powers.flies(unit); }
 
 	turn(unit: Entity, by: Unit, seconds: number | null) {
-		if (!(unit instanceof Unit) || unit.kind.boss || unit.removed || unit.life <= 0) return false;
+		if (!(unit instanceof Unit) || unit.kind.boss || unit.removed || unit.life <= 0 || this.#fighters.get(unit)?.siege) return false;
 		if (seconds === null) {
 			this.#world.convert(unit, by);
 			return true;
@@ -745,7 +749,7 @@ export class Fights implements Arena {
 	}
 
 	#exchange(unit: Unit, to: Kind | number, keepsLife: boolean) {
-		const part = unit.life / unit.kind.life, skills = this.#skills.get(unit), former = this.#formerSkills.get(unit), target = this.#fighters.get(unit)?.target;
+		const part = unit.life / unit.kind.life, skills = this.#skills.get(unit), former = this.#formerSkills.get(unit), { target = null, siege = null } = this.#fighters.get(unit) ?? {};
 		const wanted = typeof to === "number" ? this.#world.kind(to) : to;
 		const next = wanted && this.#world.exchange(unit, keepsLife ? { ...wanted, life: unit.kind.life } : wanted);
 		if (!next) return null;
@@ -756,6 +760,7 @@ export class Fights implements Arena {
 			next.skills = former.skills;
 		} else if (skills) this.#formerSkills.set(next, { kind: unit.kind, skills });
 		this.#summoned.set(next, this.#living(unit));
+		this.#fighters.get(next)!.siege = siege;
 		if (target) this.#turnTo(this.#fighters.get(next)!, target);
 		return next;
 	}
@@ -808,6 +813,8 @@ export class Fights implements Arena {
 	show(sight: Sight, x: number, y: number, size: number, seconds?: number) { this.#world.emit({ type: "sight", sight, x, y, size, ...(seconds && { seconds }) }); }
 
 	/** The nearest tile without a building. */
+	place(kind: Kind, x: number, y: number) { return this.#freePlace(kind, x, y); }
+
 	#freePlace(kind: Kind, x: number, y: number, taken?: ReadonlySet<number>) {
 		const { grid } = this.#world.finder, middleX = Math.round(x), middleY = Math.round(y);
 		for (let far = 0; far <= FAR; far++) {
@@ -838,7 +845,7 @@ export class Fights implements Arena {
 	/** The one who was hit fights back or runs away, and others help. */
 	#answer(hurt: Entity, by: Entity) {
 		const fighter = this.#fighters.get(hurt);
-		if (hurt instanceof Unit && fighter && !fighter.busy) {
+		if (hurt instanceof Unit && fighter && !fighter.busy && !(fighter.siege?.always && hurt.enemy)) {
 			const { target } = fighter;
 			if (hurt.kind.fights === "civilian") {
 				if (!target) this.#flee(hurt, fighter);

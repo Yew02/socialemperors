@@ -5,7 +5,7 @@ from constants import Constant
 from get_game_config import get_item_from_id
 from op import cmd_start_quest, cmd_start_quest_new
 
-from api import bosses, describe, magic, rules
+from api import arenas, bosses, describe, magic, rules, survival
 from api.battle import SIZE, STARS, VERSION, gold_of, name_of, settings, stars_of
 from api.island_data import ISLANDS, PLACES, PLAYABLE
 from api.orders import Refused
@@ -86,6 +86,10 @@ def overview(village):
 
 def start(village, command):
 	number, difficulty = command["island"], command["difficulty"]
+	if number in survival.ARENAS:
+		island = arenas.start(village, number, army(village))
+		island.status = status(village)
+		return island
 	if number not in PLAYABLE or not 1 <= difficulty <= STARS or difficulty > stars_of(village.save, number) + 1 or _is_locked(village, number):
 		raise Refused("notAllowed")
 	available, soldiers = army(village), Counter()
@@ -106,7 +110,7 @@ def start(village, command):
 def status(village):
 	"""Nothing of the village can be used on an island."""
 	return {**describe.status(village), "training": {}, "storage": [], "unitStorage": None, "land": [{"x": 0, "y": 0, "width": SIZE, "height": SIZE}],
-		"landOffer": None, "market": None, "goals": [], "daily": None, "dragons": None, "monsters": None, "quest": None, "forge": None}
+		"landOffer": None, "market": None, "goals": [], "daily": None, "dragons": None, "monsters": None, "quest": None, "forge": None, "survival": None}
 
 _ONLY_IN_VILLAGE = {"sell": None, "collect": None, "accepts": None, "trains": None, "upgrade": None, "window": None, "worker": False, "home": False, "harvest": False}
 
@@ -133,11 +137,14 @@ def run(village, island, command):
 		raise Refused("notAllowed")
 	if command["type"] == "fight":
 		changes = island.fight(village, command)
-		if island.result is None and not island._alive(own=True):
+		if island.result is None and not isinstance(island, arenas.Arena) and not island._alive(own=True):
 			island.finish(village.save, False)
 		return changes
 	if command["type"] == "collect":
 		return island.collect(village, command["item"])
+	if command["type"] == "survived" and isinstance(island, arenas.Arena):
+		island.survived(village, command["seconds"])
+		return []
 	if command["type"] == "leaveIsland":
 		island.finish(village.save, False)
 		return []
