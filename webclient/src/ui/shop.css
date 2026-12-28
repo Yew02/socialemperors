@@ -5,7 +5,8 @@
 }
 .ui-shop .ui-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }	/* it is on the awning */
 .ui .ui-shop .ui-close { right: 11px; top: 27px; }
-.ui-wallet { position: absolute; inset: auto 0 calc(100% - 26px) 130px; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; color: #fff; font-size: 14px; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
+.ui-wallet { position: absolute; inset: auto 0 calc(100% - 26px) 20px; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 2px 14px; color: #fff; font-size: 14px; text-shadow: 0 1px 2px #000, 0 0 2px #000; }
+.ui .ui-wallet .ui-add-cash { display: block; width: 93px; height: 26px; }
 .ui-shelves { position: absolute; inset: 0; }
 .ui .ui-empty { position: absolute; inset: 140px 50px 40px 85px; display: grid; place-content: center; justify-items: center; gap: 10px; text-align: center; font-size: 16px; }
 

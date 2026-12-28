@@ -127,6 +127,18 @@ test("a dart is thrown at one balloon", () => {
 	expect(page.button(".ui-darts-play", "Play")!.dataset.tip).toContain("cash");
 });
 
+test("cash is added from the top of the screen", () => {
+	const page = setup(), world = fakeWorld();
+	page.ui.attach(world);
+	page.ui.showMessage({ type: "loaded", seconds: 1, missing: [] });
+	page.find(".ui-bar .ui-add-cash")!.click();
+	const buy = [...page.parent.querySelectorAll<HTMLElement>(".ui-cash-shop .ui-offer button")];
+	expect(buy).toHaveLength(6);
+	buy[3]!.click();
+	expect(page.actions()).toContainEqual({ type: "buyCash", amount: 250 });
+	expect(page.dialog()).not.toBeNull();	// for the next one
+});
+
 test("the village gets another name", () => {
 	const page = setup(), world = fakeWorld({ towns: { current: 0, list: [{ race: "humans", level: 1, name: "Camelot" }], offer: null } });
 	page.ui.attach(world);

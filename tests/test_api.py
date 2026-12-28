@@ -2599,6 +2599,15 @@ class ApiTest(unittest.TestCase):
 			self.time += 86400 * 7
 			self.assertIsNone(self.open()["darts"])
 
+	def test_buy_cash(self):
+		cash = self.save["playerInfo"]["cash"]
+		status = self.done({"type": "buyCash", "amount": 250})["status"]
+		self.assertEqual((status["resources"]["cash"], self.save["playerInfo"]["cash"]), (cash + 250, cash + 250))
+		for amount in (0, -20, 21, 10 ** 9):
+			self.refused({"type": "buyCash", "amount": amount}, "notAllowed")
+		self.assertEqual(self.post({"type": "buyCash", "amount": "20"}).status_code, 400)
+		self.assertEqual(self.save["playerInfo"]["cash"], cash + 250)
+
 	def test_rename(self):
 		status = self.done({"type": "rename", "name": "  Neues   Reich "})["status"]
 		self.assertEqual((status["towns"]["list"][0]["name"], self.save["playerInfo"]["map_names"][0]), ("Neues Reich", "Neues Reich"))

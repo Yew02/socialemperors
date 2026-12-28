@@ -924,6 +924,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			case "house":
 				order("house", null, { do: action.do, id: action.id });
 				break;
+			case "buyCash":
+				order("buyCash", null, { amount: action.amount });
+				break;
 			case "rename":
 				order("rename", null, { name: action.name });
 				break;

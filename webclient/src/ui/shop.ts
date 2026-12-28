@@ -1,4 +1,5 @@
 // The window with everything that can be built, arranged like the store of the original.
+import { cashButton, openCash } from "./cash.ts";
 import { arrowKeys, button, element, setText } from "./dom.ts";
 import { createBubble, introduce, rowsOf, tableOf } from "./facts.ts";
 import { icon } from "./icons.ts";
@@ -111,9 +112,12 @@ export function createShop(
 		return result;
 	}
 
-	function wallet() {
+	function wallet(signal: AbortSignal) {
 		const numbers = RESOURCES.map(resource => ({ resource, value: element("span", "ui-number") }));
 		const list = element("ul", "ui-wallet", ...numbers.map(({ resource, value }) => element("li", "", icon(resource, texts.resources[resource]), " ", value)));
+		const more = cashButton(signal, () => openCash(windows, back));	// StoreMC.btnCash
+		more.hidden = status()?.readOnly ?? true;
+		list.append(element("li", "", more));
 		const update = () => {
 			const now = status();
 			if (now) for (const { resource, value } of numbers) setText(value, texts.number(now.resources[resource]));
@@ -270,7 +274,7 @@ export function createShop(
 			title: texts.build,
 			className: "ui-shop",
 			content(signal) {
-				const purse = wallet();
+				const purse = wallet(signal);
 				updateWallet = purse.update;
 				updateWallet();
 				const box = element("div", "ui-shelves");

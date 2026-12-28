@@ -103,6 +103,11 @@
 
 .ui-market { width: min(640px, 100%); }
 .ui-offer { width: 172px; height: 136px; display: grid; grid-template: 52px 24px 1fr / 1fr 86px; align-items: center; justify-items: center; padding: 14px 16px 12px; }
+.ui-cash-shop .ui-offer { grid-template-columns: 1fr 70px; }
+.ui-cash-shop .ui-amount { font-size: 19px; }
+.ui-cash-shop .ui-large { max-width: 70px; }
+.ui-cash-shop p { text-align: center; }
+.ui-cash-shop .ui-offer p { color: #2c7a00; }
 .ui-amount { font: 16px var(--title); }
 .ui-offer p { grid-column: 1 / -1; font: 16px/24px var(--title); }
 .ui-offer .ui-plaque { grid-column: 1 / -1; }

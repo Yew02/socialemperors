@@ -5,9 +5,18 @@ from get_game_config import get_item_from_id
 from op import cmd_event_buy_friend, cmd_hellforge_add_item, cmd_hellforge_buy_all, cmd_hellforge_reward_given, cmd_hellforge_speed_up
 
 from api import collections, daily, forge, goals, nests, packs, trophies
-from api.orders import TYPES, Refused, check_price, pay, reward
+from api.orders import TYPES, Refused, check_price, give, pay, reward
 from api.packs import stored
 from api.pieces import PIECES
+
+CASH_AMOUNTS = (20, 50, 100, 250, 500, 1300)	# AMOUNTS in ui/cash.ts. The last one is enough for the most expensive building
+
+def buy_cash(village, command):
+	"""Base.gotoCash opened a page of the publisher, which is gone. Its amounts are not known."""
+	if command["amount"] not in CASH_AMOUNTS:
+		raise Refused("notAllowed")
+	give(village, "c", command["amount"])
+	return []
 
 def claim_daily(village, command):
 	claimed = daily.claim(village.save, village.now)

@@ -68,6 +68,7 @@ PARTS = """
 
 	people		EP_House_MC/mcPop only=#3780
 	upgrade		BotonSell_MC only=#3687
+	add-cash	AddCashButton
 	tools		BotonPutInStorage_MC
 	store		EP_House_MC/menuTools/btPutInStorage
 	train		EP_NewBarracksMC/trainUnit only=#3794

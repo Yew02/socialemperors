@@ -13,6 +13,7 @@ import "./islands.css";
 import "./survival.css";
 import { createDeveloperPanel, decimals } from "./developer.ts";
 import { createDialogs } from "./dialog.ts";
+import { openCash } from "./cash.ts";
 import { openDaily } from "./daily.ts";
 import { openDarts } from "./darts.ts";
 import { button, element } from "./dom.ts";
@@ -80,7 +81,7 @@ export const createUi: CreateUi = (parent, options) => {
 
 	const badge = element("details", "ui-badge", element("summary", "", texts.readOnly), element("p", "", texts.readOnlyHint));
 	badge.hidden = true;
-	const resources = createResourceBar(badge, () => openRename(windows), signal);
+	const resources = createResourceBar(badge, () => openRename(windows), () => openCash(windows), signal);
 	// Stays in the page while empty, like the notices.
 	const status = element("div", "ui-status");
 	status.setAttribute("role", "status");

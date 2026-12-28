@@ -1,4 +1,5 @@
 // The top of the screen: what the player owns, the level, and the name of the village.
+import { cashButton } from "./cash.ts";
 import { button, element, setText } from "./dom.ts";
 import { texts } from "./texts.ts";
 import type { Resource, Status } from "../game/types.ts";
@@ -15,8 +16,8 @@ function createCounter(resource: Resource) {
 	return { resource, item, value, shown: null as number | null, timer: undefined as ReturnType<typeof setTimeout> | undefined };
 }
 
-/** onRename: the player clicked on the name of the village. */
-export function createResourceBar(badge: HTMLElement, onRename: () => void, signal: AbortSignal) {
+/** onRename: the player clicked on the name of the village, onCash: wants more cash. */
+export function createResourceBar(badge: HTMLElement, onRename: () => void, onCash: () => void, signal: AbortSignal) {
 	const called = element("span"), name = button("ui-name", signal, onRename, called), level = element("span", "ui-number"), star = element("span", "ui-star", level);
 	const fill = element("span", "ui-fill"), experience = element("span", "ui-xp");
 	const progress = element("div", "ui-progress", fill, experience);
@@ -26,11 +27,12 @@ export function createResourceBar(badge: HTMLElement, onRename: () => void, sign
 
 	const counters = RESOURCES.map(createCounter);
 	const cash = counters.at(-1)!;
+	const more = cashButton(signal, onCash);
 	const people = element("p", "ui-population");
 	people.dataset.tip = texts.populationHint;
 	const bar = element("section", "ui-bar",
 		element("ul", "ui-resources", ...counters.filter(counter => counter !== cash).map(({ item }) => item)),
-		element("div", "ui-middle", element("div", "ui-experience", progress, star), element("ul", "ui-wealth", cash.item)),
+		element("div", "ui-middle", element("div", "ui-experience", progress, star), element("ul", "ui-wealth", cash.item), more),
 		element("div", "ui-empire", name, people, badge));
 	bar.setAttribute("aria-label", texts.status);
 	bar.hidden = true;
@@ -53,6 +55,7 @@ export function createResourceBar(badge: HTMLElement, onRename: () => void, sign
 			bar.hidden = status.island !== null;	// islands.ts has another one
 			setText(called, status.towns.list[status.towns.current]?.name || status.player?.name || texts.noName);
 			name.disabled = status.readOnly;
+			more.hidden = status.readOnly;
 			name.dataset.tip = texts.house.rename;
 			name.title = name.textContent;
 			name.classList.toggle("ui-long", name.title.length > 13);

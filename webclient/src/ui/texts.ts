@@ -295,6 +295,10 @@ export interface Texts {
 		| "darts" | "dartsText" | "dartsThrow" | "dartsPlay" | "dartsFree" | "dartsExtra" | "dartsEnd" | "dartsNew" | "balloon" | "rename" | "ok" | "sacrificeAltar" | "sacrificeText" | "sacrificeGives" | "noVictims" | "powerUp" | "losePowerUps", string>>;
 	readonly tools: string;
 	readonly mixResult: string;
+	readonly addCash: string;
+	readonly moreCash: string;
+	readonly moreCashText: string;
+	readonly yourCash: string;
 	readonly forwards: (duration: string) => string;
 	readonly recruitsNeeded: (count: string) => string;
 	readonly wonderText: (each: string, needed: string) => string;
@@ -710,6 +714,10 @@ export const zhTW: Texts = {
 	},
 	tools: "工具",
 	mixResult: "合成結果的影子",
+	addCash: "增加現金",
+	moreCash: "取得更多現金",
+	moreCashText: "這裡的現金完全免費，按下後會立刻加入。",
+	yourCash: "你的現金：",
 	forwards: duration => `前進 ${duration}`,
 	recruitsNeeded: count => `招募 ${count} 位新朋友，就能免費得到這個單位！`,
 	wonderText: (each, needed) => `每招募 ${needed} 位新朋友，人口上限就提高 ${each}！`,
@@ -1128,6 +1136,10 @@ export const en: Texts = {
 	},
 	tools: "Tools",
 	mixResult: "Shadow of the new unit",
+	addCash: "Add Cash",
+	moreCash: "Get More Cash",
+	moreCashText: "Cash is free here, you get it at once.",
+	yourCash: "Your cash:",
 	forwards: duration => `Forwards ${duration}`,
 	recruitsNeeded: count => count === "1" ? "Invite a NEW friend to get this unit for FREE!" : `Invite ${count} NEW friends to get this unit for FREE!`,
 	wonderText: (each, needed) => `Increase your population limit by ${each} each time you hire ${needed} new friends!`,

@@ -648,6 +648,8 @@ export type Command =
 	/** id: of a material or a prize */
 	| { readonly type: "forge"; readonly do: "buy" | "skip" | "take" | "prize" | "all"; readonly id: number }
 	| HouseOrder
+	/** One of the amounts in ui/cash.ts, for nothing */
+	| { readonly type: "buyCash"; readonly amount: number }
 	/** Of the village where the player is */
 	| { readonly type: "rename"; readonly name: string }
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
@@ -769,6 +771,8 @@ export type Action =
 	/** id: of a material or a prize */
 	| { readonly type: "forge"; readonly do: "buy" | "skip" | "take" | "prize" | "all"; readonly id: number }
 	| HouseOrder
+	/** One of the amounts in ui/cash.ts, for nothing */
+	| { readonly type: "buyCash"; readonly amount: number }
 	/** Of the village where the player is */
 	| { readonly type: "rename"; readonly name: string }
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }

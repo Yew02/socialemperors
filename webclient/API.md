@@ -50,6 +50,7 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | `enlargeStorage` | price, largest size | one more place in the building for units |
 | `capture` | `animal`, the unit is next to it | the animal is `own` |
 | `fight` | every item exists; `killed`: is an enemy, `lost`: is own, a unit | see below. An item that does not exist is skipped, not refused |
+| `buyCash {amount}` | one of `CASH_AMOUNTS` | that much cash, for nothing |
 | `claimDaily` | `daily.ready` | rewards in `got` |
 | `buyTown {resource}` | `towns.offer`, its level and price | the second town, `towns.list` has it then |
 | `buyMana` | `resource`: gold or cash | `spellbook.manaAmount` more in `status.magic.mana` |

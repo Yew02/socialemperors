@@ -37,6 +37,7 @@ _COMMANDS = {
 	"mix": (units.mix, {"item": dict}),
 	"powerUp": (units.power_up, {"item": dict}),
 	"enlargeStorage": (buildings.enlarge_storage, {}),
+	"buyCash": (bonuses.buy_cash, {"amount": int}),
 	"claimDaily": (bonuses.claim_daily, {}),
 	"skipGoal": (bonuses.skip_goal, {"id": int}),
 	"did": (bonuses.did, {"watch": str, "count": int}),
