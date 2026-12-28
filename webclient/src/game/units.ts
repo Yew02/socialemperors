@@ -26,6 +26,7 @@ export class Building implements Thing {
 	readonly size = 1;
 	readonly recharging = false;
 	readonly turned = null;
+	look: number;
 	removed = false;
 	/** How the server knows it. */
 	server: ItemRef;
@@ -48,7 +49,11 @@ export class Building implements Thing {
 		this.enemy = item.enemy;
 		this.life = kind.life;
 		this.activity = item.activity;
+		this.look = item.look ?? 0;
 	}
+
+	/** A gate that was opened on an island: units can walk through it. */
+	get open() { return this.orientation >= 2 && this.kind.orientations === 2; }
 
 	get direction() { return this.orientation as Direction; }
 }
@@ -60,7 +65,7 @@ export class Unit implements Thing {
 	pose: AnimationId | null = null;
 	lift = 0;
 	/** src/game/powers.ts: how much larger it is, and whether it is invisible for enemies */
-	size = 1;
+	size: number;
 	hidden = false;
 	/** Times those of its kind */
 	speed = 1;
@@ -70,6 +75,7 @@ export class Unit implements Thing {
 	summoned = false;
 	copy = false;
 	recharging = false;
+	readonly look = 0;
 	/** It fights for the other side for a while: whose it was */
 	turned: { readonly own: boolean; readonly enemy: boolean } | null = null;
 	removed = false;
@@ -102,6 +108,7 @@ export class Unit implements Thing {
 		this.own = item.own;
 		this.enemy = item.enemy;
 		this.life = kind.life;
+		this.size = kind.size ?? 1;
 		this.activity = item.activity;
 	}
 

@@ -10,7 +10,8 @@ type Behavior = Quest["bosses"][number]["behavior"];
 
 interface Surroundings {
 	readonly things: ReadonlyMap<number, Entity>;
-	readonly quest: () => Quest | null;
+	/** Of the village or of an island */
+	readonly quest: () => (Pick<Quest, "bosses" | "waves"> & Partial<Pick<Quest, "says">>) | null;
 	/** Another scene, or none any more. */
 	readonly changed: () => void;
 	/** Its picture is gone. */
@@ -19,7 +20,8 @@ interface Surroundings {
 
 export class Bosses {
 	readonly #world: Surroundings;
-	readonly #scenes: { readonly scene: Scene; readonly thing: Entity }[] = [];
+	/** also: what goes away with the thing */
+	readonly #scenes: { readonly scene: Scene; readonly thing: Entity; readonly also: readonly Entity[] }[] = [];
 	readonly #shown = new Set<Thing>();	// they have a scene
 	#time = 0;
 	#mustLook = true;
@@ -39,7 +41,7 @@ export class Bosses {
 	/** It has less than LOW_LIFE. */
 	leave(thing: Entity) {
 		const flees = this.behavior(thing) === "flees";
-		this.#show(thing, flees ? this.#world.quest()!.says : null, flees ? 2 : 0, flees ? 1.5 : 1, 3.5);
+		this.#show(thing, flees ? this.#world.quest()!.says ?? null : null, flees ? 2 : 0, flees ? 1.5 : 1, 3.5);
 	}
 
 	/** Somebody died or the server said something new. */
@@ -48,15 +50,22 @@ export class Bosses {
 	update(seconds: number) {
 		if (this.#mustLook) {
 			this.#mustLook = false;
-			for (const { door, isOpen } of this.#doors()) if (isOpen) this.#show(door, null, 0, 1.5, this.#isGuarding() ? 3.5 : 2);
+			const opened = this.#doors().filter(({ door, isOpen }) => isOpen && !this.#shown.has(door));
+			for (const [i, { door, kinds }] of opened.entries()) {
+				const same = opened.filter(other => other.kinds.join() === kinds.join()).map(other => other.door);
+				if (opened.findIndex(other => other.door === same[0]) !== i) continue;
+				// QuestBossDragon2: a boss dies with its wave
+				if (door.kind.unit) this.#show(door, null, 0.5, 0, 3);
+				else this.#show(door, null, 0, 1.5, this.#isGuarding() ? 3.5 : 2, same.slice(1));
+			}
 		}
 		const first = this.#scenes[0];
 		if (!first) return;
-		const { scene: { arrive, delay, fade, end }, thing } = first;
+		const { scene: { arrive, delay, fade, end }, thing, also } = first;
 		this.#time += seconds;
-		if (this.#time >= arrive + delay + fade && !thing.removed) this.#world.remove(thing);
+		if (this.#time >= arrive + delay + fade && !thing.removed) for (const one of [thing, ...also]) this.#world.remove(one);
 		if (this.#time < end) return;
-		this.#shown.delete(thing);
+		for (const one of [thing, ...also]) this.#shown.delete(one);
 		this.#scenes.shift();
 		this.#time = 0;
 		this.#world.changed();
@@ -70,16 +79,16 @@ export class Bosses {
 		if (!waves.length) return [];
 		const things = [...this.#world.things.values()];
 		return waves.flatMap(({ kinds, door: { kind, x, y } }) => {
-			const door = things.find(thing => thing.kind.id === kind && thing.x === x && thing.y === y);
-			return door ? [{ door, isOpen: !things.some(thing => thing.enemy && kinds.includes(thing.kind.id)) }] : [];
+			const door = things.find(thing => thing.kind.id === kind && thing.server?.x === x && thing.server.y === y);
+			return door ? [{ door, kinds, isOpen: !things.some(thing => thing.enemy && kinds.includes(thing.kind.id)) }] : [];
 		});
 	}
 
-	#show(thing: Entity, says: string | null, delay: number, fade: number, stay: number) {
+	#show(thing: Entity, says: string | null, delay: number, fade: number, stay: number, also: readonly Entity[] = []) {
 		if (this.#shown.has(thing)) return;
-		this.#shown.add(thing);
+		for (const one of [thing, ...also]) this.#shown.add(one);
 		const leave = CAMERA + stay;
-		this.#scenes.push({ thing, scene: { x: thing.x, y: thing.y, thing, says, arrive: CAMERA, delay, fade, leave, end: leave + CAMERA + BARS } });
+		this.#scenes.push({ thing, also, scene: { x: thing.x, y: thing.y, thing, says, arrive: CAMERA, delay, fade, leave, end: leave + CAMERA + BARS } });
 		if (this.#scenes.length === 1) this.#world.changed();
 	}
 }

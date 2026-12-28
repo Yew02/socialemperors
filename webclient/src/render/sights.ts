@@ -21,7 +21,7 @@ interface Look {
 export const LOOKS: Readonly<Partial<Record<Sight, Look>>> = {
 	fire: { picture: "magicFire", seconds: 0.8 }, flames: { picture: "magicFlames", seconds: 1.5 },
 	diamonds: { picture: "blastDiamonds", seconds: 2.5 }, explosion: { picture: "blastExplosion", seconds: null },
-	wave: { picture: "blastEnergy", seconds: null, ground: true },
+	slime: { picture: "slime", seconds: 40, flat: true }, wave: { picture: "blastEnergy", seconds: null, ground: true },
 	hole: { picture: "antimatter", seconds: 4, ground: true },
 	stone: { picture: "magicStone", seconds: null }, fireArrow: { picture: "magicFireArrow", seconds: null }, boulder: { picture: "magicBoulder", seconds: null }, tail: { picture: "magicTail", seconds: null },
 	crack: { picture: "magicCrack", seconds: null, ground: true },

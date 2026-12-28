@@ -150,7 +150,7 @@ Read from the class (`IsoSpecialUnit`), the delegate and the numbers in `IsoUnit
 32 kinds of the first row also do something by themselves (for example 684 is only in the second, its rider 833 in the first).
 Without a click those of the first row fight with normal attacks, also in Flash. So enemies of these kinds are complete, except those 32.
 
-By themselves, missing: 566 and 567 (`IARockdriller`, `IASandDriller`), the boss of the island 100000011.
+By themselves on islands (`src/game/giants.ts`): 566, 567 and 657, see "Islands with a boss".
 820 and 604 were in this list too, but have only normal attacks.
 
 Only normal attacks, all here:
@@ -270,3 +270,18 @@ There is no treasure to open: the battle is won at once, with the half of the go
   so that they give nothing with one star and too much with more; here it is like on the other islands.
 - 100000046, 100000047 and the gods (`Config.QUESTS_WITH_TEAMS`): at most 20 units, `units_limit` of a kind, and 1 (100000092: 5) of the group god or colossus.
 - A boss can leave a piece on every island.
+
+## Islands with a boss (`api/bosses.py`, `src/game/giants.ts`)
+
+The server has the groups, what is opened, who appears and the prizes. What the bosses do is in the browser, like every fight.
+
+- Arctic (Yeti), Desert (Golem), Mineral (Rockdriller): units belong to the nearest of four things. When a group is dead its key, gem or brazier can be
+  collected, after four the gate opens or the boss appears. Towers do not count. Two bosses with three stars. The Yeti may be shot over its gate, that wins.
+- Rockdriller 566 (`IARockdriller`): does not walk while it fights, and attacks who has hurt it most (the first of the list gets 1.5 times as much). Every 15 s it dives:
+  nobody attacks it, it wanders about 40 to 59 and leaves a sanddriller 567. After 300 s it stays, with attack 100 and an attack every 5 ticks. Is its target further than 20 tiles away,
+  it goes home, healthy again, and its sanddrillers are gone. Its spit leaves slime for 40 s, in which sanddrillers die.
+- Dragon 657 (`IADragon`): 20 s of fight, then one lane per star that burns (5 tiles wide, whoever is there 0.5 s later dies), then two eggs per star with draggies.
+- Golden dragons (`QuestBossDragon2`): two guards behind which the rocks go away, then eight eggs. The last dragon 1532 can not be hurt, but loses 3650 with every egg, and dies with the last.
+  It comes for whoever attacks an egg, for a new one at most every 20 s.
+- Heroes: seven gates open, one after the other, when the units of their area are dead.
+- Different from Flash: the red colour of the raging Rockdriller is missing.

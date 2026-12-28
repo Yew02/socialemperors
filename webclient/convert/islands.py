@@ -15,7 +15,8 @@ OUT = os.path.join(REPO, "api", "island_data.py")
 TERRAINS = {"DESIERTO": "desert", "HIELO": "ice", "MINERAL": "mineral", "SELVA": "jungle", "MAR": "sea", "CLOUD": "clouds", "EXPANDABLE": "grass"}
 PAGE_WIDTH = 723	# PopupQuestsManager
 RULES = {	# class: what api/islands.py calls its rules
-	"QuestIslaTrollsGeneric": "trolls", "QuestIslaCivilizacion": "civilization", "QuestIslaHardGeneric": "hard", "QuestIslaGodGeneric": "god"}
+	"QuestIslaTrollsGeneric": "trolls", "QuestIslaCivilizacion": "civilization", "QuestIslaHardGeneric": "hard", "QuestIslaGodGeneric": "god",
+	"QuestIslaHeroes": "heroes", "QuestBossYeti": "boss", "QuestBossGolem": "boss", "QuestBossWorm": "boss", "QuestBossDragon": "boss", "QuestBossDragon2": "boss"}
 
 def main(folder):
 	def read(*path):
@@ -25,9 +26,11 @@ def main(folder):
 	number = lambda name: int(constants[name.removeprefix("Constants.")])
 
 	sources = {}	# class -> (source, class above it)
-	for name in os.listdir(os.path.join(folder, "quest")):
-		if name.endswith(".as"):
-			source = read("quest", name)
+	for path in (("quest",), ("quest", "survival")):
+		for name in os.listdir(os.path.join(folder, *path)):
+			if not name.endswith(".as"):
+				continue
+			source = read(*path, name)
 			sources[name[:-3]] = source, (re.search(r"class \w+ extends (\w+)", source) or [None, None])[1]
 
 	def method(name, wanted):
@@ -48,7 +51,9 @@ def main(folder):
 	def ground(name):
 		while name in sources:
 			source, above = sources[name]
-			found = re.findall(r"\barr(?::Array)? = \[([\d,]+)\]", source)
+			name_of_list = re.search(r"return (?:this\.)?(\w+)\[param1\]", method(name, "getTileIdForMapPosition"))
+			found = name_of_list and re.findall(rf"\b{name_of_list[1]}(?::Array)? = \[([\d,]+)\]", source)
+			found = found or re.findall(r"function get arr\(\).*?return \[([\d,]+)\]", source, re.S)
 			if found:
 				return [int(piece) for piece in found[-1].split(",")]
 			name = above
@@ -70,7 +75,8 @@ def main(folder):
 	teams = {constants[name] for name in re.findall(r"Constants\.(\w+)", re.search(r"QUESTS_WITH_TEAMS:Array = \[(.*?)\]", config)[1])}
 	for tag, name in re.findall(r"== Constants\.(\w+)\)\s*\{\s*(?:[^\n;{}]*;\s*)*currentQuest = new (\w+)\(", read("quest", "Quest.as")):
 		quest, terrain, start = constants.get(tag), re.search(r"ID_LAND_(\w+)", method(name, "getTerrainTileId")), method(name, "getInitTile")
-		start = [int(value) for value in re.findall(r'"t[xy]":(\d+)', start)]
+		start = re.findall(r'"t[xy]":(\d+)', start) or re.findall(r"\d+", re.search(r"_initPos:Point = new Point\((.*?)\)|$", sources[name][0])[1] or "")
+		start = [int(value) for value in start]
 		pieces = ground(name)
 		if not (quest and quest.isdigit() and terrain and len(start) == 2 and pieces):
 			print("Left out:", tag, name)
@@ -79,6 +85,8 @@ def main(folder):
 		# those of the civilizations are only counted, mapLoaded makes them enemies
 		guests = [] if kind == "civilization" else [(number(unit), int(count)) for unit, count in re.findall(r"\[(Constants\.\w+),(\d+)\]", method(name, "getFreeUnits"))]
 		text = re.search(r"questDescrip = Language\.getLiteral\(Language\.(\w+)", sources[name][0])
+		if name == "QuestBossGolem":	# it only has a picture
+			texts[quest] = int(literals["QUEST_GOLEM_GEMAS"])
 		needed = re.search(r"amountOfGroupsRequired(?::int)? = (\d+)", sources[name][0])
 		islands[quest] = {"tag": tag, "class": name, "name": names.get(quest), "text": int(literals[text[1]]) if text else texts.get(quest), "rules": kind, "team": quest in teams,
 			"gods": (int(needed[1]) if needed else 1) if kind == "god" else 0, "terrain": TERRAINS[terrain[1]], "ground": pieces, "start": tuple(start), "guests": guests}

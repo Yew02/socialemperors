@@ -12,6 +12,8 @@ export interface Power {
 	readonly takes?: number;
 	/** Seconds less between its attacks */
 	readonly faster?: number;
+	/** Seconds between its attacks, whatever they were */
+	readonly every?: number;
 	/** Times its size */
 	readonly size?: number;
 	/** Times its speed and its range */
@@ -40,6 +42,8 @@ export class Powers {
 	attack(by: Entity, attack: number) { return this.#of(by).reduce((sum, { attack: times = 1, plus = 0, sets }) => sets ?? sum * times + plus, attack); }
 	takes(unit: Entity) { return this.#of(unit).reduce((times, { takes = 1 }) => times * takes, 1); }
 	interval(unit: Entity) {
+		const every = this.#of(unit).find(power => power.every)?.every;
+		if (every) return every;
 		const { interval } = unit.kind, less = this.#of(unit).reduce((most, { faster = 0 }) => Math.max(most, faster), 0);
 		return less ? Math.max(Math.min(FASTEST, interval), interval - less) : interval;
 	}
@@ -61,7 +65,7 @@ export class Powers {
 
 	#show(unit: Unit) {
 		const powers = this.#of(unit);
-		unit.size = Math.max(1, ...powers.map(({ size = 1 }) => size));
+		unit.size = Math.max(unit.kind.size ?? 1, ...powers.map(({ size = 1 }) => size));
 		unit.speed = powers.reduce((times, { speed = 1 }) => times * speed, 1);
 		unit.reach = powers.reduce((times, { range = 1 }) => times * range, 1);
 		unit.hidden = powers.some(({ hidden }) => hidden);

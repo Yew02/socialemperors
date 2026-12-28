@@ -59,6 +59,9 @@ export interface Kind {
 	readonly boss: boolean;
 	/** Spells that destroy everything do nothing to it: bosses, town halls, treasures. */
 	readonly spared?: boolean;
+	/** On some islands: how far it sees, and times the size of its picture */
+	readonly sight?: number;
+	readonly size?: number;
 	/** Dragon hunters look for those. */
 	readonly dragon?: boolean;
 	/** Kinds of the units it can call in a fight. */
@@ -135,6 +138,8 @@ export interface Thing {
 	/** Enemies do not see it for a while. */
 	readonly hidden: boolean;
 	/** How much larger than others of its kind it is now */
+	/** Which picture of a building, 0: as always */
+	readonly look?: number;
 	readonly size: number;
 	/** It has teleported and can not do it again yet. */
 	readonly recharging: boolean;
@@ -156,12 +161,12 @@ export interface Skills {
 
 /** What can be seen of a special attack for a moment, the renderer has a picture for each. */
 export type Sight = "fire" | "flames" | "diamonds" | "explosion" | "wave" | "hole" | "stone" | "fireArrow" | "boulder" | "tail" | "crack"
-	| "spellFire" | "spellStone" | "spellFrozen" | "spellHeal" | "spellSummon" | "spellPoison" | "spellShield" | "spellEnlarge" | "spellPower" | "spellHole" | `magic${number}`;
+	| "slime" | "spellFire" | "spellStone" | "spellFrozen" | "spellHeal" | "spellSummon" | "spellPoison" | "spellShield" | "spellEnlarge" | "spellPower" | "spellHole" | `magic${number}`;
 
 // ---- server ----
 
 export interface ItemRef { readonly kind: number; readonly x: Tile; readonly y: Tile }
-export interface ItemData extends ItemRef { readonly orientation: Orientation; readonly ready: Time | null; readonly own: boolean; readonly enemy: boolean; readonly activity: Activity | null }
+export interface ItemData extends ItemRef { readonly orientation: Orientation; readonly ready: Time | null; readonly own: boolean; readonly enemy: boolean; readonly activity: Activity | null; readonly look?: number }
 
 export interface Status {
 	readonly player: { readonly id: string; readonly name: string } | null;
@@ -215,15 +220,18 @@ export interface Island {
 	readonly ground: readonly number[];
 	/** Where the army goes on land */
 	readonly start: { readonly x: Tile; readonly y: Tile };
-	/** What `enemies` counts: all units, or only the town halls */
-	readonly goal: "enemies" | "halls";
-	/** Enemies that have to be killed. 0: the treasure can be collected, that wins. Without a treasure the battle is over then */
+	/** What `enemies` counts: all units, only the town halls, or what has to be collected before the boss comes. boss: nothing is counted */
+	readonly goal: "enemies" | "halls" | "keys" | "gems" | "braziers" | "boss";
+	/** How many are left. 0: the treasure can be collected, that wins. Without a treasure the battle is over then */
 	readonly enemies: number;
 	/** What the player will get */
 	readonly gold: number;
 	readonly xp: number;
-	/** The battle is over. lost: who does not come back, recovered: how many of the dead do */
-	readonly result: { readonly won: boolean; readonly honor: number; readonly lost: readonly { readonly kind: number; readonly count: number }[]; readonly recovered: number } | null;
+	/** Like those of a quest of the village */
+	readonly bosses: Quest["bosses"];
+	readonly waves: Quest["waves"];
+	/** The battle is over. lost: who does not come back, recovered: how many of the dead do, prizes: they are in the storage */
+	readonly result: { readonly won: boolean; readonly honor: number; readonly prizes: readonly { readonly kind: number; readonly count: number }[]; readonly lost: readonly { readonly kind: number; readonly count: number }[]; readonly recovered: number } | null;
 }
 
 /** The map of the world. x and y are pixels on its pages, a page is 723 wide. */
@@ -539,7 +547,8 @@ export type Refusal =
 	| "offline";	// made by the client: no answer, it is not known if the command was done
 
 export type Change =
-	| { readonly type: "added"; readonly item: ItemData }
+	/** after: seconds until it is seen, on an island */
+	| { readonly type: "added"; readonly item: ItemData; readonly after?: number }
 	| { readonly type: "removed"; readonly item: ItemRef }
 	| { readonly type: "changed"; readonly from: ItemRef; readonly item: ItemData };
 

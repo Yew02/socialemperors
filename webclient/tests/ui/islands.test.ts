@@ -9,7 +9,7 @@ const DATA: Islands = {
 	islands: [one({ stars: 1 }), one({ id: "7", name: EVIL, x: 900 }), one({ id: "8", name: "Far", x: 950, locked: true }), one({ id: "9", name: "High", x: 960, locked: true, level: 40 }), one({ id: "12", name: "Other", x: 1500, playable: false })],
 	army: [{ kind: knight.id, count: 25, limit: 0, god: false }, { kind: villager.id, count: 1, limit: 0, god: false }], kinds: {},
 };
-const island: Island = { id: "6", name: "Trolls", text: "", difficulty: 2, terrain: "desert", ground: [], start: { x: 9, y: 9 }, goal: "enemies", enemies: 3, gold: 50, xp: 70, result: null };
+const island: Island = { id: "6", name: "Trolls", text: "", difficulty: 2, terrain: "desert", ground: [], start: { x: 9, y: 9 }, goal: "enemies", enemies: 3, gold: 50, xp: 70, bosses: [], waves: [], result: null };
 afterEach(() => { document.body.replaceChildren(); });
 
 async function open(status: Partial<Status> = {}, loadIslands = async () => DATA) {
@@ -130,7 +130,7 @@ test("on the island: enemies, retreat and no buttons of the village", async () =
 
 test("the result, and the way home", async () => {
 	const { world, dialog, onReturn, find, visible, button } = await open({ island });
-	world.change({ island: { ...island, result: { won: true, honor: 10, lost: [{ kind: knight.id, count: 4 }], recovered: 7 } } });
+	world.change({ island: { ...island, result: { won: true, honor: 10, lost: [{ kind: knight.id, count: 4 }], recovered: 7, prizes: [] } } });
 	expect(visible(find(".ui-retreat"))).toBe(false);
 	for (const part of ["You win!", "×4", "Units recovered: 7", "+10 honor", "50", "70"]) expect(dialog()!.textContent).toContain(part);
 	world.change({ gold: 1 } as object);

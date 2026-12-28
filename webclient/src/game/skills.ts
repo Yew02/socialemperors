@@ -52,9 +52,9 @@ function call(battle: Battle, by: Unit, kind: number, count: number) {
 	}
 }
 
-/** IsoSpecialUnit.spawnMinionFromEgg: 4 to 8 tiles ahead */
-export function throwEgg(battle: Battle, by: Unit, kind: number) {
-	const [dx, dy] = by.ahead, far = () => 4 + battle.random() * 4;
+/** IsoSpecialUnit.spawnMinionFromEgg: `least` to twice as many tiles ahead */
+export function throwEgg(battle: Battle, by: Unit, kind: number, least = 4) {
+	const [dx, dy] = by.ahead, far = () => least + battle.random() * least;
 	const place = (from: number, step: number) => Math.min(99, Math.max(0, Math.floor(Math.round(from) + step * far())));
 	const x = place(by.x, dx), y = place(by.y, dy);
 	battle.later(battle.throwTo(by, x, y, "egg"), () => { battle.summon(by, kind, x, y); });

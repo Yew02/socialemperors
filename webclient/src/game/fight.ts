@@ -5,9 +5,11 @@ import { SIZE, tileAt } from "./grid.ts";
 import { COMBOS, UnitSkills } from "./skills.ts";
 import { passTime, specialOf, SpecialState } from "./specials.ts";
 import { ATTACK, Building, Unit } from "./units.ts";
-import type { Act, Battle } from "./battle.ts";
+import type { Act } from "./battle.ts";
 import type { Bosses } from "./bosses.ts";
 import { gap } from "./grid.ts";
+import { Giants } from "./giants.ts";
+import type { Arena, Giant } from "./giants.ts";
 import { Powers } from "./powers.ts";
 import type { Power } from "./powers.ts";
 import type { Path, Pathfinder, Point } from "./path.ts";
@@ -63,6 +65,7 @@ interface Fighter {
 	nextWay: number;
 	readonly special: Special | null;
 	readonly state: SpecialState;
+	readonly giant: Giant | null;
 	/** Nobody can get there, until then. */
 	avoided: Entity | null;
 	avoidedUntil: number;
@@ -117,12 +120,15 @@ export interface FightWorld {
 	/** Away without dying. */
 	readonly dismiss: (unit: Unit) => void;
 	readonly did: (watch: Watch) => void;
+	/** Of the island */
+	readonly stars: () => number;
 }
 
-export class Fights implements Battle {
+export class Fights implements Arena {
 	readonly random: Random;
 	readonly conditions: Conditions;
 	readonly #powers = new Powers();
+	readonly #giants = new Giants();
 	readonly #world: FightWorld;
 	readonly #skills = new Map<Unit, UnitSkills>();
 	readonly #acting = new Map<Unit, Acting>();
@@ -175,13 +181,15 @@ export class Fights implements Battle {
 		this.#fighters.set(thing, {
 			target: null, ordered: false, busy: false, chasing: false, repairing: false,
 			nextLook: this.#clock + chance(LOOK), nextAttack: this.#clock + chance(FIRST_DELAY),
-			nextWay: 0, special: thing.kind.unit ? specialOf(thing.kind.id) : null, state: new SpecialState(), avoided: null, avoidedUntil: 0, guards: [], homeX: thing.x, homeY: thing.y,
+			nextWay: 0, special: thing.kind.unit ? specialOf(thing.kind.id) : null, state: new SpecialState(), giant: this.#giants.of(thing, this), avoided: null, avoidedUntil: 0, guards: [], homeX: thing.x, homeY: thing.y,
 		});
 		if (thing instanceof Unit) this.#fighters.get(thing)!.special?.begins?.(thing, this);
 	}
 
 	remove(thing: Entity) {
+		const giant = this.#fighters.get(thing)?.giant;
 		this.#fighters.delete(thing);
+		giant?.gone?.();
 		this.conditions.forget(thing);
 		if (!(thing instanceof Unit)) return;
 		this.#powers.forget(thing);
@@ -342,6 +350,8 @@ export class Fights implements Battle {
 		for (const [unit, acting] of [...this.#acting]) this.#continue(unit, acting);
 		const chasers = new Map<Entity, Unit[]>();
 		for (const [thing, fighter] of [...this.#fighters]) {
+			if (thing.removed) continue;
+			fighter.giant?.update?.(seconds);
 			if (thing.removed || this.conditions.isHelpless(thing)) continue;
 			if (thing instanceof Unit) {
 				if (fighter.special?.enters) this.#enter(thing, fighter);
@@ -396,7 +406,14 @@ export class Fights implements Battle {
 			if (unit.walking) return;
 			fighter.busy = false;
 		}
-		const { kind } = unit;
+		const { kind } = unit, wanted = fighter.giant?.target;
+		if (wanted !== undefined && wanted !== fighter.target) {
+			this.#forget(unit, fighter);
+			fighter.target = wanted;
+			fighter.ordered = true;
+			fighter.nextWay = 0;
+		}
+		if (wanted === null) return;
 		if (fighter.target && !this.#isValid(unit, fighter, fighter.target)) {
 			this.#forget(unit, fighter);
 			fighter.nextLook = this.#clock;	// the next one at once
@@ -406,7 +423,7 @@ export class Fights implements Battle {
 			fighter.nextLook = this.#clock + LOOK;
 			if (this.#world.hasWork(unit) || !unit.enemy && !unit.own) return;
 			if (kind.fights !== "seeker" && kind.fights !== "healer") return this.#rest(unit);
-			fighter.target = this.#find(unit, fighter, kind.fights === "healer" ? Math.max(kind.range, SIGHT) : Math.max(SIGHT, unit.reach > 1 ? rangeOf(unit) : 0));
+			fighter.target = this.#find(unit, fighter, kind.fights === "healer" ? Math.max(kind.range, SIGHT) : Math.max(kind.sight ?? SIGHT, unit.reach > 1 ? rangeOf(unit) : 0));
 			if (!fighter.target) return this.#rest(unit);
 			fighter.nextWay = 0;
 		}
@@ -526,7 +543,11 @@ export class Fights implements Battle {
 		if (!this.#shots.some(({ at }) => at <= this.#clock)) return;
 		const arrived = this.#shots.filter(({ at }) => at <= this.#clock).sort((a, b) => a.at - b.at);
 		this.#shots = this.#shots.filter(({ at }) => at > this.#clock);
-		for (const { from, to, x, y, attack } of arrived) if (Math.hypot(to.x - x, to.y - y) <= ESCAPE) this.hit(from, to, attack);
+		for (const { from, to, x, y, attack } of arrived) {
+			if (Math.hypot(to.x - x, to.y - y) > ESCAPE) continue;
+			this.hit(from, to, attack);
+			if (!from.removed) this.#fighters.get(from)?.giant?.landed?.(to);
+		}
 	}
 
 	hit(from: Entity, to: Entity, attack: number) {
@@ -563,6 +584,7 @@ export class Fights implements Battle {
 		if (!bosses.isSafe(to)) to.life = Math.max(behavior === "flees" ? 1 : 0, before - amount);
 		if ((behavior === "flees" || behavior === "surrenders") && before >= low && to.life < low && to.life > 0) bosses.leave(to);
 		emit({ type: "life", thing: to, amount: -amount, critical });
+		if (from !== to) this.#fighters.get(to)?.giant?.hurt?.(from, amount);
 		if (from.kind.freezes > 0 && to.life > 0) this.conditions.add(to, "frozen", from, 0, 1, from.kind.freezes);
 		if (!to.enemy) this.#warn(to, amount);
 		if (to.life > 0 || !to.kind.unit && !to.enemy) {
@@ -758,6 +780,27 @@ export class Fights implements Battle {
 		if (!fighter || !unit.kind.attack || !this.#canBeAttacked(unit, to)) return;
 		this.#turnTo(fighter, to);
 		fighter.ordered = true;	// not to another one
+	}
+
+	get stars() { return this.#world.stars(); }
+
+	send(unit: Unit, x: number, y: number) {
+		const place = this.#freePlace(unit.kind, x, y), [path] = place ? this.#world.finder.spread([unit], place) : [];
+		if (path) unit.walk(path, this.#world.finder.grid);
+	}
+
+	hide(unit: Unit) {
+		for (const [other, fighter] of this.#fighters) if (fighter.target === unit && other instanceof Unit) this.#forget(other, fighter);
+	}
+
+	wound(unit: Entity, amount: number) {
+		unit.life = Math.max(1, unit.life - amount);
+		this.#world.emit({ type: "life", thing: unit, amount: -amount, critical: true });
+	}
+
+	strikePose(unit: Unit, animation: AnimationId | null) {
+		unit.pose = animation;
+		this.#world.emit({ type: "act", thing: unit });
 	}
 
 	hasRoom(unit: Unit, x: number, y: number) { return x >= 0 && y >= 0 && x < SIZE && y < SIZE && this.#world.finder.grid.hasRoom(unit.kind, x, y); }

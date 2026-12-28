@@ -10,7 +10,7 @@ const kinds: VillageData["kinds"] = {
 };
 const island: Island = {
 	id: "1", name: "Trolls", text: "", difficulty: 1, terrain: "desert", ground: Array.from({ length: 25 }, (_, i) => i % 5 ? 1 : 5),	// the first 20 columns are the sea
-	start: { x: 30, y: 30 }, goal: "enemies", enemies: 1, gold: 0, xp: 0, result: null,
+	start: { x: 30, y: 30 }, goal: "enemies", enemies: 1, gold: 0, xp: 0, bosses: [], waves: [], result: null,
 };
 const knight: Item = [KNIGHT, 30, 30], troll: Item = [TROLL, 45, 30, 0, null, false, null, true];
 const land = (items: Item[], more: Partial<Island> = {}) => connected(items, { kinds, island: { ...island, ...more } });
@@ -45,7 +45,7 @@ test("after the retreat everything stands still", async () => {
 	run(world, 1);
 	world.dispatch({ type: "leaveIsland" });
 	expect(commands).toEqual([{ type: "leaveIsland" }]);
-	await accept([], { island: { ...island, result: { won: false, honor: 0, lost: [], recovered: 0 } } });
+	await accept([], { island: { ...island, result: { won: false, honor: 0, lost: [], recovered: 0, prizes: [] } } });
 	const { x, y } = at(world, 0);
 	order([at(world, 0).id], 40, 40);
 	world.dispatch({ type: "leaveIsland" });

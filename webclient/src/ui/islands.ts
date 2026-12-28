@@ -10,6 +10,7 @@ import type { Island, Islands, Kind, Refusal } from "../game/types.ts";
 
 const PAGE = 723, PAGES = 7;	// px of a page of the map
 const STARS = [1, 2, 3];
+const LEFT = { enemies: texts.enemiesAlive, halls: texts.hallsLeft, keys: texts.keysLeft, gems: texts.gemsLeft, braziers: texts.braziersLeft };
 const FEW = 20;	// units, then the original asks whether the player is sure
 
 type Options = Pick<UiOptions, "loadIslands" | "onDepart" | "onReturn" | "look">;
@@ -192,21 +193,23 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 	// ---- the result ----
 
 	function openResult({ name, gold, xp, difficulty, result }: Island) {
-		const { won, honor, lost, recovered } = result!, fallen = lost.reduce((sum, { count }) => sum + count, 0);
+		const { won, honor, lost, recovered, prizes } = result!, fallen = lost.reduce((sum, { count }) => sum + count, 0);
 		windows.open({
 			title: texts.battleResult, className: "ui-plated ui-isle-result", onClose: onReturn,
 			content(signal, close) {
 				const home = button("ui-brown", signal, close, texts.goHome);
-				const units = lost.flatMap(({ kind: id, count }) => {
+				const list = (all: typeof lost) => all.flatMap(({ kind: id, count }) => {
 					const kind = windows.world()?.kind(id);
 					return kind ? [element("li", "", element("span", "ui-unit-name", kind.name), element("div", "ui-unit", windows.thumbnail(kind), element("span", "ui-count", `×${texts.number(count)}`)))] : [];
 				});
+				const units = list(lost), gifts = list(prizes);
 				return {
 					nodes: [
 						element("p", "ui-isle-gains", `${texts.collectedShort} `, element("span", "", texts.number(gold), " ", largeIcon("gold", texts.resources.gold)), " ",
 							element("span", "", texts.number(xp), " ", largeIcon("xp", texts.rewards.xp)), " ", element("span", "", texts.honor(texts.number(honor)))),
 						element("div", "ui-isle-end", windows.picture(won ? "ataque_ganado.jpg" : "ataque_perdido.jpg", "ui-isle-photo"),
 							element("p", "ui-isle-word", won ? texts.battleWon : texts.battleLost), element("p", "", name, " ", stars(won ? difficulty : 0))),
+						...gifts.length ? [element("h3", "", texts.prizes), element("ul", "ui-grid", ...gifts)] : [],
 						element("h3", "", fallen ? texts.unitsLost(texts.number(fallen)) : texts.noUnitsLost),
 						...units.length ? [element("ul", "ui-grid", ...units)] : [],
 						...recovered ? [element("p", "", texts.recovered(texts.number(recovered)))] : [],
@@ -230,7 +233,7 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 				return;
 			}
 			const world = windows.world()!;
-			setText(enemies, !now.enemies ? now.result ? "" : texts.openChest : (now.goal === "halls" ? texts.hallsLeft : texts.enemiesAlive)(texts.number(now.enemies)));
+			setText(enemies, now.goal === "boss" || !now.enemies && now.result ? "" : !now.enemies ? texts.openChest : LEFT[now.goal](texts.number(now.enemies)));
 			setText(place, now.name);
 			setText(gold, texts.number(now.gold));
 			setText(xp, texts.number(now.xp));

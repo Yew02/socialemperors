@@ -179,6 +179,7 @@ function checkItem(item: unknown, field: string) {
 	checkNumbers(item, field, ["orientation"]);
 	checkNullable(item, field, ["ready"]);
 	checkFlags(item, field, ["own", "enemy"]);
+	if (item.look !== undefined) checkNumbers(item, field, ["look"]);
 	if (item.activity !== null) checkActivity(item.activity, `${field}.activity`);
 }
 
@@ -207,6 +208,10 @@ function checkQuest(quest: unknown, field: string) {
 	if (quest.place !== null) numbersIn(["x", "y"])(quest.place, `${field}.place`);
 	if (quest.says !== null) checkTexts(quest, field, ["says"]);
 	checkList(quest.damaged, `${field}.damaged`, checkNumber);
+	checkBosses(quest, field);
+}
+
+function checkBosses(quest: Record<string, unknown>, field: string) {
 	checkList(quest.bosses, `${field}.bosses`, (boss, name) => {
 		if (!isObject(boss)) wrong(name, "an object");
 		checkNumbers(boss, name, ["kind"]);
@@ -223,7 +228,8 @@ function checkIsland(island: unknown, field: string) {
 	if (!isObject(island)) wrong(field, "an object");
 	checkTexts(island, field, ["id", "name", "text", "terrain"]);
 	checkNumbers(island, field, ["difficulty", "enemies", "gold", "xp"]);
-	if (!isOneOf(["enemies", "halls"], island.goal)) wrong(`${field}.goal`, "enemies or halls");
+	if (!isOneOf(["enemies", "halls", "keys", "gems", "braziers", "boss"], island.goal)) wrong(`${field}.goal`, "a goal");
+	checkBosses(island, field);
 	checkList(island.ground, `${field}.ground`, checkNumber);
 	numbersIn(["x", "y"])(island.start, `${field}.start`);
 	if (island.result === null) return;
@@ -231,7 +237,7 @@ function checkIsland(island: unknown, field: string) {
 	if (!isObject(result)) wrong(name, "an object or null");
 	checkFlags(result, name, ["won"]);
 	checkNumbers(result, name, ["honor", "recovered"]);
-	checkList(result.lost, `${name}.lost`, numbersIn(["kind", "count"]));
+	for (const list of ["lost", "prizes"]) checkList(result[list], `${name}.${list}`, numbersIn(["kind", "count"]));
 }
 
 function checkTowns(towns: unknown, field: string) {
@@ -509,7 +515,9 @@ export function checkCollections(data: unknown): Collections {
 function checkChange(change: unknown, field: string) {
 	if (!isObject(change)) wrong(field, "an object");
 	switch (change.type) {
-		case "added": return checkItem(change.item, `${field}.item`);
+		case "added":
+			if (change.after !== undefined) checkNumbers(change, field, ["after"]);
+			return checkItem(change.item, `${field}.item`);
 		case "removed": return checkRef(change.item, `${field}.item`);
 		case "changed":
 			checkRef(change.from, `${field}.from`);

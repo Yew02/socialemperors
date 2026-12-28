@@ -129,7 +129,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			units.splice(units.indexOf(thing), 1);
 			errands.release(thing);
 		} else {
-			grid.remove(thing);
+			if (!thing.open) grid.remove(thing);
 		}
 		errands.replace(thing, next);
 		queue?.replaceTarget(thing, next);
@@ -254,7 +254,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 	const bosses = new Bosses({
 		things,
-		quest: () => status.quest,
+		quest: () => status.quest ?? status.island,
 		changed() { events.push({ type: "scene" }); },
 		remove(thing) {
 			if (thing.kind.unit) return died(thing);
@@ -318,6 +318,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		},
 		dismiss: unit => { remove(unit); },
 		did: noteDid,
+		stars: () => status.island?.difficulty ?? 1,
 	});
 
 	/** Tells the server about the dead, all of a second together. */
@@ -663,7 +664,12 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			} else if (change.type === "removed") {
 				if (thing) remove(thing);
 			} else if (!thing) {
-				add(change.item);
+				if (change.type === "added" && change.after) {
+					fights.later(change.after, () => {
+						add(change.item);
+						avoidBuildings();
+					});
+				} else add(change.item);
 			} else if ((thing.server?.kind ?? thing.kind.id) !== change.item.kind) {
 				replace(thing, change.item);
 			} else {
@@ -674,7 +680,8 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 	function update(thing: Entity, item: ItemData, job: Job) {
 		const { x, y, orientation, ready, own, activity } = item, isBuilding = thing instanceof Building;
-		const moved = isBuilding && (thing.x !== x || thing.y !== y);
+		const moved = isBuilding && (thing.x !== x || thing.y !== y), wasOpen = isBuilding && thing.open;
+		if (isBuilding) thing.look = item.look ?? 0;
 		if (moved || thing.ready !== ready || thing.own !== own || thing.enemy !== item.enemy || thing.orientation !== orientation || !equal(thing.activity, activity)) {
 			events.push({ type: "changed", thing });
 		}
@@ -687,6 +694,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		thing.activity = activity;
 		thing.orientation = orientation;
 		training.watch(thing);
+		if (isBuilding && thing.open && !wasOpen) grid.remove(thing);
 		if (!isBuilding) {
 			if (!own) {
 				queue!.dropOrders(thing);

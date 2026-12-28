@@ -258,6 +258,10 @@ export interface Texts {
 	readonly teamGods: (count: string) => string;
 	readonly enemiesAlive: (count: string) => string;
 	readonly hallsLeft: (count: string) => string;
+	readonly keysLeft: (count: string) => string;
+	readonly gemsLeft: (count: string) => string;
+	readonly braziersLeft: (count: string) => string;
+	readonly prizes: string;
 	readonly openChest: string;
 	readonly battleResult: string;
 	readonly battleWon: string;
@@ -620,6 +624,10 @@ export const zhTW: Texts = {
 	teamGods: count => `隊伍裡至少要有 ${count} 個神或巨像`,
 	enemiesAlive: count => `剩下 ${count} 個敵人`,
 	hallsLeft: count => `剩下 ${count} 座城鎮中心`,
+	keysLeft: count => `還有 ${count} 把鑰匙`,
+	gemsLeft: count => `還有 ${count} 顆寶石要啟動`,
+	braziersLeft: count => `還有 ${count} 座火盆要啟動`,
+	prizes: "戰利品（已放進倉庫）",
 	openChest: "打開寶箱！",
 	battleResult: "任務結果",
 	battleWon: "你贏了！",
@@ -984,6 +992,10 @@ export const en: Texts = {
 	teamGods: count => count === "1" ? "The team needs a god or a colossus" : `The team needs ${count} gods or colossi`,
 	enemiesAlive: count => count === "1" ? "1 enemy alive" : `${count} enemies alive`,
 	hallsLeft: count => count === "1" ? "1 town hall left" : `${count} town halls left`,
+	keysLeft: count => count === "1" ? "1 key left" : `${count} keys left`,
+	gemsLeft: count => count === "1" ? "1 gem to activate" : `${count} gems to activate`,
+	braziersLeft: count => count === "1" ? "1 brazier to activate" : `${count} braziers to activate`,
+	prizes: "Your prizes (in the storage)",
 	openChest: "Open the chest!",
 	battleResult: "Quest Result",
 	battleWon: "You win!",

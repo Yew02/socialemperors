@@ -35,7 +35,7 @@ COMMON = set("""arrow fireArrow royalArrow largeArrow largeArrowGold goldArrow e
 MAGIC, STATES = os.path.join(REPO, "assets", "swf", "20131010_magicParticles.swf"), os.path.join(REPO, "assets", "swf", "120608_dynamic.swf")
 SIGHTS = {
 	"magicFire": (MAGIC, "MagicParticleMC", 0), "magicFlames": (MAGIC, "MagicParticleMC", 11),
-	"magicStone": (MAGIC, "MagicParticleMC", 2), "magicFireArrow": (MAGIC, "MagicParticleMC", 20), "magicTail": (MAGIC, "MagicParticleMC", 23), "magicBoulder": (MAGIC, "MagicParticleMC", 25),
+	"slime": (MAGIC, "MagicParticleMC", 10), "magicStone": (MAGIC, "MagicParticleMC", 2), "magicFireArrow": (MAGIC, "MagicParticleMC", 20), "magicTail": (MAGIC, "MagicParticleMC", 23), "magicBoulder": (MAGIC, "MagicParticleMC", 25),
 	"magicCrack": (os.path.join(REPO, "assets", "buildingsprites", "magic_crack.swf"), "magic_crack", None),
 	"burning": (STATES, "FireUnitMC", 0), "poisoned": (STATES, "PoisonUnitMC", None), "electrified": (STATES, "ElectricityMC", 0),
 	"blastDiamonds": (os.path.join(FX, "b.diamondGrowFromGround.swf"), "b.diamondGrowFromGround", 0),

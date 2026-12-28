@@ -146,6 +146,8 @@ border when it loads a village. So `open` puts back what is not done yet; dead b
   `{"ok": true, "time", "village"}`: a village as from `open`, with the island, the army and `status.island`. `notAllowed`: locked, not enough stars, or not a `team` as the island wants it.
 - The battle is only in the memory of the session. Nothing of it is in the save, until `status.island.result` is there: then gold, xp, honor and stars
   are added (pieces in `drops` at once) and the dead that do not recover (40 %) are gone from the village. The server calculates all of it, the client only says who died.
+- `status.island.goal` says what `enemies` counts: `enemies`, `halls`, `keys`, `gems`, `braziers`, or `boss` (nothing is shown). `bosses` and `waves` are like those of `status.quest`.
+  `result.prizes: [{kind, count}]` are in the storage. An `added` change can have `after`: seconds until it is seen. `look` of an item: which picture, if not the first.
 - On an island there are only `fight` (the last enemy, or the town hall if `goal` is `halls`, wins the battle if there is no treasure), `collect` (the treasure, wins the battle) and `leaveIsland` (retreat), and the three commands for magic, which are saved at once. Everything else is `notAllowed`.
   Items are named by the place where they were at the beginning, `move` does not exist there.
 - The battle is lost when the whole army is dead. If the village is opened again, or the Flash client takes over, it counts as a retreat.

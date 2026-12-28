@@ -16,7 +16,8 @@ export function lookVariants(count: number): readonly (readonly number[])[] {
 }
 
 /** Number of the look. `variants`: how many the atlas has */
-export function lookOf({ kind, activity, ready }: Pick<Thing, "kind" | "activity" | "ready">, variants: number, time: Time): number {
+export function lookOf({ kind, activity, ready, look }: Pick<Thing, "kind" | "activity" | "ready" | "look">, variants: number, time: Time): number {
+	if (look) return variants <= MOST ? Math.min(look, variants) : 0;
 	if (!activity || !variants || kind.harvest) return 0;	// the variants of trees are seasons
 	if (activity.helpers) return 1;	// half built
 	const { inside } = activity;
