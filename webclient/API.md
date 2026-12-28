@@ -122,9 +122,10 @@ The rules are in [FIGHTS.md](FIGHTS.md). The client calculates them, the server 
 town, and its things are normal items. The Flash client never begins a quest by itself in this version and removes everything on the
 border when it loads a village. So `open` puts back what is not done yet; dead bosses stay dead. Only 7 and 13 have no variables and begin again.
 
-- `open` puts a quest on the map if the last one is over for 4 hours. Numbers without content are left out at once: 0-6 and 8-12 for humans.
-- A town of trolls has seven quests of its own: 1, 2, 5, 10 and 12, which are camps of humans somewhere on the border (`camp` in the variables is the corner),
-  and 13 and 14. The prisoner in a camp is `ready` when no enemy is left on the whole map.
+- `open` puts a quest on the map if the last one is over for 4 hours. 9 and 11 are left out at once.
+- 0-6, 8, 10 and 12 are a single camp of enemies somewhere on the border: `camp` in the variables is its corner, `prisoner` the place of the one to free.
+  It is `ready` when no enemy is left on the whole map. This Flash client has their data, but does not begin them any more.
+- A town of trolls only has 1, 2, 5, 10, 12, 13 and 14, against humans and with other rewards.
 - `status.quest.bosses`, `waves`, `says` and `damaged` tell the client what is special, the rules are in FIGHTS.md. `fight` ignores a boss whose
   guards are still alive.
 - `status.quest` is null as long as there was none. Afterwards it is the last one, with `next`, which can be in the past.

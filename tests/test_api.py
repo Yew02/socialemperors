@@ -1378,29 +1378,45 @@ class ApiTest(unittest.TestCase):
 
 	def test_skipped_quests(self):
 		coins = self.town["coins"]
-		village = self.quest(0)
-		self.assertEqual((self.progress(village), village["quest"]["next"]), ((7, 0, 4), None))	# the first one that can be played
-		self.assertEqual((self.town["idCurrentTreasure"], self.town["timestampLastTreasure"], self.town["coins"]), (7, self.time - 4 * 3600, coins))
+		village = self.quest(9)
+		self.assertEqual((self.progress(village), village["quest"]["next"]), ((10, 0, 1), None))	# the first one that can be played
+		self.assertEqual((self.town["idCurrentTreasure"], self.town["timestampLastTreasure"], self.town["coins"]), (10, self.time - 4 * 3600, coins))
 		self.time += 60
-		self.assertEqual(self.progress(self.come()), (7, 0, 4))
+		self.assertEqual(self.progress(self.come()), (10, 0, 1))
 		# setCorrectQuest: 9 and 11 are for nobody, trolls play others
-		for number, race, expected in ((8, "h", 13), (9, "h", 13), (0, "t", 1), (3, "t", 5), (6, "t", 10), (11, "t", 12), (13, "t", 13), (15, "t", 1), (20, "t", 1)):
+		for number, race, expected in ((0, "h", 0), (11, "h", 12), (0, "t", 1), (3, "t", 5), (6, "t", 10), (11, "t", 12), (13, "t", 13), (15, "t", 1), (20, "t", 1)):
 			self.town["race"] = race
 			self.quest(number)
 			self.assertEqual(self.town["idCurrentTreasure"], expected, (number, race))
-		self.town.update(timestampLastTreasure=self.time, idCurrentTreasure=4)	# finished by something else
+		self.town["race"] = "h"
+		self.town.update(timestampLastTreasure=self.time, idCurrentTreasure=10)	# the last one was 9
 		self.assertIsNone(self.come()["quest"])
 
 	def test_quests_of_trolls(self):
-		"""One round: camps at the border, who is freed, and the next number."""
-		self.town["race"] = "t"
+		self.camps("t", "h", {1: [589] * 3, 2: [593, 594, 595], 5: [595], 10: [596, 597, 598, 600], 12: [586] * 3}, [1, 2, 5, 10, 12, 13, 14])
+		self.assertEqual(self.quest(15)["quest"]["id"], 1)
+		for name in ("jaulaanimal_SCREEN.jpg", "prisontroll.png", "estatuaesqueletopopup.jpg"):
+			self.assertEqual(self.client.get("/web/api/pictures/" + name).status_code, 200)
+
+	def test_camps_of_trolls(self):
+		villagers = mock.patch("api.quests._VILLAGERS", (500,))
+		villagers.start()
+		self.addCleanup(villagers.stop)
+		for level in (1, 12, 30):
+			self.town["level"] = level
+			self.camps("h", "t", {0: [533], 1: [535] * 3, 2: [510, 513, 517], 3: [], 4: [500] * 3, 5: [536], 6: [534], 8: [502] * 2, 10: [576] * 4, 12: [521] * 3},
+				[0, 1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 13])
+
+	def camps(self, race, enemy, freed, expected):
+		"""They are at the border, who is freed, and the next number."""
+		self.town["race"] = race
 		for name in ("_add_resources", "_add_animals", "_add_enemies", "give_mixer"):
 			patch = mock.patch("api.arrivals." + name)
 			patch.start()
 			self.addCleanup(patch.stop)
-		order, freed = [], {1: [589] * 3, 2: [593, 594, 595], 5: [595], 10: [596, 597, 598, 600], 12: [586] * 3}
+		order = []
 		number = 0
-		for _ in range(7):
+		for _ in expected:
 			self.town["items"][:] = self.town["items"][:1]
 			self.time += 5 * 3600
 			village = self.quest(number)
@@ -1416,7 +1432,7 @@ class ApiTest(unittest.TestCase):
 				self.assertTrue(0 <= item[1] - corner % 100 < 20 and 0 <= item[2] - corner // 100 < 20)
 			enemies = [(item["kind"], item["x"], item["y"]) for item in village["items"] if item["enemy"]]
 			units = [one for one in enemies if get_item_from_id(one[0])["type"] == "u"]
-			self.assertTrue(units and all(get_item_from_id(kind)["race"] == "h" for kind, _, _ in units))
+			self.assertTrue(units and all(get_item_from_id(kind)["race"] == enemy for kind, _, _ in units))
 			prisoner = next(item for item in village["items"] if get_item_from_id(item["kind"])["subcat_functional"] == "811")
 			self.assertIsNone(prisoner["ready"])
 			before = self.refs()
@@ -1424,21 +1440,19 @@ class ApiTest(unittest.TestCase):
 			self.assertEqual(self.refs(), before)	# stays as it is
 			cage = self.on(prisoner["kind"], prisoner["x"], prisoner["y"], "collect")
 			self.refused(cage, "notReady")
-			self.put(SOLDIER, 50, 60)	# another enemy, far away
+			stranger = 510 if race == "t" else 525
+			self.put(stranger, 50, 60)	# another enemy, far away
 			self.done(self.fight(units))
 			self.assertEqual(self.come()["quest"]["place"], {"x": 50, "y": 60})
 			self.refused(cage, "notReady")
-			result = self.done(self.fight([(SOLDIER, 50, 60)]))
+			result = self.done(self.fight([(stranger, 50, 60)]))
 			self.assertIn('"ready": 0', json.dumps(result["changes"]))
 			result = self.done(cage)
 			self.assertEqual(sorted(got["kind"] for got in result["got"] if "kind" in got), freed[number])
 			self.assertEqual([self.number_of(kind) for kind in set(freed[number])], [freed[number].count(kind) for kind in set(freed[number])])
 			self.assertTrue(result["status"]["quest"]["next"])
 			number = self.town["idCurrentTreasure"]
-		self.assertEqual(order, [1, 2, 5, 10, 12, 13, 14])
-		self.assertEqual(self.quest(15)["quest"]["id"], 1)
-		for name in ("jaulaanimal_SCREEN.jpg", "prisontroll.png", "estatuaesqueletopopup.jpg"):
-			self.assertEqual(self.client.get("/web/api/pictures/" + name).status_code, 200)
+		self.assertEqual(order, expected)
 
 	def test_old_quest(self):
 		self.town["level"] = 30

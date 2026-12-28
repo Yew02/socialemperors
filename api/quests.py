@@ -6,7 +6,8 @@ treasure and end by themselves. The state is where Flash has it: idCurrentTreasu
 currentQuestVars (keys of the activators that are done, indexes of dead bosses). Flash may remove the things of a quest when it loads
 the map, so they come back as far as they are not done. Those of the "old" quests are the state themselves.
 
-The quests of a town of trolls are others than those of humans: mostly camps, somewhere on the border. `camp` in the variables is the corner.
+The oldest quests are a single camp or village of enemies, somewhere on the border: `camp` in the variables is its corner, `prisoner` the place
+of the one to free. Trolls only have some of the quests.
 """
 import functools
 import random
@@ -36,9 +37,17 @@ _HOUSES = {
 	"t": (Constant.ID_BUILDING_HOUSE_1, Constant.ID_BUILDING_HOUSE_2, Constant.ID_BUILDING_HOUSE_3, Constant.ID_BUILDING_HOUSE_4),
 }
 _DOOR = 37
-# QuestsInMap$.spawnSavedQuest with MapInitializer$.getIds: above this level, what humans have in a camp
-_CAMP_TOWERS = ((25, Constant.ID_BUILDING_TOWER_4), (16, Constant.ID_BUILDING_TOWER_3), (10, Constant.ID_BUILDING_TOWER_2), (0, Constant.ID_BUILDING_TOWER_1))
-_CAMP_WALLS = ((25, Constant.ID_BUILDING_WALL_4), (16, Constant.ID_BUILDING_WALL_3), (10, Constant.ID_BUILDING_WALL_2), (0, Constant.ID_BUILDING_WALL_1))
+# MapInitializer$.getIds: what the enemies of a race have in a camp above this level
+_CAMP_TOWERS = {
+	"t": ((25, Constant.ID_BUILDING_TOWER_4), (16, Constant.ID_BUILDING_TOWER_3), (10, Constant.ID_BUILDING_TOWER_2), (0, Constant.ID_BUILDING_TOWER_1)),
+	"h": ((16, Constant.ID_BUILDING_TROLL_TOWER_3), (10, Constant.ID_BUILDING_TROLL_TOWER_2), (0, Constant.ID_BUILDING_TROLL_TOWER_1)),
+}
+_CAMP_WALLS = {
+	"t": ((25, Constant.ID_BUILDING_WALL_4), (16, Constant.ID_BUILDING_WALL_3), (10, Constant.ID_BUILDING_WALL_2), (0, Constant.ID_BUILDING_WALL_1)),
+	"h": ((16, Constant.ID_BUILDING_TROLL_WALL_3), (10, Constant.ID_BUILDING_TROLL_WALL_2), (0, Constant.ID_BUILDING_TROLL_WALL_1)),
+}
+_VILLAGERS = (Constant.ID_UNIT_PEASANT_MALE, Constant.ID_UNIT_PEASANT_FEMALE)
+_VILLAGE_SIZE = 15	# with the walls
 _CAMP_SIZE = 20
 # CQuestNeptunoCleopatra and CQuestElfosEnt: when all of these kinds are dead, the door at this place opens. Walls and doors are neutral.
 _WAVES = {24: (((679,), 1508), ((680,), 710)), 25: (((675, 676, 677), 8711),)}
@@ -95,9 +104,9 @@ class _State:
 		self.bosses = [(index, tuple(boss)) for index, boss in enumerate(self.data["boss"])
 			if (self.activators or tuple(boss) in self.standing if self.old else str(index) not in dead)]
 		self.treasures = [thing[1:] for thing in _things(number, TREASURE)]
-		self.camp = self.vars.get("camp") if "camp" in self.data else None
+		self.camp = self.vars.get("camp") if _is_camp(number) else None
 		if self.camp is not None:
-			self.treasures = [(kind, self.camp + place) for kind, places in self.data["camp"].items() if _subcat(kind) == TREASURE for place in places]
+			self.treasures = [(self.data["prisoner"][village.race], int(self.vars["prisoner"]))]
 
 	def done(self, name):
 		return {str(key) for key in self.vars.get(name) or ()}
@@ -120,7 +129,7 @@ def _running(village):
 	number = _number(village)
 	if not _is_played(number, village.race) or not _is_due(village):
 		return None
-	if "camp" in QUESTS[number]:
+	if _is_camp(number):
 		state = _State(village, number)
 		return state if state.camp is not None and state.treasures[0] in state.standing else None
 	if not QUESTS[number].get("old"):
@@ -255,9 +264,11 @@ def _corrected(number, race):
 	return {9: 10, 11: 12}.get(number, number)
 
 def _is_played(number, race):
-	"""Of humans only those that Quest$.setMapQuest still knows"""
 	quest = QUESTS.get(number, {})
-	return "tiles" in quest or race == "t" and "camp" in quest
+	return "tiles" in quest or race in quest.get("prisoner", ())
+
+def _is_camp(number):
+	return "prisoner" in QUESTS[number]
 
 def _next_number(number, race):
 	"""Leaves out those that can not be played."""
@@ -305,16 +316,73 @@ def _build(village, number, key, choose_enemy):
 def _build_camp(village, number, choose_enemy):
 	"""QuestsInMap$.spawnSavedQuest"""
 	along, across = random.randrange(100 - _CAMP_SIZE), random.choice((0, 100 - _CAMP_SIZE))
-	corner = random.choice((along * 100 + across, across * 100 + along))
+	corner, quest = random.choice((along * 100 + across, across * 100 + along)), QUESTS[number]
 	level = int(village.town["level"])
-	chosen = {rules.TOWER: next(kind for above, kind in _CAMP_TOWERS if level > above or not above),
-		_WALL: next(kind for above, kind in _CAMP_WALLS if level > above or not above)}
-	for kind, places in QUESTS[number]["camp"].items():
+	chosen = {subcat: next(kind for above, kind in table[village.race] if level > above or not above)
+		for subcat, table in ((rules.TOWER, _CAMP_TOWERS), (_WALL, _CAMP_WALLS))}
+	for kind, places in quest["camp"].items():
 		is_unit, subcat = rules.is_unit(get_item_from_id(kind)), _subcat(kind)
 		for place in places:
-			new = choose_enemy() if is_unit else random.choice(_HOUSES["t"]) if subcat == rules.HOUSE else chosen.get(subcat, kind)
+			new = choose_enemy() if is_unit else random.choice(_HOUSES[village.race]) if subcat == rules.HOUSE else chosen.get(subcat, kind)
 			map_add_item(village.town, new, *_tile(corner + place), timestamp=village.now)
-	village.town["currentQuestVars"] = {"spawned": True, "camp": corner}
+	_begin_camp(village, number, corner, corner + quest["at"])
+
+def _begin_camp(village, number, corner, place):
+	map_add_item(village.town, QUESTS[number]["prisoner"][village.race], *_tile(place), timestamp=village.now)
+	village.town["currentQuestVars"] = {"spawned": True, "camp": corner, "prisoner": place}
+
+def _build_village(village, number, choose_enemy):
+	"""QuestsInMap$.spawnPrincessVillage, spawnTreasureVillage and spawnPrisonersVillage"""
+	last, level, sort = _VILLAGE_SIZE - 1, int(village.town["level"]), QUESTS[number]["village"]
+	along, across = random.randrange(100) - 7, random.choice((3, 83))
+	along += 8 if along < 1 else -8 if along + last > 98 else 0
+	left, top = random.choice(((along, across), (across, along)))
+	used = set()
+	def add(kind, x, y):
+		data = get_item_from_id(kind)
+		used.update((x - right, y - down) for right in range(int(data["width"])) for down in range(int(data["height"])))
+		map_add_item(village.town, kind, left + x, top + y, timestamp=village.now)
+	def add_near(kind, x, y):
+		data = get_item_from_id(kind)
+		size = [(right, down) for right in range(int(data["width"])) for down in range(int(data["height"]))]
+		free = [(tile_x, tile_y) for tile_x in range(1, last) for tile_y in range(1, last)
+			if all(tile_x - right > 0 and tile_y - down > 0 and (tile_x - right, tile_y - down) not in used for right, down in size)]
+		if free:
+			add(kind, *min(free, key=lambda tile: (tile[0] - x) ** 2 + (tile[1] - y) ** 2))
+			return True
+		return False
+	def add_somewhere(kind, inside=4):
+		return add_near(kind, 1 + random.randrange(last - inside), 1 + random.randrange(last - inside))
+
+	wall, tower = Constant.ID_BUILDING_TROLL_WALL_2, Constant.ID_BUILDING_TROLL_TOWER_1
+	for x in range(last + 1):
+		add(wall, x, 0)
+		if sort == "treasure":
+			add(wall, x, last)
+	for y in range(1, last):
+		add(wall, 0, y)
+		if sort != "treasure" or not 4 <= y <= 6:
+			add(wall, last, y)
+	if sort != "treasure":
+		add(tower, last // 2, last)
+	prisoner = QUESTS[number]["prisoner"][village.race]
+	add_somewhere(prisoner)
+	place = _place(village.town["items"].pop())	# _begin_camp puts it there
+	hut, huts, towers, units = {
+		"princess": (Constant.ID_BUILDING_TROLL_CAVE, 2, 0, 3 if level == 1 else max(-(-level // 4) + 1, 8)),
+		"treasure": (Constant.ID_BUILDING_TROLL_HUT, 4, max(-(-level // 3), 2), -(-level // 4) + 4),
+		"prisoners": (Constant.ID_BUILDING_TROLL_HUT, 2, 0, -(-level // 4) + 4),
+	}[sort]
+	for _ in range(huts):
+		add_somewhere(hut)
+	for _ in range(towers):
+		add_somewhere(tower)
+	if sort == "prisoners":
+		for x, y in ((1, 1), (1, 13), (13, 1), (13, 13), (2, 1), (1, 12), (13, 2), (12, 13)):
+			add_near(tower, x, y)
+	for _ in range(units):
+		add_somewhere(choose_enemy(), 2)
+	_begin_camp(village, number, top * 100 + left, place)
 
 def _call_bosses(village, state):
 	return [orders.add(village, kind, *_tile(place)) for _, (kind, place) in state.bosses if (kind, place) not in state.standing]
@@ -326,10 +394,10 @@ def arrive(village, choose_enemy):
 	town, number = village.town, _next_number(_number(village), village.race)
 	if number != _number(village):
 		town["idCurrentTreasure"], town["currentQuestVars"] = number, {}
-	if "camp" in QUESTS[number]:
+	if _is_camp(number):
 		if _running(village) is None:
 			_clean(village, _BORDER)
-			_build_camp(village, number, choose_enemy)
+			(_build_camp if "camp" in QUESTS[number] else _build_village)(village, number, choose_enemy)
 	elif QUESTS[number].get("old"):
 		if _running(village) is None:
 			_clean(village, _BORDER)
@@ -374,7 +442,8 @@ def _finish(village, number, place=None):
 			break
 	town["timestampLastTreasure"], town["idCurrentTreasure"], town["currentQuestVars"] = village.now, (number + 1) % len(QUESTS), {}
 
-	changes, rewards = [], quest.get("rewards", ())
+	changes, rewards = [], quest["freed"][village.race] if _is_camp(number) else quest.get("rewards", ())
+	rewards = [random.choice(_VILLAGERS) if kind == "villager" else kind for kind in rewards]
 	for index, kind in enumerate(rewards):
 		if place is None or not rules.is_unit(get_item_from_id(kind)):
 			orders.reward(village, [{"kind": kind, "count": 1}])
