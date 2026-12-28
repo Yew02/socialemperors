@@ -163,8 +163,8 @@ The Flash client has the same window (`PopupRaceSelector`), but its newer versio
 
 ## Differences to the Flash client
 
-- Orc buildings (`ORC_BUILDINGS` in `api/rules.py`) are for sale in the town of the trolls, all the time, and belong to them. The config calls them
-  human, and in the Flash client they are in the shop of the humans when the rotation chooses the orcs. Those that humans have already stay theirs.
+- Orc buildings (`ORC_BUILDINGS` in `api/rules.py`) are for sale in both towns, all the time. The config calls them human, and in the Flash client they are
+  in the shop of the humans when the rotation chooses the orcs.
 - `Kind.collect` is for one worker and one hour. What was really gained is the difference of the resources.
 - A farm without enough wood refuses with `notEnough`, the Flash client destroys the field.
 

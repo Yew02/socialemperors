@@ -86,7 +86,7 @@ TOWERS_PER_LAND = 10
 _VIP = _ids("DIAMOND_CASTLE DRAGONKILLER_CASTLE")
 _SHOP_CATEGORIES = {1, 2, 3, 4, 5, 12}
 
-# The orcs belong to the trolls here. The config calls them human, and the server sells them to humans now and then.
+# The orcs, for humans and for trolls. The config calls them human, and there they are only for sale now and then.
 ORC_BUILDINGS = {1433, 1435, 1436, 1437, 1438, 1439, 1441, 1442, 1443, 1444, 1445, 1474, 1475, 1482, 1483, 1484, 1485, 1486, 1491}
 _ORC_UNITS = {2027, 2029, 2030, 2031, 2046, 2047, 2054, 2056, 2061, 2062, 2068, 2074}	# trained there
 
@@ -294,7 +294,7 @@ def is_own(item, data, town):
 def is_in_shop(data, town):
 	"""BuildingWindow.createButtons. Shows also what needs a higher level."""
 	is_troll = town["race"] == "t"
-	is_sold = is_troll if int(data["id"]) in ORC_BUILDINGS else number(data, "in_store") in ((2, 4) if is_troll else (1, 3))
+	is_sold = int(data["id"]) in ORC_BUILDINGS or number(data, "in_store") in ((2, 4) if is_troll else (1, 3))
 	return (not is_unit(data) and not is_special(data) and is_sold
 		and number(data, "category_id") in _SHOP_CATEGORIES
 		and number(data, "store_level") <= town["level"]

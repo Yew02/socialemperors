@@ -22,7 +22,7 @@ COW, HORSE, ARCHER, RIDER = 504, 571, 516, 572
 BARRACKS, HEALERS, HEALER, WAREHOUSE, MARKET, TROLL = 44, 24, 502, 1284, 23, 525
 
 def setUpModule():
-	global server, sessions, storage, files, arrivals, packs, get_item_from_id, get_game_config, _tmp, _cwd, _loaded
+	global server, sessions, storage, files, arrivals, packs, rules, get_item_from_id, get_game_config, _tmp, _cwd, _loaded
 	_cwd = os.getcwd()
 	_tmp = tempfile.TemporaryDirectory()
 	for name in ("config", "villages", "mods"):
@@ -33,7 +33,7 @@ def setUpModule():
 	sys.path.insert(0, REPO)
 	_loaded = set(sys.modules)
 	import server, sessions, storage
-	from api import arrivals, files, packs
+	from api import arrivals, files, packs, rules
 	from get_game_config import get_game_config, get_item_from_id
 	server.app.secret_key = "test"
 	assert os.path.realpath(sessions.SAVES_DIR).startswith(os.path.realpath(_tmp.name))
@@ -168,7 +168,8 @@ class ApiTest(unittest.TestCase):
 				(CASTLE, "defense", "castles"), (TOWER, "defense", "turrets"), (WONDER, "wonders", "wonders")):
 			self.assertEqual((entries[kind]["shelf"], entries[kind]["group"]), (shelf, group), kind)
 		for entry in entries.values():
-			self.assertEqual(entry["shelf"] == "news", get_item_from_id(entry["kind"]["id"])["category_id"] == "12")
+			is_limited = get_item_from_id(entry["kind"]["id"])["category_id"] == "12" and entry["kind"]["id"] not in rules.ORC_BUILDINGS
+			self.assertEqual(entry["shelf"] == "news", is_limited)
 
 	def test_what_the_shop_says(self):
 		catalog = self.client.get("/web/api/catalog?player=" + self.player).json
@@ -1971,22 +1972,31 @@ class ApiTest(unittest.TestCase):
 		self.assertNotIn(6, [goal["id"] for goal in again])
 
 	def test_shop_of_each_town(self):
-		orc_house, crusher = 1445, get_item_from_id(1433)
+		orc_house, crusher, troll_house = 1445, get_item_from_id(1433), 307
 		self.trolls()
 		self.save["maps"][1]["level"] = 20
-		crusher["in_store"], before = "1", crusher["in_store"]	# the server changes this every few days
+		crusher["in_store"], before = "0", crusher["in_store"]	# the server changes this every few days
 		try:
 			kinds = [{entry["kind"]["id"]: entry["kind"] for entry in self.client.get(f"/web/api/catalog?player={self.player}&town={town}").json["entries"]} for town in (0, 1)]
-			self.assertFalse({orc_house, 1433, 307} & set(kinds[0]))
-			self.assertTrue({orc_house, 1433, 307} <= set(kinds[1]))
-			self.assertEqual(kinds[1][1433]["trains"], 2027)
+			self.assertNotIn(troll_house, kinds[0])
+			self.assertIn(troll_house, kinds[1])
+			for shop in kinds:
+				self.assertTrue(rules.ORC_BUILDINGS <= set(shop))
+				self.assertEqual(shop[1433]["trains"], 2027)
 			self.open()
-			self.refused({"type": "build", "kind": 1433, "x": 60, "y": 45, "orientation": 0}, "notAllowed")
+			self.town.update(level=20, coins=100000)
+			self.done({"type": "build", "kind": 1433, "x": 60, "y": 45, "orientation": 0})
+			self.refused({"type": "build", "kind": troll_house, "x": 70, "y": 45, "orientation": 0}, "notAllowed")
 		finally:
 			crusher["in_store"] = before
-		# those that stand in the first town already still belong to the player
-		self.put(1433, 60, 45)
 		self.assertTrue(next(item["own"] for item in self.open()["items"] if item["kind"] == 1433))
+		# the orcs that are trained there are soldiers of the humans
+		self.put(1433, 50, 50)
+		self.open()
+		self.done(self.on(1433, 50, 50, "train"))
+		self.time += 3 * 24 * 3600
+		self.done(self.on(1433, 50, 50, "finishTraining"))
+		self.assertTrue(next(item["own"] for item in self.open()["items"] if item["kind"] == 2027))
 
 	def test_magic(self):
 		state = self.save["privateState"]
