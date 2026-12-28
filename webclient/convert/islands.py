@@ -14,7 +14,8 @@ REPO = os.path.dirname(os.path.dirname(HERE))
 OUT = os.path.join(REPO, "api", "island_data.py")
 TERRAINS = {"DESIERTO": "desert", "HIELO": "ice", "MINERAL": "mineral", "SELVA": "jungle", "MAR": "sea", "CLOUD": "clouds", "EXPANDABLE": "grass"}
 PAGE_WIDTH = 723	# PopupQuestsManager
-PLAYABLE = ("100000006", "100000007", "100000008", "100000012")
+RULES = {	# class: what api/islands.py calls its rules
+	"QuestIslaTrollsGeneric": "trolls", "QuestIslaCivilizacion": "civilization", "QuestIslaHardGeneric": "hard", "QuestIslaGodGeneric": "god"}
 
 def main(folder):
 	def read(*path):
@@ -39,6 +40,11 @@ def main(folder):
 			name = above
 		return ""
 
+	def rules(name):
+		while name and name not in RULES:
+			name = sources[name][1] if name in sources else None
+		return RULES.get(name)
+
 	def ground(name):
 		while name in sources:
 			source, above = sources[name]
@@ -46,7 +52,7 @@ def main(folder):
 			if found:
 				return [int(piece) for piece in found[-1].split(",")]
 			name = above
-		return None
+		return [1] * 25	# getTileIdForMapPosition says 0: they stay at the first frame
 
 	manager = read("popups", "PopupQuestsManager.as")
 	places = [(eval(x.replace("PAGE_WIDTH", str(PAGE_WIDTH))), int(y))	# only digits, + and *
@@ -60,21 +66,27 @@ def main(folder):
 		if text:
 			texts[constants[quest]] = int(literals[text[1]])
 
-	islands = {}
-	for tag, name in re.findall(r"== Constants\.(\w+)\)\s*\{\s*(?:sQuestName = [^\n]*\s*)?currentQuest = new (\w+)\(", read("quest", "Quest.as")):
+	config, islands = read("core", "Config.as"), {}
+	teams = {constants[name] for name in re.findall(r"Constants\.(\w+)", re.search(r"QUESTS_WITH_TEAMS:Array = \[(.*?)\]", config)[1])}
+	for tag, name in re.findall(r"== Constants\.(\w+)\)\s*\{\s*(?:[^\n;{}]*;\s*)*currentQuest = new (\w+)\(", read("quest", "Quest.as")):
 		quest, terrain, start = constants.get(tag), re.search(r"ID_LAND_(\w+)", method(name, "getTerrainTileId")), method(name, "getInitTile")
 		start = [int(value) for value in re.findall(r'"t[xy]":(\d+)', start)]
 		pieces = ground(name)
 		if not (quest and quest.isdigit() and terrain and len(start) == 2 and pieces):
 			print("Left out:", tag, name)
 			continue
-		guests = [(number(kind), int(count)) for kind, count in re.findall(r"\[(Constants\.\w+),(\d+)\]", method(name, "getFreeUnits"))]
-		islands[quest] = {"tag": tag, "class": name, "name": names.get(quest), "text": texts.get(quest), "terrain": TERRAINS[terrain[1]], "ground": pieces, "start": tuple(start), "guests": guests}
+		kind = rules(name)
+		# those of the civilizations are only counted, mapLoaded makes them enemies
+		guests = [] if kind == "civilization" else [(number(unit), int(count)) for unit, count in re.findall(r"\[(Constants\.\w+),(\d+)\]", method(name, "getFreeUnits"))]
+		text = re.search(r"questDescrip = Language\.getLiteral\(Language\.(\w+)", sources[name][0])
+		needed = re.search(r"amountOfGroupsRequired(?::int)? = (\d+)", sources[name][0])
+		islands[quest] = {"tag": tag, "class": name, "name": names.get(quest), "text": int(literals[text[1]]) if text else texts.get(quest), "rules": kind, "team": quest in teams,
+			"gods": (int(needed[1]) if needed else 1) if kind == "god" else 0, "terrain": TERRAINS[terrain[1]], "ground": pieces, "start": tuple(start), "guests": guests}
 	with open(OUT, "w") as f:
 		f.write('"""Made by webclient/convert/islands.py from the Flash client, do not edit."""\n\n')
-		f.write("# number of the quest: its data. name: item with the name of the island; text: literal; ground: frames of 5 x 5 pieces, 5: sea\nISLANDS = {\n")
+		f.write("# number of the quest: its data. name: item with the name of the island; text: literal; ground: frames of 5 x 5 pieces, 5: sea;\n# rules: see api/islands.py, None: not there yet; team: only few can go; gods: how many of them have to go\nISLANDS = {\n")
 		f.writelines(f"\t{quest!r}: {island!r},\n" for quest, island in islands.items())
-		f.write(f"}}\n\n# those of which api/islands.py has the rules\nPLAYABLE = {PLAYABLE!r}\n\n# On the map of the islands, in the order of ISLE_ORDER. A page is {PAGE_WIDTH} wide.\nPLACES = {places!r}\n# number of the quest: item with the name of the island\nNAMES = {names!r}\n")
+		f.write(f"}}\n\n# those of which api/islands.py has the rules\nPLAYABLE = {tuple(quest for quest, island in islands.items() if island["rules"])!r}\n\n# On the map of the islands, in the order of ISLE_ORDER. A page is {PAGE_WIDTH} wide.\nPLACES = {places!r}\n# number of the quest: item with the name of the island\nNAMES = {names!r}\n")
 	print(len(islands), "islands,", len(places), "places")
 
 if __name__ == "__main__":

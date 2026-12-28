@@ -215,7 +215,9 @@ export interface Island {
 	readonly ground: readonly number[];
 	/** Where the army goes on land */
 	readonly start: { readonly x: Tile; readonly y: Tile };
-	/** Units that have to be killed. 0: the treasure can be collected, that wins */
+	/** What `enemies` counts: all units, or only the town halls */
+	readonly goal: "enemies" | "halls";
+	/** Enemies that have to be killed. 0: the treasure can be collected, that wins. Without a treasure the battle is over then */
 	readonly enemies: number;
 	/** What the player will get */
 	readonly gold: number;
@@ -236,9 +238,15 @@ export interface Islands {
 		readonly text: string;
 		/** For 1, 2 and 3 stars */
 		readonly gold: readonly number[];
+		/** Only so many units can go, and so many gods or colossi have to. null: everybody can */
+		readonly team: { readonly most: number; readonly gods: number } | null;
 	}[];
 	/** Who can go there */
-	readonly army: readonly { readonly kind: number; readonly count: number }[];
+	readonly army: readonly { readonly kind: number; readonly count: number;
+		/** How many can be in a team, 0: any */
+		readonly limit: number;
+		/** A god or a colossus */
+		readonly god: boolean }[];
 	readonly kinds: VillageData["kinds"];
 }
 

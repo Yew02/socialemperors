@@ -1,5 +1,5 @@
 """
-The islands on the map of the world: Quest, QuestBase and QuestIslaTrollsGeneric of the Flash client.
+The islands on the map of the world: Quest, QuestBase and the classes above the single islands in the Flash client (`rules` in island_data.py).
 
 An island is only in memory, with the session of the player. The client calculates the fight and says who died, like in the
 village; what that is worth is decided here. Only the end of the battle changes the save: dead units, gold, xp, honor and stars.
@@ -15,7 +15,7 @@ from get_game_config import get_game_config, get_item_from_id
 from op import cmd_end_quest, cmd_start_quest, cmd_start_quest_new
 from quests import get_quest_map
 
-from api import describe, magic, rules
+from api import describe, drops, magic, rules
 from api.island_data import ISLANDS, NAMES, PLACES, PLAYABLE
 from api.orders import Refused
 
@@ -26,6 +26,10 @@ _NEUTRAL = {Constant.SUBCATFUNC_TREASURE, Constant.SUBCATFUNC_BUILDING_DECO, Con
 _NO_SOLDIERS = {Constant.SUBCATFUNC_UNIT_PEASANT, Constant.SUBCATFUNC_UNIT_COW, Constant.SUBCATFUNC_UNIT_SHEEP, Constant.SUBCATFUNC_UNIT_HORSE,
 	Constant.SUBCATFUNC_UNIT_SETTLER, Constant.SUBCATFUNC_UNIT_BOAR, Constant.SUBCATFUNC_UNIT_CART}
 
+_KAMIKAZES = {Constant.ID_UNIT_KAMIKAZE, Constant.ID_UNIT_SIEGE_FIRECANON}	# QuestIslaKamikazes: they fight for the player
+_ANIMALS = {Constant.SUBCATFUNC_UNIT_COW, Constant.SUBCATFUNC_UNIT_SHEEP, Constant.SUBCATFUNC_UNIT_HORSE, Constant.SUBCATFUNC_UNIT_BOAR}
+TEAM = 20	# SelectionTeamWindow
+
 def _globals():
 	return get_game_config()["globals"]
 
@@ -35,6 +39,20 @@ def army(village):
 	"""{kind: count} of the units that can go: IsoEngine.getCurrentArmy"""
 	return Counter(int(item[0]) for item, data in village.items()
 		if rules.is_unit(data) and village.is_own(item, data) and rules.subcat(data) not in _NO_SOLDIERS)
+
+def _limit(kind):
+	"""How many of a kind can be in a team, 0: any"""
+	return rules.number(get_item_from_id(kind), "units_limit")
+
+def _is_god(kind):
+	"""QuestIslaGodGeneric.requiredGroups"""
+	return get_item_from_id(kind).get("groups") in ("god", "colossus")
+
+def _is_team(number, soldiers):
+	"""SelectionTeamWindow.selectionComplete"""
+	island = ISLANDS[number]
+	return (not island["team"] or soldiers.total() <= TEAM and all(not _limit(kind) or count <= _limit(kind) for kind, count in soldiers.items())
+		and sum(count for kind, count in soldiers.items() if _is_god(kind)) >= island["gods"])
 
 def _stars(save, number):
 	return int(save["privateState"].get("questsRank", {}).get(number) or 0)
@@ -77,9 +95,10 @@ def overview(village):
 			"level": _level(number),
 			"playable": number in PLAYABLE,
 			"text": rules.literal(ISLANDS[number]["text"]).strip() if number in PLAYABLE else "",
+			"team": {"most": TEAM, "gods": ISLANDS[number]["gods"]} if number in PLAYABLE and ISLANDS[number]["team"] else None,
 			"gold": [_gold(save, number, difficulty) for difficulty in range(1, STARS + 1)] if number in PLAYABLE else [],
 		} for number, (x, y) in zip(_globals()["ISLE_ORDER"], PLACES)],
-		"army": [{"kind": kind, "count": count} for kind, count in sorted(soldiers.items())],
+		"army": [{"kind": kind, "count": count, "limit": _limit(kind), "god": _is_god(kind)} for kind, count in sorted(soldiers.items())],
 		"kinds": describe.kinds(soldiers, village.race),
 	}
 
@@ -129,15 +148,23 @@ class Island:
 	# building it
 
 	def _load(self):
-		"""QuestIslaTrollsGeneric.mapLoaded"""
+		"""mapLoaded"""
+		is_civilization = self.data["rules"] == "civilization"
+		neutral = _NEUTRAL
+		if is_civilization:
+			neutral = {Constant.SUBCATFUNC_ATREZZO}
+			if self.data["class"] == "QuestIslaAtlantis":
+				neutral |= {Constant.SUBCATFUNC_BUILDING_WALL, Constant.SUBCATFUNC_BUILDING_DECO}
 		guests, items = Counter(dict(self.data["guests"])), get_quest_map(self.number)["maps"][0]["items"]
 		for item in items.values() if type(items) is dict else items:
 			data = get_item_from_id(item[0])
 			if data is None:
 				continue
-			is_neutral = not rules.is_unit(data) and rules.subcat(data) in _NEUTRAL
+			is_neutral = not rules.is_unit(data) and rules.subcat(data) in neutral
 			is_guest = guests[int(item[0])] > 0
-			if is_guest:
+			if self.data["class"] == "QuestIslaKamikazes":
+				is_guest = int(item[0]) in _KAMIKAZES
+			elif is_guest:
 				guests[int(item[0])] -= 1
 			self.things.append(Thing(*item[:4], own=is_guest, enemy=not is_neutral and not is_guest, guest=is_guest))
 		self._used = {tile for thing in self.things for tile in rules.footprint(thing.data, thing.x, thing.y)}
@@ -160,6 +187,8 @@ class Island:
 	def _multiply(self):
 		"""QuestBase.difficulty: every enemy twice or three times"""
 		for thing in self._alive():
+			if self.data["rules"] == "civilization" and rules.subcat(thing.data) in _ANIMALS:
+				continue
 			for _ in range(self.difficulty - 1):
 				self.things.append(Thing(thing.kind, *self._free_tile(thing.x, thing.y), enemy=True))
 
@@ -173,6 +202,12 @@ class Island:
 
 	def _alive(self, own=False):
 		return [thing for thing in self.things if (thing.own if own else thing.enemy) and rules.is_unit(thing.data)]
+
+	def _left(self):
+		"""What has to be gone to win: winCondition"""
+		if self.data["rules"] == "civilization":
+			return [thing for thing in self.things if thing.enemy and rules.subcat(thing.data) == rules.TOWN_HALL]
+		return self._alive()
 
 	def _has_gold(self, thing):
 		return thing.enemy and rules.number(thing.data, "attack") > 0 and rules.number(thing.data, "collect") == 0
@@ -189,21 +224,27 @@ class Island:
 		self.things = rest
 		return found
 
-	def fight(self, command):
-		"""QuestBase.elementKilled"""
+	def fight(self, village, command):
+		"""QuestBase.elementKilled. Wins the battle if there is no treasure to be opened after it (QuestIslaTrollsGeneric)."""
+		kind = self.data["rules"]
 		killed = self._take(command["killed"], lambda thing: thing.enemy)
 		lost = self._take(command["lost"], lambda thing: thing.own)
 		for thing in killed:
 			self.xp += rules.number(thing.data, "collect_xp")
 			if self._has_gold(thing):
 				self.gold += self.gold_each
-		self.xp = min(self.xp, int(_globals()["MAX_XP_QUEST"]))
+			drops.on_island(village, thing.ref, thing.data, kind in ("hard", "god"), kind == "hard")
+		self.xp = min(self.xp, int(_globals()["MAX_XP_GOD_QUEST" if kind == "god" else "MAX_XP_QUEST"]))
 		for thing in lost:
 			# healers come back in Flash as well, it does not count them
 			if not thing.guest and rules.number(thing.data, "attack") > 0:
 				self.killed[thing.kind] += 1
 		changes = [{"type": "removed", "item": describe.item_ref(thing.ref)} for thing in killed + lost]
-		if killed and not self._alive():
+		if killed and not self._left() and kind != "trolls":
+			self.gold += self.gold_end
+			self.finish(village.save, True)
+			village.note("island", 1, int(self.number), self.difficulty)
+		elif killed and not self._alive():
 			for chest in self.things:
 				if chest.ready is None and rules.subcat(chest.data) == Constant.SUBCATFUNC_TREASURE:
 					chest.ready = 1
@@ -244,7 +285,8 @@ class Island:
 			"terrain": self.data["terrain"],
 			"ground": self.data["ground"],
 			"start": {"x": x, "y": y},
-			"enemies": len(self._alive()),
+			"goal": "halls" if self.data["rules"] == "civilization" else "enemies",
+			"enemies": len(self._left()),
 			"gold": self.gold,
 			"xp": self.xp,
 			"result": self.result,
@@ -263,6 +305,8 @@ def start(village, command):
 		soldiers[entry["kind"]] += entry["count"]
 	if any(count > available[kind] for kind, count in soldiers.items()):
 		raise Refused("notFound")
+	if not _is_team(number, soldiers):
+		raise Refused("notAllowed")
 	island = Island(village.save, number, difficulty, soldiers, village.number)
 	cmd_start_quest(village.save, None, [number, village.number], VERSION, village.number)
 	cmd_start_quest_new(village.save, None, [], VERSION, village.number)
@@ -296,8 +340,8 @@ def run(village, island, command):
 	if island.result is not None:
 		raise Refused("notAllowed")
 	if command["type"] == "fight":
-		changes = island.fight(command)
-		if not island._alive(own=True):
+		changes = island.fight(village, command)
+		if island.result is None and not island._alive(own=True):
 			island.finish(village.save, False)
 		return changes
 	if command["type"] == "collect":

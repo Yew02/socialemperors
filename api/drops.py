@@ -9,7 +9,7 @@ from api import describe, rules, trophies
 from api.pieces import PIECES
 
 GOLD = 5	# as in engine.map_kill_item
-ENEMIES, BOSSES, HARVEST = 0, 1, 3	# CollectableManager.SOURCE_
+ENEMIES, BOSSES, HARVEST, HARDCORE = 0, 1, 3, 5	# CollectableManager.SOURCE_
 _RATES = (0.5, 2.5, 4)	# % for epic, rare and uncommon ones
 _ENEMY_RACES = {"h": "t", "t": "h"}
 _SEA_MONSTERS = {548, 549}
@@ -20,11 +20,15 @@ def _experience(data):
 		return rules.number(data, "collect_xp")
 	return math.ceil(rules.number(data, "cost") // 4 * 0.02) if data["cost_type"] == "s" else 0
 
-def _find_piece(village, data):
+def _find_piece(village, data, is_hard=False):
 	if village.race == "t":
 		return None
 	source = ENEMIES
-	if rules.is_harvest(data):
+	if is_hard:
+		source = HARDCORE
+		if random.random() >= 0.5:
+			return None
+	elif rules.is_harvest(data):
 		source = HARVEST
 	elif data["race"] != _ENEMY_RACES.get(village.race) and int(data["id"]) not in _SEA_MONSTERS:
 		if rules.subcat(data) != Constant.SUBCATFUNC_UNIT_BOSS:
@@ -61,3 +65,10 @@ def harvested(village, item, data):
 	piece = _find_piece(village, data)
 	if piece:
 		village.drops.append({"item": describe.item_ref(item), "gold": 0, "xp": 0, "piece": _keep(village, *piece)})
+
+def on_island(village, ref, data, is_hard, always):
+	"""Quest.elementKilled, QuestIslaHardGeneric.elementKilledExtra: only pieces. `always`: not only bosses have some."""
+	for _ in range(always + (rules.subcat(data) == Constant.SUBCATFUNC_UNIT_BOSS)):
+		piece = _find_piece(village, data, is_hard)
+		if piece:
+			village.drops.append({"item": describe.item_ref(ref), "gold": 0, "xp": 0, "piece": _keep(village, *piece)})

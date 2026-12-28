@@ -223,6 +223,7 @@ function checkIsland(island: unknown, field: string) {
 	if (!isObject(island)) wrong(field, "an object");
 	checkTexts(island, field, ["id", "name", "text", "terrain"]);
 	checkNumbers(island, field, ["difficulty", "enemies", "gold", "xp"]);
+	if (!isOneOf(["enemies", "halls"], island.goal)) wrong(`${field}.goal`, "enemies or halls");
 	checkList(island.ground, `${field}.ground`, checkNumber);
 	numbersIn(["x", "y"])(island.start, `${field}.start`);
 	if (island.result === null) return;
@@ -613,8 +614,13 @@ export function checkIslands(data: unknown): Islands {
 		checkNumbers(island, field, ["x", "y", "stars", "level"]);
 		checkFlags(island, field, ["locked", "playable"]);
 		checkList(island.gold, `${field}.gold`, checkNumber);
+		if (island.team !== null) numbersIn(["most", "gods"])(island.team, `${field}.team`);
 	});
-	checkList(data.army, "army", numbersIn(["kind", "count"]));
+	checkList(data.army, "army", (entry, field) => {
+		if (!isObject(entry)) wrong(field, "an object");
+		checkNumbers(entry, field, ["kind", "count", "limit"]);
+		checkFlags(entry, field, ["god"]);
+	});
 	checkKinds(data.kinds, "kinds", new Set());
 	return data as unknown as Islands;
 }

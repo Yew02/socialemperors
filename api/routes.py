@@ -229,7 +229,7 @@ def _start_island(player, village, session, data):
 def _run_island(player, village, session, data):
 	island = session.island.copy()
 	result = commands.run_island(village, island, data)
-	if data["type"] in magic.COMMANDS:
+	if data["type"] in magic.COMMANDS or result["drops"]:
 		sessions.save_session(player)	# this happens in the village at once
 	if island.result is not None:
 		sessions.save_session(player)

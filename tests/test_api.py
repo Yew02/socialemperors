@@ -2070,7 +2070,7 @@ class ApiTest(unittest.TestCase):
 		self.put(PEASANT, 40, 51)
 		private, info = self.save["privateState"], self.save["playerInfo"]
 		overview = self.client.get("/web/api/islands?player=" + self.player).json
-		self.assertEqual(overview["army"], [{"kind": SOLDIER, "count": 5}])
+		self.assertEqual(overview["army"], [{"kind": SOLDIER, "count": 5, "limit": 0, "god": False}])
 		first, second = overview["islands"][:2]
 		self.assertEqual((first["id"], first["locked"], first["playable"], first["stars"], first["gold"]), (self.TROLLS, False, True, 0, [2250, 3375, 4500]))
 		self.assertTrue(second["locked"])
@@ -2200,7 +2200,92 @@ class ApiTest(unittest.TestCase):
 				for thing in own:
 					self.assertFalse(island._is_sea(thing.x, thing.y), number)
 					self.assertNotIn((thing.x, thing.y), used)
-				self.assertEqual(sum(thing.ref[0] == 82 for thing in island.things), 1)
+				if island.data["rules"] == "trolls":
+					self.assertEqual(sum(thing.ref[0] == 82 for thing in island.things), 1)
+
+	def places(self, things):
+		return [{"kind": thing.kind, "x": thing.x, "y": thing.y} for thing in things]
+
+	def test_all_islands_can_be_won(self):
+		"""The battle ends with the last enemy or the last town hall, except where a treasure is opened after it."""
+		from api import islands
+		from api.village import Village
+		self.assertEqual(len(islands.PLAYABLE), 22)
+		for number in islands.PLAYABLE:
+			data = islands.ISLANDS[number]
+			for difficulty in (1, 3):
+				save = copy.deepcopy(self.save)
+				village = Village(save, self.time)
+				rank, coins = save["privateState"]["questsRank"], save["maps"][0]["coins"]
+				rank.pop(number, None)
+				rank[number] = difficulty - 1
+				island = islands.Island(save, number, difficulty, {SOLDIER: 2})
+				full = islands._gold(save, number, difficulty)
+				self.assertTrue(islands._name(number) and island.describe()["text"], number)
+				self.assertGreater(full, 0)
+				left = island._left()
+				self.assertGreater(len(left), 0, number)
+				if data["rules"] == "civilization":
+					self.assertEqual((len(left), island.describe()["goal"]), (1, "halls"), number)
+				else:
+					self.assertEqual(len(left) % difficulty, 0, number)
+				if len(left) > 1:
+					island.fight(village, {"killed": self.places(left[1:]), "lost": []})
+				self.assertIsNone(island.result, number)
+				result = islands.run(village, island, {"type": "fight", "killed": self.places(left[:1]), "lost": []})
+				if data["rules"] == "trolls":
+					self.assertIsNone(island.result)
+					chest = next(change["item"] for change in result if change["type"] == "changed")
+					islands.run(village, island, {"type": "collect", "item": chest})
+				self.assertTrue(island.result["won"], number)
+				self.assertEqual(island.describe()["enemies"], 0)
+				self.assertEqual(rank[number], difficulty)
+				self.assertTrue(full / 2 - 1 <= island.gold <= full, number)
+				self.assertEqual(save["maps"][0]["coins"], coins + island.gold)
+				self.assertLessEqual(island.xp, 8500)
+
+	def test_sides_on_islands(self):
+		from api import islands
+		def island(number, difficulty=1):
+			return islands.Island(self.save, number, difficulty, {})
+		kamikazes = island("100000020", 3)
+		own = [thing for thing in kamikazes.things if thing.own]
+		self.assertEqual({thing.kind for thing in own}, islands._KAMIKAZES)
+		self.assertTrue(all(thing.guest for thing in own) and len(own) == len([thing for thing in island("100000020").things if thing.own]))
+		self.assertFalse(any(thing.enemy for thing in island("100000023").things if islands.rules.subcat(thing.data) == islands.Constant.SUBCATFUNC_BUILDING_WALL))
+		self.assertTrue(any(thing.enemy for thing in island("100000021").things if islands.rules.subcat(thing.data) == islands.Constant.SUBCATFUNC_BUILDING_WALL))
+		cows = [sum(islands.rules.subcat(thing.data) in islands._ANIMALS for thing in island("100000015", difficulty).things) for difficulty in (1, 3)]
+		self.assertTrue(cows[0] == cows[1] > 0)
+
+	def test_team_for_an_island(self):
+		god, number = 2079, "100000092"
+		self.town["items"] = []
+		for i in range(30):
+			self.put(SOLDIER, 40 + i % 10, 50 + i // 10)
+		for i in range(5):
+			self.put(god, 50 + i, 60)
+		self.open()
+		overview = self.client.get("/web/api/islands?player=" + self.player).json
+		entry = next(one for one in overview["islands"] if one["id"] == number)
+		self.assertEqual((entry["team"], entry["locked"], overview["islands"][0]["team"]), ({"most": 20, "gods": 5}, False, None))
+		self.assertEqual({one["kind"]: one["god"] for one in overview["army"]}, {SOLDIER: False, god: True})
+		def start(gods, soldiers):
+			return {"type": "startIsland", "island": number, "difficulty": 1, "army": [{"kind": kind, "count": count} for kind, count in ((god, gods), (SOLDIER, soldiers)) if count]}
+		for wrong in (start(4, 10), start(0, 20), start(5, 16)):
+			self.refused(wrong, "notAllowed")
+		self.assertTrue(self.post(start(5, 15)).json["ok"])
+
+	def test_pieces_on_a_hard_island(self):
+		"""They belong to the player at once, also if the battle is lost later."""
+		from api import islands
+		from api.village import Village
+		with mock.patch("random.random", return_value=0.01):
+			for number, found in (("100000041", True), ("100000090", False)):
+				village = Village(self.save, self.time)
+				island = islands.Island(self.save, number, 1, {SOLDIER: 1})
+				enemy = next(thing for thing in island._alive() if islands.rules.subcat(thing.data) != islands.Constant.SUBCATFUNC_UNIT_BOSS)
+				island.fight(village, {"killed": self.places([enemy]), "lost": []})
+				self.assertEqual([(drop["gold"], drop["piece"]["collection"] in (21, 22)) for drop in village.drops], [(0, True)] if found else [])
 
 	# files ------------------------------------------------------------------------------------------------------------
 	def test_files(self):

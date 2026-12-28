@@ -256,3 +256,17 @@ the whole game: 1 s to get there, the thing disappears, the camera stays, 1 s ba
 - The sea is blocked for everybody, also for units that fly.
 - Different from Flash: the player chooses who goes, Flash takes everybody. There is no waiting time after a battle, as long as the islands are tested.
 - An island that is not ported is not in the way of the next one.
+
+## Other islands (`rules` in `api/island_data.py`)
+
+There is no treasure to open: the battle is won at once, with the half of the gold that is for the treasure.
+
+- Civilizations (`QuestIslaCivilizacion`): won when the town hall is gone. Everything but the scenery is an enemy, also trees and animals; animals are
+  not multiplied. The Yeti of 100000021 is meant as a guest in the Flash client, but it makes him an enemy, so he is one here. On 100000020 the kamikazes
+  and fire cannons of the map belong to the player. On 100000023 walls and decorations are neutral.
+- Hard ones (`QuestIslaHardGeneric`): won when all units are dead. Everything that dies can leave a piece of the collections 21 to 23: it has to be lucky
+  (0.5 % and 2 %) and then every other time. Trolls get none. The player has it at once, however the battle ends.
+- Gods (`QuestIslaGodGeneric`): the same without the pieces, at most `MAX_XP_GOD_QUEST`. The Flash client forgets to count the enemies with gold there,
+  so that they give nothing with one star and too much with more; here it is like on the other islands.
+- 100000046, 100000047 and the gods (`Config.QUESTS_WITH_TEAMS`): at most 20 units, `units_limit` of a kind, and 1 (100000092: 5) of the group god or colossus.
+- A boss can leave a piece on every island.

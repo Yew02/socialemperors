@@ -254,7 +254,10 @@ export interface Texts {
 	readonly selectAll: string;
 	readonly selectSpecials: string;
 	readonly retreatText: string;
+	readonly teamRule: (most: string) => string;
+	readonly teamGods: (count: string) => string;
 	readonly enemiesAlive: (count: string) => string;
+	readonly hallsLeft: (count: string) => string;
 	readonly openChest: string;
 	readonly battleResult: string;
 	readonly battleWon: string;
@@ -613,7 +616,10 @@ export const zhTW: Texts = {
 	selectAll: "選取全部單位",
 	selectSpecials: "選取特殊單位和強力單位",
 	retreatText: "確定要結束這場戰鬥嗎？",
+	teamRule: most => `這座島最多只能帶 ${most} 個單位，部分單位另有數量上限。`,
+	teamGods: count => `隊伍裡至少要有 ${count} 個神或巨像`,
 	enemiesAlive: count => `剩下 ${count} 個敵人`,
+	hallsLeft: count => `剩下 ${count} 座城鎮中心`,
 	openChest: "打開寶箱！",
 	battleResult: "任務結果",
 	battleWon: "你贏了！",
@@ -974,7 +980,10 @@ export const en: Texts = {
 	selectAll: "Select all units",
 	selectSpecials: "Select special and strong units",
 	retreatText: "Do you want to finalize the battle?",
+	teamRule: most => `Only ${most} units can go to this island, and only a few of some kinds.`,
+	teamGods: count => count === "1" ? "The team needs a god or a colossus" : `The team needs ${count} gods or colossi`,
 	enemiesAlive: count => count === "1" ? "1 enemy alive" : `${count} enemies alive`,
+	hallsLeft: count => count === "1" ? "1 town hall left" : `${count} town halls left`,
 	openChest: "Open the chest!",
 	battleResult: "Quest Result",
 	battleWon: "You win!",

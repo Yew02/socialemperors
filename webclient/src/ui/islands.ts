@@ -107,7 +107,18 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 			title: one.name, className: "ui-plated ui-isle-start",
 			content(signal) {
 				let difficulty = Math.min(one.stars + 1, STARS.length), leaving = false;
-				const chosen = new Map(army.map(({ kind, count }) => [kind, count]));
+				const { team } = one, isGod = new Map(army.map(({ kind, god }) => [kind, god]));
+				const most = new Map(army.map(({ kind, count, limit }) => [kind, team && limit ? Math.min(count, limit) : count]));
+				const chosen = new Map(army.map(({ kind }) => [kind, 0]));
+				const total = () => [...chosen.values()].reduce((sum, now) => sum + now, 0);
+				/** As many as can go, `now` of this kind are there already. */
+				const room = (kind: number) => Math.min(most.get(kind)!, team ? team.most - total() + chosen.get(kind)! : Infinity);
+				/** The gods first, then the strongest. */
+				const fill = () => {
+					const strength = (kind: number) => (isGod.get(kind) ? 1e9 : 0) + (kindOf(kind)?.attack ?? 0);
+					for (const { kind } of [...army].sort((a, b) => strength(b.kind) - strength(a.kind))) chosen.set(kind, room(kind));
+				};
+				fill();
 				const reward = element("span", "ui-number"), count = element("span"), few = element("p", "ui-isle-few");
 				const choices = STARS.map(star => {
 					const choice = button("ui-isle-star", signal, () => { if (star <= one.stars + 1) { difficulty = star; update(); } });
@@ -116,29 +127,29 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 					return choice;
 				});
 				const list = element("ul", "ui-grid"), info = withBubble(list, signal);
-				const rows = army.flatMap(({ kind: id, count: most }) => {
+				const rows = army.flatMap(({ kind: id }) => {
 					const kind = kindOf(id);
 					if (!kind) return [];
 					const number = element("span", "ui-count");
 					const change = (label: string, name: string, by: (now: number) => number) => {
-						const result = button("ui-blue", signal, () => { chosen.set(id, Math.min(most, Math.max(0, by(chosen.get(id)!)))); update(); }, label);
+						const result = button("ui-blue", signal, () => { chosen.set(id, Math.min(room(id), Math.max(0, by(chosen.get(id)!)))); update(); }, label);
 						result.setAttribute("aria-label", `${name}: ${kind.name}`);
 						return result;
 					};
 					const less = change("−", texts.fewer, now => now - 1), more = change("+", texts.more, now => now + 1);
-					const picture = button("ui-unit", signal, () => { chosen.set(id, chosen.get(id) ? 0 : most); update(); }, windows.thumbnail(kind), number);
+					const picture = button("ui-unit", signal, () => { chosen.set(id, chosen.get(id) ? 0 : room(id)); update(); }, windows.thumbnail(kind), number);
 					picture.setAttribute("aria-label", `${kind.name}: ${texts.allOrNone}`);
 					const row = info.of(kind, element("li", "", element("span", "ui-unit-name", kind.name), picture, element("div", "ui-isle-count", less, more)));
 					return [{ row, attack: kind.attack, update() {
 						const now = chosen.get(id)!;
-						setText(number, `${texts.number(now)}/${texts.number(most)}`);
+						setText(number, `${texts.number(now)}/${texts.number(most.get(id)!)}`);
 						row.classList.toggle("ui-missing", now === 0);
 						less.disabled = now === 0;
-						more.disabled = now === most;
+						more.disabled = now >= room(id);
 					} }];
 				}).sort((a, b) => b.attack - a.attack);
 				list.append(...rows.map(({ row }) => row));
-				const everybody = (all: boolean) => () => { for (const { kind, count } of army) chosen.set(kind, all ? count : 0); update(); };
+				const everybody = (all: boolean) => () => { if (all) fill(); else for (const { kind } of army) chosen.set(kind, 0); update(); };
 				const start = order("ui-brown", signal, async () => {
 					if (leaving) return;
 					leaving = true;
@@ -148,16 +159,16 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 				}, texts.startBattle);
 
 				function update() {
-					const soldiers = [...chosen.values()].reduce((sum, one) => sum + one, 0);
+					const soldiers = total(), gods = [...chosen].reduce((sum, [kind, now]) => sum + (isGod.get(kind) ? now : 0), 0);
 					choices.forEach((choice, i) => {
 						choice.classList.toggle("ui-on", i < difficulty);
 						choice.setAttribute("aria-pressed", String(i + 1 === difficulty));
 					});
 					setText(reward, texts.number(one.gold[difficulty - 1] ?? 0));
-					setText(count, texts.unitsChosen(texts.number(soldiers)));
+					setText(count, texts.unitsChosen(team ? `${texts.number(soldiers)}/${texts.number(team.most)}` : texts.number(soldiers)));
 					setText(few, soldiers > 0 && soldiers < FEW ? texts.fewUnits : "");
 					for (const row of rows) row.update();
-					block(start, soldiers ? null : texts.noArmy);
+					block(start, !soldiers ? texts.noArmy : team && gods < team.gods ? texts.teamGods(texts.number(team.gods)) : null);
 				}
 				update();
 				return {
@@ -166,6 +177,7 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 							element("p", "ui-isle-task", one.text),
 							element("p", "", `${texts.difficulty}: `, element("span", "ui-isle-choice", ...choices)),
 							element("p", "", `${texts.reward}: `, reward, " ", largeIcon("gold", texts.resources.gold)),
+							...team ? [element("p", "ui-isle-rule", texts.teamRule(texts.number(team.most)), ...team.gods ? [" ", texts.teamGods(texts.number(team.gods)), "."] : [])] : [],
 							element("p", "ui-isle-rule", texts.isleRule))),
 						element("div", "ui-isle-army", count, button("ui-blue", signal, everybody(true), texts.everybody), button("ui-blue", signal, everybody(false), texts.nobody), few),
 						army.length ? list : element("p", "ui-empty-line", texts.noArmy),
@@ -218,7 +230,7 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 				return;
 			}
 			const world = windows.world()!;
-			setText(enemies, now.enemies ? texts.enemiesAlive(texts.number(now.enemies)) : texts.openChest);
+			setText(enemies, !now.enemies ? now.result ? "" : texts.openChest : (now.goal === "halls" ? texts.hallsLeft : texts.enemiesAlive)(texts.number(now.enemies)));
 			setText(place, now.name);
 			setText(gold, texts.number(now.gold));
 			setText(xp, texts.number(now.xp));

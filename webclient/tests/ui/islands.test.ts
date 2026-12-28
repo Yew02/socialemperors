@@ -4,12 +4,12 @@ import { EVIL, fakeWorld, knight, setup, villager } from "./fakeWorld.ts";
 import type { Island, Islands, Refusal, StartIsland, Status } from "../../src/game/types.ts";
 
 const one = (part: Partial<Islands["islands"][number]>): Islands["islands"][number] =>
-	({ id: "6", name: "Trolls", x: 200, y: 300, stars: 0, locked: false, level: 0, playable: true, text: "Kill the trolls", gold: [100, 200, 300], ...part });
+	({ id: "6", name: "Trolls", x: 200, y: 300, stars: 0, locked: false, level: 0, playable: true, text: "Kill the trolls", gold: [100, 200, 300], team: null, ...part });
 const DATA: Islands = {
 	islands: [one({ stars: 1 }), one({ id: "7", name: EVIL, x: 900 }), one({ id: "8", name: "Far", x: 950, locked: true }), one({ id: "9", name: "High", x: 960, locked: true, level: 40 }), one({ id: "12", name: "Other", x: 1500, playable: false })],
-	army: [{ kind: knight.id, count: 25 }, { kind: villager.id, count: 1 }], kinds: {},
+	army: [{ kind: knight.id, count: 25, limit: 0, god: false }, { kind: villager.id, count: 1, limit: 0, god: false }], kinds: {},
 };
-const island: Island = { id: "6", name: "Trolls", text: "", difficulty: 2, terrain: "desert", ground: [], start: { x: 9, y: 9 }, enemies: 3, gold: 50, xp: 70, result: null };
+const island: Island = { id: "6", name: "Trolls", text: "", difficulty: 2, terrain: "desert", ground: [], start: { x: 9, y: 9 }, goal: "enemies", enemies: 3, gold: 50, xp: 70, result: null };
 afterEach(() => { document.body.replaceChildren(); });
 
 async function open(status: Partial<Status> = {}, loadIslands = async () => DATA) {
@@ -37,6 +37,31 @@ test("the map shows stars and what is locked, and begins where the player can go
 	isle("Other").click();
 	expect(dialog()!.querySelector(".ui-isle-total")).not.toBeNull();	// still the map
 	expect(isle("High").dataset.tip).toContain("40");
+});
+
+test("a team is small and needs its gods", async () => {
+	const team = { most: 20, gods: 2 };
+	const data = { ...DATA, islands: [one({ team })], army: [{ kind: knight.id, count: 25, limit: 0, god: false }, { kind: villager.id, count: 9, limit: 3, god: true }] };
+	const { map, isle, dialog, button, find, onDepart } = await open({}, async () => data);
+	await map();
+	isle("Trolls").click();
+	const list = () => [...dialog()!.querySelectorAll("li")].map(row => row.querySelector(".ui-count")!.textContent).sort();
+	expect(list()).toEqual(["17/25", "3/3"]);	// the gods first
+	expect(find(".ui-isle-army")!.textContent).toContain("20/20");
+	const gods = [...dialog()!.querySelectorAll("li")].find(row => row.textContent!.includes("/3"))!, [less, more] = [...gods.querySelectorAll<HTMLButtonElement>(".ui-isle-count button")];
+	expect(more!.disabled).toBe(true);
+	less!.click();
+	less!.click();
+	button("[role=dialog]", "Start Battle")!.click();
+	expect(onDepart).not.toHaveBeenCalled();
+	more!.click();
+	button("[role=dialog]", "Start Battle")!.click();
+	expect(onDepart.mock.calls[0]![0].army).toEqual([{ kind: knight.id, count: 17 }, { kind: villager.id, count: 2 }]);
+});
+
+test("town halls are counted on the islands of the civilizations", async () => {
+	const { find } = await open({ island: { ...island, goal: "halls", enemies: 1 } });
+	expect(find(".ui-battle")!.textContent).toContain("1 town hall left");
 });
 
 test("difficulty and army are chosen before the battle", async () => {

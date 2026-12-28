@@ -143,10 +143,10 @@ border when it loads a village. So `open` puts back what is not done yet; dead b
 `api/islands.py` has the rules (`PLAYABLE` in `api/island_data.py`, which `webclient/convert/islands.py` reads from the Flash client).
 
 - `startIsland {island, difficulty, army: [{kind, count}]}` goes to `POST command` with the next number like any command, but its answer is
-  `{"ok": true, "time", "village"}`: a village as from `open`, with the island, the army and `status.island`. `notAllowed`: locked, or not enough stars.
+  `{"ok": true, "time", "village"}`: a village as from `open`, with the island, the army and `status.island`. `notAllowed`: locked, not enough stars, or not a `team` as the island wants it.
 - The battle is only in the memory of the session. Nothing of it is in the save, until `status.island.result` is there: then gold, xp, honor and stars
-  are added and the dead that do not recover (40 %) are gone from the village. The server calculates all of it, the client only says who died.
-- On an island there are only `fight`, `collect` (the treasure, wins the battle) and `leaveIsland` (retreat), and the three commands for magic, which are saved at once. Everything else is `notAllowed`.
+  are added (pieces in `drops` at once) and the dead that do not recover (40 %) are gone from the village. The server calculates all of it, the client only says who died.
+- On an island there are only `fight` (the last enemy, or the town hall if `goal` is `halls`, wins the battle if there is no treasure), `collect` (the treasure, wins the battle) and `leaveIsland` (retreat), and the three commands for magic, which are saved at once. Everything else is `notAllowed`.
   Items are named by the place where they were at the beginning, `move` does not exist there.
 - The battle is lost when the whole army is dead. If the village is opened again, or the Flash client takes over, it counts as a retreat.
   If the server itself stops, the battle never happened.

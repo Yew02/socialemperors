@@ -168,5 +168,5 @@ def run_island(village, island, command):
 		finished, _ = goals.update(village)
 		levels = _level_up(village)
 		status = island.status = islands.status(village)
-	return {"status": {**status, "island": island.describe()}, "changes": changes, "levels": levels, "goals": finished, "got": [], "drops": [],
+	return {"status": {**status, "island": island.describe()}, "changes": changes, "levels": levels, "goals": finished, "got": [], "drops": village.drops,
 		"kinds": describe.kinds({kind for level in levels for kind in level["unlocked"]} | (magic.kinds(status) if is_magic else set()), village.race)}
