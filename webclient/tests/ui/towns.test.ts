@@ -4,8 +4,8 @@ import { fakeWorld, setup } from "./fakeWorld.ts";
 import type { Status } from "../../src/game/types.ts";
 
 const resources = { gold: 200000, wood: 0, stone: 0, food: 0, cash: 5 };
-const both: Status["towns"] = { current: 0, list: [{ race: "humans", level: 21 }, { race: "trolls", level: 22 }], offer: null };
-const one: Status["towns"] = { current: 0, list: [{ race: "humans", level: 21 }], offer: { level: 20, prices: [{ resource: "gold", amount: 100000 }, { resource: "cash", amount: 22 }] } };
+const both: Status["towns"] = { current: 0, list: [{ race: "humans", level: 21, name: "" }, { race: "trolls", level: 22, name: "" }], offer: null };
+const one: Status["towns"] = { current: 0, list: [{ race: "humans", level: 21, name: "" }], offer: { level: 20, prices: [{ resource: "gold", amount: 100000 }, { resource: "cash", amount: 22 }] } };
 afterEach(() => { document.body.replaceChildren(); });
 
 function open(status: Partial<Status>) {

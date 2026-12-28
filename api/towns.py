@@ -23,9 +23,11 @@ def find(save, number):
 
 def describe(village):
 	towns = village.save["maps"][:_count(village.save)]
+	names = village.save["playerInfo"].get("map_names") or []
 	return {
 		"current": village.number,
-		"list": [{"race": "trolls" if town["race"] == TROLLS else "humans", "level": int(town["level"])} for town in towns],
+		"list": [{"race": "trolls" if town["race"] == TROLLS else "humans", "level": int(town["level"]),
+			"name": str(names[number]) if number < len(names) else ""} for number, town in enumerate(towns)],
 		"offer": None if len(towns) > SECOND or len(village.save["maps"]) <= SECOND else {
 			"level": TROLL_RACE_REQUIRED_LEVEL, "prices": [rules.price(resource, amount) for resource, amount in _PRICES.items()]},
 	}

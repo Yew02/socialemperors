@@ -187,6 +187,8 @@ def accepts(data, race):
 	if is_unit(data) or not capacity(data) or not is_own_kind(data, race):
 		return None
 	kind = int(data["id"])
+	if kind == Constant.ID_BUILDING_DRAGON_TAMING:
+		return houses.accepted()
 	if kind in _HOMES or kind in (NURSERY, FORTRESS, MIXER):
 		return list(_accepted_kinds(kind))
 	if kind in _COLLECT_SPECIAL:
@@ -246,7 +248,7 @@ def window(data, race):
 		return None
 	if subcat(data) == Constant.SUBCATFUNC_BUILDING_MARKET and int(data["id"]) in MARKET_AMOUNTS:
 		return "market"
-	return {WAREHOUSE: "unitStorage", DRAGONS: "dragons", MONSTERS: "monsters", MIXER: "mixer", Constant.ID_BUILDING_WIZARDRY: "spellbook"}.get(int(data["id"]))
+	return houses.WINDOWS.get(int(data["id"])) or {WAREHOUSE: "unitStorage", DRAGONS: "dragons", MONSTERS: "monsters", MIXER: "mixer", Constant.ID_BUILDING_WIZARDRY: "spellbook"}.get(int(data["id"]))
 
 def farm_cost(data):
 	"""Wood to plant a field again after collecting it."""
@@ -341,3 +343,5 @@ def has_too_many_towers(x, y, town, ignore=None):
 	tiles = {tile for item, data in known_items(town) if item is not ignore and subcat(data) == TOWER
 		for tile in footprint(data, item[1], item[2]) if land_number(*tile) == land_number(x, y)}
 	return len(tiles) >= TOWERS_PER_LAND
+
+from api import houses	# needs this module

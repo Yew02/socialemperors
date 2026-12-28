@@ -110,7 +110,8 @@ def start(village, command):
 def status(village):
 	"""Nothing of the village can be used on an island."""
 	return {**describe.status(village), "training": {}, "storage": [], "unitStorage": None, "land": [{"x": 0, "y": 0, "width": SIZE, "height": SIZE}],
-		"landOffer": None, "market": None, "goals": [], "daily": None, "dragons": None, "monsters": None, "quest": None, "forge": None, "survival": None}
+		"landOffer": None, "market": None, "goals": [], "daily": None, "dragons": None, "monsters": None, "quest": None, "forge": None, "survival": None,
+		"houses": {}, "darts": None}
 
 _ONLY_IN_VILLAGE = {"sell": None, "collect": None, "accepts": None, "trains": None, "upgrade": None, "window": None, "worker": False, "home": False, "harvest": False}
 

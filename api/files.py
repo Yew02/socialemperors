@@ -11,6 +11,7 @@ DIST = os.path.join(WEBCLIENT, "dist")
 THUMBS = os.path.join(_REPO, "assets", "buildingthumbs")
 _GOALS = os.path.join(_REPO, "assets", "images_new")
 _PACKS = os.path.join(_REPO, "assets", "externalized", "UnitPacks", "buttons")
+_RECRUITS = os.path.join(_REPO, "assets", "externalized", "Recruitment")
 _DAILY = os.path.join(_REPO, "assets", "externalized", "DailyBonus", "imgs")
 
 # send_from_directory answers 404 if a path leaves the folder
@@ -50,6 +51,10 @@ def picture(name):
 			"jaulaanimal_SCREEN.jpg", "prisontroll.png", "estatuaesqueletopopup.jpg"), _GOALS))	# quests of trolls
 		_pictures.update({str(pack["img"]): _PACKS for pack in config["unit_packs"]})
 		_pictures.update({str(day["img"]): _DAILY for day in config["daily_bonus"]})
+		_pictures.update(dict.fromkeys(("CESPED.jpg", "DESIERTO.jpg", "NIEVE.jpg", "MINERAL.jpg", "SELVA.jpg", "nubes.jpg"), _GOALS))	# weather machine
+		_pictures["470_maravilla_popup.jpg"] = os.path.join(_GOALS, "en")
+		_pictures.update({name: THUMBS for name in os.listdir(THUMBS) if name.endswith(("_altar.png", "_training.png"))})	# heroes, dragon riders
+		_pictures.update({f"recruit-{prize['img']}": _RECRUITS for prize in config["recruitment_prices"]})
 	if name not in _pictures:
 		abort(404)
-	return send_from_directory(_pictures[name], name, max_age=24 * 3600)
+	return send_from_directory(_pictures[name], name.removeprefix("recruit-"), max_age=24 * 3600)

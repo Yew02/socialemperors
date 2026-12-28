@@ -1,5 +1,5 @@
 // Checks what the server sends, so that wrong data gives a clear message instead of a crash somewhere else.
-import type { Catalog, CatalogEntry, Collections, CommandResult, IslandStart, Islands, ItemData, Kind, Refusal, Resource, Reward, Status, VillageData, Watch, ShopFact } from "../game/types.ts";
+import type { Catalog, CatalogEntry, Collections, CommandResult, Houses, IslandStart, Islands, ItemData, Kind, Refusal, Resource, Reward, Status, VillageData, Watch, ShopFact } from "../game/types.ts";
 import type { AtlasData } from "../render/types.ts";
 import type { Player } from "./types.ts";
 
@@ -18,7 +18,8 @@ const FACTS: readonly ShopFact["fact"][] = ["life", "attack", "range", "interval
 const REWARDS: readonly string[] = [...RESOURCES, "xp", "mana", "potions"];
 const ACCEPTS = ["workers", "units"];
 const FIGHTS = ["seeker", "civilian", "tower", "healer"];
-const WINDOWS: readonly Kind["window"][] = ["market", "unitStorage", "dragons", "monsters", "mixer", "spellbook", "forge"];
+const HOUSES: readonly (keyof Houses)[] = ["graveyard", "altar", "fallen", "time", "themes", "recruits", "wonder", "knights", "allies", "table", "riders", "taming", "temple"];
+const WINDOWS: readonly Kind["window"][] = ["market", "unitStorage", "dragons", "monsters", "mixer", "spellbook", "forge", ...HOUSES];
 const WATCHES: readonly Watch[] = ["zoom", "doubleClick", "box", "repair", "heal", "scorpion", "islands"];
 /** Without "offline": only the client says that. */
 const BEHAVIORS = ["flees", "surrenders", "guarded"];
@@ -269,6 +270,7 @@ function checkTowns(towns: unknown, field: string) {
 	checkList(towns.list, `${field}.list`, (town, name) => {
 		if (!isObject(town)) wrong(name, "an object");
 		checkNumbers(town, name, ["level"]);
+		checkTexts(town, name, ["name"]);
 		if (!isOneOf(["humans", "trolls"], town.race)) wrong(`${name}.race`, "a race");
 	});
 	if (towns.offer === null) return;
@@ -333,6 +335,129 @@ function checkForge(forge: unknown, field: string) {
 		checkFlags(prize, place, ["taken"]);
 	});
 	checkPriceOrNull(forge.all, `${field}.all`);
+}
+
+const isHouse = (name: string): name is keyof Houses => (HOUSES as readonly string[]).includes(name);
+
+function checkFriends(house: Fields, field: string) {
+	checkNumbers(house, field, ["hired", "needed"]);
+	checkPrice(house.price, `${field}.price`);
+}
+
+const HOUSE_CHECKS: { readonly [K in keyof Houses]-?: (house: Fields, field: string) => void } = {
+	graveyard(house, field) {
+		checkNumbers(house, field, ["potions"]);
+		if (!isObject(house.more)) wrong(`${field}.more`, "an object");
+		checkNumbers(house.more, `${field}.more`, ["amount"]);
+		checkPrice(house.more.price, `${field}.more.price`);
+		checkList(house.units, `${field}.units`, numbersIn(["kind", "count", "potions"]));
+	},
+	altar: (house, field) => checkList(house, field, (hero, place) => {
+		numbersIn(["kind", "level"])(hero, place);
+		checkTexts(hero as Fields, place, ["text"]);
+		checkPrice((hero as Fields).price, `${place}.price`);
+	}),
+	fallen: (house, field) => checkList(house, field, (hero, place) => {
+		numbersIn(["kind", "count"])(hero, place);
+		checkPrice((hero as Fields).price, `${place}.price`);
+	}),
+	time: (house, field) => checkList(house, field, (packet, place) => {
+		numbersIn(["seconds", "owned"])(packet, place);
+		checkPrice((packet as Fields).price, `${place}.price`);
+	}),
+	themes(house, field) {
+		checkNumbers(house, field, ["current"]);
+		checkList(house.list, `${field}.list`, (theme, place) => {
+			numbersIn(["id"])(theme, place);
+			checkTexts(theme as Fields, place, ["name", "terrain"]);
+			checkPriceOrNull((theme as Fields).price, `${place}.price`);
+		});
+	},
+	recruits(house, field) {
+		checkFriends(house, field);
+		checkList(house.prizes, `${field}.prizes`, (prize, place) => {
+			numbersIn(["id", "needed", "level"])(prize, place);
+			checkTexts(prize as Fields, place, ["text", "picture"]);
+			checkKindNumbers((prize as Fields).kinds, `${place}.kinds`);
+			checkFlags(prize as Fields, place, ["open"]);
+		});
+	},
+	wonder(house, field) {
+		checkFriends(house, field);
+		checkNumbers(house, field, ["steps", "most", "each"]);
+	},
+	knights(house, field) {
+		checkFriends(house, field);
+		checkNumbers(house, field, ["kind"]);
+	},
+	allies(house, field) {
+		checkFriends(house, field);
+		if (house.resource !== null && !isOneOf(RESOURCES, house.resource)) wrong(`${field}.resource`, "a resource or null");
+		checkNumbers(house, field, ["amount", "each"]);
+		checkNullable(house, field, ["ready"]);
+	},
+	table(house, field) {
+		checkFriends(house, field);
+		checkNullable(house, field, ["ready"]);
+		checkKindNumbers(house.heroes, `${field}.heroes`);
+		checkList(house.rewards, `${field}.rewards`, (step, place) => {
+			numbersIn(["needed"])(step, place);
+			if ((step as Fields).reward !== null) checkReward((step as Fields).reward, `${place}.reward`);
+		});
+	},
+	riders(house, field) {
+		const { training } = house;
+		checkList(house.list, `${field}.list`, (rider, place) => {
+			numbersIn(["kind", "level", "attack", "life"])(rider, place);
+			checkKindNumbers((rider as Fields).dragons, `${place}.dragons`);
+		});
+		if (training === null) return;
+		if (!isObject(training)) wrong(`${field}.training`, "an object or null");
+		checkNumbers(training, `${field}.training`, ["kind", "step", "steps"]);
+		checkNullable(training, `${field}.training`, ["ready"]);
+		checkPrice(training.skip, `${field}.training.skip`);
+	},
+	taming: (house, field) => checkNullable(house, field, ["rider", "dragon", "result"]),
+	temple(house, field) {
+		checkNumbers(house, field, ["kind"]);
+		checkNullable(house, field, ["ready"]);
+		checkPrice(house.skip, `${field}.skip`);
+		checkList(house.steps, `${field}.steps`, (step, place) => {
+			if (!isObject(step)) wrong(place, "an object");
+			checkFlags(step, place, ["done", "here"]);
+			if (isObject(step.offer) && "kind" in step.offer) checkNumbers(step.offer, `${place}.offer`, ["kind"]);
+			else checkReward(step.offer, `${place}.offer`);
+		});
+	},
+};
+
+function checkHouses(houses: unknown, field: string) {
+	if (!isObject(houses)) wrong(field, "an object");
+	for (const [name, house] of Object.entries(houses)) {
+		if (!isHouse(name)) wrong(`${field}.${name}`, "the name of a window");
+		if (typeof house !== "object" || house === null) wrong(`${field}.${name}`, "an object");
+		HOUSE_CHECKS[name](house as Fields, `${field}.${name}`);
+	}
+}
+
+function checkDarts(darts: unknown, field: string) {
+	if (darts === null) return;
+	if (!isObject(darts)) wrong(field, "an object");
+	checkKindNumbers(darts.prizes, `${field}.prizes`);
+	checkNumbers(darts, field, ["extra", "count"]);
+	checkFlags(darts, field, ["hasExtra"]);
+	checkList(darts.shot, `${field}.shot`, numbersIn(["balloon", "prize"]));
+	checkPriceOrNull(darts.price, `${field}.price`);
+	checkNullable(darts, field, ["until"]);
+}
+
+function* kindsOfHouses({ houses, darts }: Pick<Status, "houses" | "darts">) {
+	for (const list of [houses.graveyard?.units, houses.altar, houses.fallen, houses.riders?.list]) for (const { kind } of list ?? []) yield kind;
+	for (const { kinds } of houses.recruits?.prizes ?? []) yield* kinds;
+	for (const { dragons } of houses.riders?.list ?? []) yield* dragons;
+	for (const { offer } of houses.temple?.steps ?? []) if ("kind" in offer) yield offer.kind;
+	for (const kind of [houses.knights?.kind, houses.temple?.kind, ...Object.values(houses.taming ?? {}), ...houses.table?.heroes ?? []]) if (kind) yield kind;
+	if (darts) yield* [...darts.prizes, darts.extra];
 }
 
 function checkNest(nest: unknown, field: string) {
@@ -401,6 +526,9 @@ function checkStatus(status: Fields, path: string) {
 	checkNest(status.dragons, `${prefix}dragons`);
 	checkForge(status.forge, `${prefix}forge`);
 	checkArenas(status.survival, `${prefix}survival`);
+	checkHouses(status.houses, `${prefix}houses`);
+	checkDarts(status.darts, `${prefix}darts`);
+	checkTexts(status, path, ["terrain"]);
 	checkNest(status.monsters, `${prefix}monsters`);
 }
 
@@ -424,6 +552,7 @@ function* namedKinds(status: Omit<Status, "player" | "readOnly">, items: Iterabl
 	for (const rewards of status.daily?.days ?? []) yield* kindsOfRewards(rewards);
 	for (const { kind } of status.forge?.prizes ?? []) yield kind;
 	for (const { prizes } of status.survival?.arenas ?? []) for (const { kind } of prizes) yield kind;
+	yield* kindsOfHouses(status);
 	for (const nest of [status.dragons, status.monsters]) if (nest && nest.kind !== null) yield nest.kind;
 	for (const { activity } of items) {
 		if (!activity) continue;

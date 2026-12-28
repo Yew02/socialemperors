@@ -1,5 +1,5 @@
 // The villages of the player, and how to get the second one: PopupRaceSelector.
-import { block, button, element } from "./dom.ts";
+import { block, button, element, order } from "./dom.ts";
 import { texts } from "./texts.ts";
 import { payButton, tooExpensive } from "./windows.ts";
 import type { Windows } from "./windows.ts";
@@ -59,6 +59,39 @@ export function openTowns(windows: Windows, onTravel: (town: number) => void) {
 					if (focused) row.querySelector("button")?.focus();
 				},
 			};
+		},
+	});
+}
+
+const LONGEST = 30;	// characters
+
+/** EnterNamePopUp */
+export function openRename(windows: Windows) {
+	const towns = windows.world()?.status.towns;
+	if (!towns) return;
+	windows.open({
+		title: texts.house.rename,
+		className: "ui-question ui-rename",
+		content(signal, close) {
+			const input = element("input"), name = () => input.value.trim().replace(/\s+/g, " ");
+			input.type = "text";
+			input.maxLength = LONGEST;
+			input.value = towns.list[towns.current]?.name ?? "";
+			input.setAttribute("aria-label", texts.house.rename);
+			const send = () => {
+				if (!name()) return;
+				windows.dispatch({ type: "rename", name: name() });
+				close();
+			};
+			const ok = order("ui-brown", signal, send, texts.house.ok), check = () => block(ok, name() ? null : texts.house.rename);
+			input.addEventListener("input", check, { signal });
+			input.addEventListener("keydown", event => {
+				event.stopPropagation();	// not a shortcut of the game
+				if (event.key === "Enter") send();
+				if (event.key === "Escape") close();
+			}, { signal });
+			check();
+			return { nodes: [input, element("div", "ui-buttons", ok)], focus: input };
 		},
 	});
 }

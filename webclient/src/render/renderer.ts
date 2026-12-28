@@ -7,8 +7,8 @@ import { Effects } from "./effects.ts";
 import { Guards, isFortress } from "./guards.ts";
 import { Fallen } from "./fallen.ts";
 import { cardName, defaultBudget } from "./graphicsCard.ts";
-import { createIslandGround, SEA } from "./island.ts";
-import { createGround, drawFootprints, drawForeignLand } from "./ground.ts";
+import { AROUND, createIslandGround, SEA, villageGround } from "./island.ts";
+import { drawFootprints, drawForeignLand } from "./ground.ts";
 import { Destination } from "./destination.ts";
 import { SpellArea } from "./spellArea.ts";
 import { Library } from "./library.ts";
@@ -49,10 +49,13 @@ const SHOT = 0.75, HIT = 0.5;	// of the height of the picture: DIST_ALTURA_TIRO 
 const LONGEST_FRAME = 100;	// ms, animations do not jump after the tab was in the background
 
 export const createRenderer: CreateRenderer = async (world, assets, parent) => {
-	const { island } = world.status, shore = island && createIslandGround(world.size, island);
+	const { island } = world.status, landing = new Container();
+	let { terrain } = world.status, ground = createIslandGround(world.size, island ?? villageGround(terrain));
+	landing.addChild(ground.root);
+	const around = () => island ? SEA : AROUND[terrain] ?? AROUND.grass!;
 	const app = new Application<WebGLRenderer>();
 	await app.init({
-		resizeTo: window, background: shore ? SEA : 0x2f5d73, antialias: false, autoDensity: true, resolution: window.devicePixelRatio,
+		resizeTo: window, background: around(), antialias: false, autoDensity: true, resolution: window.devicePixelRatio,
 		preference: "webgl", powerPreference: "high-performance", autoStart: false,
 	});
 	app.ticker.stop();
@@ -75,7 +78,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const sights = new Sights(effects), words = new Words(), drops = new Drops(effects);
 	footprints.visible = false;
 	layer.sortableChildren = true;
-	root.addChild(shore?.root ?? createGround(world.size), foreign, footprints, placement.ground, spellArea.root, marks.root, sights.ground, layer, sights.root, projectiles.root, bars.root, placement.root, signs.root, drops.root, numbers.root, words.root, destination.root);
+	root.addChild(landing, foreign, footprints, placement.ground, spellArea.root, marks.root, sights.ground, layer, sights.root, projectiles.root, bars.root, placement.root, signs.root, drops.root, numbers.root, words.root, destination.root);
 	stage.addChild(root, boxGraphics);
 	destination.load().catch((error: unknown) => console.warn("The arrow where units go can not be shown", error));
 	signs.load().catch((error: unknown) => console.warn("The signs above buildings can not be shown", error));
@@ -262,8 +265,19 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		if (thrower) projectiles.shoot(projectile, seconds, thrower.x, thrower.y - thrower.height() * SHOT, tileX(x, y), tileY(x, y));
 	};
 	let purse: (token: Drop["token"]) => { readonly x: number; readonly y: number } = () => ({ x: app.screen.width / 2, y: 0 });
+	/** The player chose another theme for the village. */
+	const showTerrain = () => {
+		if (island || world.status.terrain === terrain) return;
+		({ terrain } = world.status);
+		ground.root.destroy({ children: true });
+		ground.destroy();
+		ground = createIslandGround(world.size, villageGround(terrain));
+		landing.addChild(ground.root);
+		renderer.background.color = around();
+	};
 	const stopListening = world.listen(event => {
 		if (event.type === "added") add(event.thing);
+		else if (event.type === "status") showTerrain();
 		else if (event.type === "removed") remove(event.thing);
 		else if (event.type === "sent") destination.show(event.x, event.y);
 		else if (event.type === "attack") attack(event);
@@ -457,7 +471,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 		},
 
 		stats: () => stats,
-		ready: async () => { await Promise.all([library.ready(), shore?.ready]); },
+		ready: async () => { await Promise.all([library.ready(), ground.ready]); },
 		showFootprints(value) { footprints.visible = value; },
 		setBudget(bytes) { budget = bytes; },
 		setPointerHandler(value) {
@@ -495,7 +509,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 			previews.destroy();
 			library.destroy();
 			gpu.destroy();
-			shore?.destroy();
+			ground.destroy();
 			app.destroy({ removeView: true }, { children: true });
 		},
 	};

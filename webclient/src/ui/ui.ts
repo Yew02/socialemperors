@@ -3,6 +3,7 @@ import "./ui.css";
 import "./shop.css";
 import "./windows.css";
 import "./forge.css";
+import "./houses.css";
 import "./tools.css";
 import "./goals.css";
 import "./magic.css";
@@ -13,6 +14,7 @@ import "./survival.css";
 import { createDeveloperPanel, decimals } from "./developer.ts";
 import { createDialogs } from "./dialog.ts";
 import { openDaily } from "./daily.ts";
+import { openDarts } from "./darts.ts";
 import { button, element } from "./dom.ts";
 import { createGoals } from "./goals.ts";
 import { createMagic } from "./magic.ts";
@@ -22,7 +24,7 @@ import { createNews } from "./news.ts";
 import { createNotices } from "./notices.ts";
 import { createPlacementBar } from "./placement.ts";
 import { choosePlayer } from "./players.ts";
-import { openTowns } from "./towns.ts";
+import { openRename, openTowns } from "./towns.ts";
 import { createIslands } from "./islands.ts";
 import { createQuest } from "./quest.ts";
 import { createResourceBar } from "./resources.ts";
@@ -78,7 +80,7 @@ export const createUi: CreateUi = (parent, options) => {
 
 	const badge = element("details", "ui-badge", element("summary", "", texts.readOnly), element("p", "", texts.readOnlyHint));
 	badge.hidden = true;
-	const resources = createResourceBar(badge);
+	const resources = createResourceBar(badge, () => openRename(windows), signal);
 	// Stays in the page while empty, like the notices.
 	const status = element("div", "ui-status");
 	status.setAttribute("role", "status");
@@ -101,7 +103,7 @@ export const createUi: CreateUi = (parent, options) => {
 	const dialogs = createDialogs([main], () => tools.build, signal, () => { news.next(); goals.next(); });
 	const windows = createWindows(dialogs, thumbnail, createPictures(options.picture, signal), dispatch, () => world);
 	const news = createNews(windows, dialogs);
-	const goals = createGoals(windows, news, () => openDaily(windows), signal);
+	const goals = createGoals(windows, news, () => openDaily(windows), () => openDarts(windows), signal);
 	const magic = createMagic(windows, signal);
 	side.prepend(goals.box, magic.box);
 	main.append(goals.message, magic.marquee);

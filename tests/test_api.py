@@ -1918,7 +1918,7 @@ class ApiTest(unittest.TestCase):
 
 	def test_buy_town(self):
 		offer = {"level": 20, "prices": [{"resource": "gold", "amount": 100000}, {"resource": "cash", "amount": 22}]}
-		self.assertEqual(self.open()["towns"], {"current": 0, "list": [{"race": "humans", "level": 20}], "offer": offer})
+		self.assertEqual(self.open()["towns"], {"current": 0, "list": [{"race": "humans", "level": 20, "name": "My Empire"}], "offer": offer})
 		opened = self.client.post("/web/api/open", json={"player": self.player, "town": 1}).json
 		self.assertEqual(opened["village"]["towns"]["current"], 0)	# not bought yet
 		self.open()
@@ -2329,6 +2329,238 @@ class ApiTest(unittest.TestCase):
 		self.assertTrue(again.result["won"])
 		self.assertNotIn("found", again.result)
 		self.assertEqual(copper["counter"], 5)
+
+	# buildings with a window of their own ------------------------------------------------------------------------------
+	def use(self, do, number=0):
+		return {"type": "house", "do": do, "id": number}
+
+	def house(self, name, kind, **attributes):
+		"""Puts one there. A function that shows it and one for a command"""
+		item = self.put(kind, 60, 50, **attributes)
+		self.written()
+		shown = self.open()["houses"][name]
+		def do(what, number=0):
+			return self.done(self.use(what, number))["status"]["houses"][name]
+		return item, shown, do
+
+	def units(self, kind):
+		return [item[0] for item in self.town["items"]].count(kind)
+
+	def test_houses_need_their_building(self):
+		from api.house_orders import ORDERS
+		self.assertEqual(self.open()["houses"], {})
+		for do in ORDERS:
+			if do != "dart":
+				self.assertFalse(self.post(self.use(do, 234)).json["ok"], do)
+				self.number += 1
+		self.assertEqual(self.post(self.use("wrong")).status_code, 400)
+
+	def test_graveyard(self):
+		state = self.save["privateState"]
+		state.update(resurrectableUnits=[38, SOLDIER, 38], potion=0)
+		_, shown, do = self.house("graveyard", 486)
+		self.assertEqual({unit["kind"]: unit["count"] for unit in shown["units"]}, {38: 2, SOLDIER: 1} if SOLDIER != 38 else {38: 3})
+		price = next(unit["potions"] for unit in shown["units"] if unit["kind"] == 38)
+		self.assertGreater(price, 0)
+		self.refused(self.use("revive", 38), "notEnough", "potions")
+		self.refused(self.use("revive", 39), "notFound")
+		self.assertEqual(do("buyPotions")["potions"], 25)
+		self.assertEqual(self.save["playerInfo"]["cash"], 95)
+		self.put(CASTLE, 55, 55)
+		self.save["maps"][0]["items"] += [[HOUSE, 50, 58, 0, 0, 0, [], {}]]
+		before = self.units(38)
+		self.assertEqual(do("revive", 38)["potions"], 25 - price)
+		self.assertEqual(self.units(38), before + 1)
+
+	def test_heroes(self):
+		state = self.save["privateState"]
+		state["deadHeroes"] = {"535": 1}
+		self.put(HOUSE, 50, 58)
+		item, shown, do = self.house("altar", 150)
+		self.assertEqual([hero["kind"] for hero in shown], [535, 533, 534, 550, 554, 555, 556, 557])
+		do("summon", 535)
+		self.assertEqual((self.units(535), self.save["playerInfo"]["cash"]), (1, 97))
+		self.refused(self.use("summon", 556), "level")
+		self.refused(self.use("summon", 38), "notFound")
+		self.refused(self.use("reviveHero", 535), "notAllowed")
+		item[0] = 239
+		_, shown, do = self.house("fallen", 239)
+		self.assertEqual((shown[0]["count"], shown[0]["price"]), (1, {"resource": "gold", "amount": 1500}))
+		self.assertEqual(do("reviveHero", 535)[0]["count"], 0)
+		self.assertEqual((self.units(535), self.town["coins"], state["deadHeroes"]), (2, 98500, {}))
+		self.refused(self.use("reviveHero", 535), "notFound")
+
+	def test_time_machine(self):
+		mine = self.put(GOLD_MINE, 50, 50, [PEASANT], time=self.time, cp=2)
+		_, shown, do = self.house("time", 1463)
+		self.assertEqual([(packet["seconds"], packet["price"]["amount"], packet["owned"]) for packet in shown][:2], [(1800, 2, 0), (3600, 4, 0)])
+		self.refused(self.use("useTime", 1), "notFound")
+		self.refused(self.use("buyTime", 6), "notFound")
+		self.assertEqual(do("buyTime", 1)[1]["owned"], 1)
+		result = self.done(self.use("useTime", 1))
+		self.assertEqual(result["status"]["houses"]["time"][1]["owned"], 0)
+		self.assertEqual(mine[4], self.time - 3600)
+		changed = next(change["item"] for change in result["changes"] if change["item"]["kind"] == GOLD_MINE)
+		self.assertEqual(changed["ready"], self.time)
+
+	def test_themes(self):
+		self.assertEqual(self.open()["terrain"], "grass")
+		_, shown, do = self.house("themes", 373)
+		self.assertEqual([(theme["terrain"], theme["price"] is None) for theme in shown["list"]],
+			[("grass", True), ("desert", False), ("ice", False), ("mineral", False), ("jungle", False), ("clouds", False)])
+		self.assertEqual(do("theme", 2)["current"], 2)
+		do("theme", 0)
+		do("theme", 2)
+		self.assertEqual((self.save["playerInfo"]["cash"], self.town["skin"], self.open()["terrain"]), (80, "2", "ice"))
+		self.refused(self.use("theme", 3), "notFound")
+
+	def test_market_of_the_allies(self):
+		item, shown, do = self.house("allies", 266, si=[])
+		self.assertEqual((shown["resource"], shown["needed"], shown["price"]["amount"]), (None, 8, 2))
+		self.refused(self.use("hire", 266), "notAllowed")
+		do("goods", 1)
+		shown = do("hire", 266)
+		self.assertEqual((shown["resource"], shown["hired"], shown["amount"], shown["ready"]), ("wood", 1, 250, self.time + 86400))
+		self.refused(self.use("open", 266), "notReady")
+		self.time += 86400
+		shown = do("open", 266)
+		self.assertEqual((self.town["wood"], shown["hired"], shown["ready"], self.save["playerInfo"]["cash"]), (100250, 0, self.time + 86400, 98))
+
+	def test_allies_building(self):
+		self.save["playerInfo"]["cash"] = 27
+		item, shown, do = self.house("knights", 234, si=[])
+		self.assertEqual((shown["kind"], shown["needed"]), (576, 9))
+		self.refused(self.use("open", 234), "notReady")
+		for _ in range(9):
+			do("hire", 234)
+		self.refused(self.use("hire", 234), "full")
+		self.refused(self.use("open", 234), "population")
+		self.save["maps"][0]["items"] += [[WONDER, 55, 58, 0, 0, 0, [], {}]]
+		self.town["items"] += [[HOUSE, 41 + 3 * place, 42, 0, 0, 0, [], {}] for place in range(4)]
+		self.assertEqual(do("open", 234)["hired"], 0)
+		self.assertEqual((self.units(576), item[7], self.save["playerInfo"]["cash"]), (9, {"si": []}, 0))
+
+	def test_round_table(self):
+		item, shown, do = self.house("table", 389, time=self.time, si=[], sif={})
+		self.assertEqual((shown["needed"], shown["price"]["amount"]), (8, 0))
+		self.refused(self.use("open", 389), "notReady")
+		self.time += 86400
+		for _ in range(4):
+			do("hire", 389)
+		do("open", 389)
+		self.assertEqual((self.town["coins"], self.town["xp"], item[7]["si"], item[4]), (101000, 5000, [], self.time))
+		self.time += 86400
+		for _ in range(8):
+			do("hire", 389)
+		got = self.done(self.use("open", 389))["got"]
+		self.assertEqual((got[:2], got[2]["count"]), ([{"resource": "gold", "amount": 1000}, {"resource": "xp", "amount": 100}], 1))
+		self.assertIn(got[2]["kind"], (533, 534, 535, 550))
+
+	def test_recruitment(self):
+		item, shown, do = self.house("recruits", 387, si=[])
+		self.assertEqual([(prize["id"], prize["needed"], prize["open"]) for prize in shown["prizes"]][4:8], [(5, 2, True), (6, 3, True), (7, 3, True), (8, 4, False)])
+		self.assertTrue(shown["prizes"][0]["text"].startswith("Strike your foes"))
+		self.refused(self.use("recruit", 4), "notReady")
+		for _ in range(4):
+			do("hire", 387)
+		self.refused(self.use("hire", 387), "full")
+		self.refused(self.use("recruit", 8), "level")
+		shown = do("recruit", 4)
+		self.assertEqual((shown["hired"], len(shown["prizes"]), self.town["store"]["569"]), (2, 11, 2))
+		self.refused(self.use("recruit", 4), "notFound")
+
+	def test_great_church(self):
+		self.put(HOUSE, 50, 58)
+		item, shown, do = self.house("wonder", 470, si=["0"] * 3)
+		limit = self.open()["population"]["limit"]
+		self.refused(self.use("open", 470), "notReady")
+		do("hire", 470)
+		self.refused(self.use("hire", 470), "full")
+		result = self.done(self.use("open", 470))["status"]
+		self.assertEqual((result["population"]["limit"], result["houses"]["wonder"]["steps"], result["houses"]["wonder"]["hired"]), (limit + 10, 1, 0))
+		item[7]["si"] = []	# built again
+		self.assertEqual(do("hire", 470)["hired"], 1)
+
+	def test_dragon_riders(self):
+		self.town["level"] = 41
+		item, shown, do = self.house("riders", 1345)
+		self.assertEqual([(rider["kind"], rider["level"]) for rider in shown["list"]], [(822, 35), (823, 40), (824, 45)])
+		self.refused(self.use("chooseRider", 3), "level")
+		do("chooseRider", 2)
+		self.refused(self.use("chooseRider", 1), "notAllowed")
+		self.refused(self.use("takeRider"), "notReady")
+		for step in range(1, 7):
+			training = do("trainRider")["training"]
+			self.assertEqual((training["step"], training["ready"]), (step, self.time + 15 * 3600))
+			self.refused(self.use("trainRider"), "notReady")
+			self.time += 15 * 3600
+		self.refused(self.use("trainRider"), "notAllowed")
+		self.assertIsNone(do("takeRider")["training"])
+		self.assertEqual(self.units(823), 1)
+
+	def test_dragon_taming(self):
+		item, _, do = self.house("taming", 1346)
+		self.put(822, 55, 50), self.put(823, 56, 50), self.put(649, 57, 50)
+		def enter(*units):
+			return {"type": "enter", "units": [{"kind": kind, "x": x, "y": 50} for kind, x in units], "target": {"kind": 1346, "x": 60, "y": 50}}
+		self.refused(enter((822, 55), (823, 56)), "notAllowed")
+		self.done(enter((823, 56), (649, 57)))
+		self.assertEqual(self.open()["houses"]["taming"], {"rider": 823, "dragon": 649, "result": None})
+		self.refused(self.use("tame"), "notAllowed")
+		self.done({**self.on(1346, 60, 50, "leave"), "kind": 823})
+		self.done(enter((822, 55)))
+		self.assertEqual(self.open()["houses"]["taming"]["result"], 832)
+		self.assertEqual(do("tame"), {"rider": None, "dragon": None, "result": None})
+		self.assertEqual((self.units(832), self.units(649), item[6]), (1, 0, []))
+
+	def test_supreme_temple(self):
+		state = self.save["privateState"]
+		state["mana"], state["collectionsCompleted"] = 50, [23]
+		self.town["store"]["1410"] = 1
+		self.put(649, 55, 50)
+		_, shown, do = self.house("temple", 1394)
+		self.assertEqual([step["here"] for step in shown["steps"]], [True] * 7 + [False] * 4 + [True])
+		do("offer", 4)
+		self.assertEqual(state["mana"], 0)
+		self.refused(self.use("offer", 0), "notReady")
+		do("skipTemple")
+		self.assertEqual(self.save["playerInfo"]["cash"], 95)
+		self.refused(self.use("offer", 4), "notAllowed")
+		do("offer", 6)
+		self.assertEqual(self.units(649), 0)
+		self.time += 48 * 3600
+		self.refused(self.use("offer", 7), "notFound")
+		self.refused(self.use("takeSupreme"), "notReady")
+		do("offer", 11)
+		self.assertEqual(self.town["store"]["1410"], 1)
+		self.time += 48 * 3600
+		state["templeStep"] = list(range(12))
+		do("takeSupreme")
+		self.assertEqual((self.units(2003), "1410" in self.town["store"], state["templeStep"]), (1, False, []))
+
+	def test_darts(self):
+		games = [{"id": 1, "start_date": "2033-05-16 00:00:00", "items": [735, 849, 687, 683, 633, 774], "extra_item": 837},
+			{"id": 2, "start_date": "2033-05-23 00:00:00", "items": [], "extra_item": 0}]
+		with mock.patch.dict(get_game_config(), {"darts_items": games}):
+			darts = self.open()["darts"]
+			self.assertEqual((darts["prizes"], darts["extra"], darts["price"], darts["shot"]), (games[0]["items"], 837, None, []))
+			self.save["playerInfo"]["cash"] = 24 * 20
+			prizes = []
+			for balloon in range(25):
+				result = self.done(self.use("dart", balloon))
+				prizes += [reward["kind"] for reward in result["got"]]
+			self.assertEqual({kind: prizes.count(kind) for kind in prizes}, {735: 1, 849: 1, 687: 4, 683: 4, 633: 7, 774: 8, 837: 1})
+			self.assertEqual((self.save["playerInfo"]["cash"], result["status"]["darts"]["hasExtra"], len(result["status"]["darts"]["shot"])), (0, True, 25))
+			self.refused(self.use("dart", 3), "notAllowed")
+			self.time += 86400 * 7
+			self.assertIsNone(self.open()["darts"])
+
+	def test_rename(self):
+		status = self.done({"type": "rename", "name": "  Neues   Reich "})["status"]
+		self.assertEqual((status["towns"]["list"][0]["name"], self.save["playerInfo"]["map_names"][0]), ("Neues Reich", "Neues Reich"))
+		for name in ("", "   ", "x" * 31, "a\u0000b"):
+			self.refused({"type": "rename", "name": name}, "notAllowed")
+		self.assertEqual(self.post({"type": "rename", "name": 5}).status_code, 400)
 
 	def test_forge(self):
 		def use(do, number=0):

@@ -1,0 +1,122 @@
+/* Windows of houses.ts, friends.ts, dragons.ts and darts.ts */
+.ui-house { width: min(720px, 100%); }
+.ui-house-body { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-height: 0; overflow-y: auto; }
+.ui-house-body p, .ui-house-body h3, .ui-house-body h4 { text-align: center; }
+.ui-house-body h3 { font: 20px/24px var(--title); }
+.ui-house-body h4 { font: 15px/18px var(--title); }
+.ui-house-body .ui-foot { padding-top: 4px; }
+.ui-house-lead { font-size: 16px; }
+.ui-house-end { padding: 4px 30px; font-size: 14px; }
+.ui-house-time { font-variant-numeric: tabular-nums; }
+.ui-house-unit { position: relative; display: grid; place-items: center; width: 72px; height: 72px; margin: 0 auto; }
+.ui-house-unit > * { max-width: 100%; max-height: 100%; object-fit: contain; }
+.ui .ui-house > .ui-house-body > .ui-arrow { left: 14px; top: 50%; z-index: 1; }
+.ui .ui-house > .ui-house-body > .ui-arrow.ui-next { left: auto; right: 14px; }
+.ui-house-count { color: #fff; -webkit-text-stroke: 3px #000; paint-order: stroke fill; font: 17px/20px var(--title); }
+
+.ui-grave { position: relative; width: 190px; height: 178px; display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 12px; border-image: url("./original/info-small.webp") 60 60 60 60 fill / 26px stretch; }
+.ui-grave > strong { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 14px/18px var(--title); }
+.ui-grave .ui-house-count { position: absolute; right: 22px; top: 72px; }
+.ui-graves .ui-house-body { background: url("./original/graves.webp") center bottom / 100% auto no-repeat; }
+.ui-potions { font-size: 20px; }
+
+.ui-house-card { position: relative; border-image: url("./original/info-small.webp") 60 60 60 60 fill / 26px stretch; }
+:is(.ui-hero-picture, .ui-rider-picture, .ui-theme-picture, .ui-recruit-picture, .ui-wonder-picture) > img { display: block; width: 100%; height: 100%; object-fit: inherit; object-position: inherit; border-radius: inherit; }
+.ui-hero-list { display: flex; justify-content: center; gap: 8px; }
+.ui-hero-list > li { width: 150px; display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; }
+.ui-hero-list strong { font: 14px/17px var(--title); }
+.ui-hero { position: relative; width: 140px; height: 190px; display: grid; place-items: end center; }
+.ui-hero-picture { display: block; width: 140px; height: 190px; object-fit: contain; object-position: bottom; }
+.ui-hero-values { position: absolute; inset: auto 0 0; display: grid; grid-template-columns: auto auto; gap: 0 6px; padding: 6px; border-radius: 8px; background: #fff8e0ee; font-size: 12px; text-align: left; opacity: 0; pointer-events: none; }
+.ui-hero:is(:hover, :focus-visible) .ui-hero-values { opacity: 1; }
+.ui-hero-text { min-height: 48px; font-size: 12px; line-height: 16px; }
+
+.ui-packet { width: 200px; height: 226px; margin-top: 10px; display: grid; grid-template-columns: 1fr auto; align-items: center; align-content: space-between; gap: 2px 6px; padding: 20px 18px 14px; font-size: 14px; }
+.ui-packet > .ui-plaque, .ui-theme > .ui-plaque { position: absolute; left: 16px; right: 16px; top: -9px; font-weight: 400; }
+.ui-packet > img { grid-column: 1 / -1; width: 148px; height: 113px; margin: 0 auto; border-radius: 8px; }
+.ui-theme { width: 206px; height: 180px; margin-top: 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 12px 10px; }
+.ui-theme-picture { display: block; width: 174px; height: 112px; object-fit: cover; border-radius: 8px; }
+.ui-chosen { font: 14px/26px var(--title); color: #2f7a00; }
+
+.ui .ui-friends { gap: 4px 8px; }
+.ui-friends li { width: 76px; text-align: center; }
+.ui-friends img { display: block; width: 58px; height: 58px; margin: 0 auto; }
+.ui-recruit { position: relative; align-self: center; width: 479px; max-width: 100%; }
+.ui-recruit-picture { display: block; width: 100%; }
+.ui-recruit > .ui-house-unit { position: absolute; right: 14px; bottom: 10px; filter: drop-shadow(0 0 3px #fff); }
+.ui-recruit.ui-locked > .ui-recruit-picture { filter: grayscale(1) brightness(.7); }
+.ui-recruit > .ui-reason { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) scale(1.3); }
+.ui-recruit-text { font-size: 14px; }
+.ui-wonder-top, .ui-friends-top { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.ui-wonder-picture { flex: none; display: block; width: 280px; border-radius: 8px; }
+.ui-wonder-top > div { flex: 1; text-align: center; }
+.ui-stars img { width: 42px; }
+.ui-friends-top > p { flex: 1; }
+.ui-friends-top > .ui-house-unit { width: 110px; height: 110px; margin: 0; }
+.ui-paper { flex: none; min-width: 130px; padding: 8px 14px; border-radius: 10px; background: #fff; text-align: center; }
+.ui-paper dt { font: 13px/18px var(--title); }
+.ui-paper dd { font-size: 17px; }
+.ui-paper .ui-large { height: 32px; vertical-align: middle; }
+.ui-goods { width: 124px; height: 124px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 14px; }
+.ui-prizes { display: flex; justify-content: center; gap: 6px; }
+.ui-prizes li { width: 88px; display: grid; justify-items: center; align-content: end; padding: 4px; border-radius: 8px; background: #fff8; font-size: 13px; }
+.ui-prizes li.ui-here { background: #cdf07a; }
+.ui-prizes .ui-house-unit { width: 48px; height: 48px; }
+
+.ui-steps-bar { align-self: center; display: flex; align-items: center; gap: 10px; font: 14px/18px var(--title); }
+.ui-steps-back { display: block; width: 280px; height: 18px; border: 2px solid #5b3a12; border-radius: 9px; background: #cbb48a; overflow: hidden; }
+.ui-steps-fill { display: block; height: 100%; background: linear-gradient(#ffe45c, #e08a00); }
+.ui .ui-rider { display: grid; justify-items: center; gap: 2px; padding: 4px; border-radius: 10px; }
+.ui .ui-rider[aria-pressed="true"] { background: #ffe45c88; }
+.ui-rider-picture { display: block; width: 120px; height: 170px; object-fit: contain; }
+.ui-rider-dragons { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px; }
+.ui-rider-dragons .ui-house-unit { margin: 0; }
+.ui-rider-dragons .ui-house-unit { width: 48px; height: 48px; }
+.ui-rider-training { display: flex; align-items: center; justify-content: center; gap: 24px; }
+.ui-wait { display: grid; justify-items: center; gap: 4px; padding: 8px 14px; border-radius: 10px; background: #fff; }
+.ui-tame { display: flex; align-items: stretch; justify-content: space-between; gap: 8px; }
+.ui-tame-side, .ui-tame-middle { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 6px; }
+.ui-tame-side p, .ui-tame-middle p { font-size: 13px; }
+.ui-tame-unit { width: 130px; height: 130px; }
+.ui-silhouette { max-width: 150px; height: 160px; object-fit: contain; opacity: .55; }
+.ui-tame-gains { padding: 6px 10px; border-radius: 10px; background: #fff8; text-align: center; }
+.ui-temple-steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 6px; }
+.ui-temple-steps li { display: flex; flex-direction: column; align-items: center; justify-content: space-between; gap: 3px; padding: 6px 2px; border-radius: 8px; background: #fff8; text-align: center; font-size: 11px; line-height: 14px; }
+.ui-temple-steps li.ui-here { background: #cdf07a; }
+.ui-temple-steps .ui-house-unit { width: 54px; height: 54px; }
+.ui-temple-steps .ui-icon-tick { height: 24px; }
+.ui-temple-end { display: flex; align-items: center; justify-content: center; gap: 18px; }
+.ui-temple-end .ui-house-unit { margin: 0; }
+
+.ui-darts { width: min(720px, 100%); }
+.ui-darts-body { display: flex; flex-direction: column; gap: 6px; min-height: 0; overflow-y: auto; }
+.ui-darts-top { display: flex; gap: 14px; }
+.ui-darts-board { flex: 1; display: grid; grid-template-columns: repeat(5, 57px); grid-auto-rows: 63px; justify-content: space-evenly; padding: 8px; border: 6px solid #7a4a14; border-radius: 10px; background: #c98f4b; }
+.ui .ui-balloon { width: 57px; height: 63px; padding: 0; }
+.ui-balloon img { width: 100%; height: 100%; }
+.ui-throwing .ui-balloon:not(.ui-popped) { cursor: crosshair; }
+.ui-throwing .ui-balloon:not(.ui-popped):is(:hover, :focus-visible) { transform: scale(1.12); }
+.ui-balloon.ui-hit { animation: ui-hit .3s ease-in infinite alternate; }
+@keyframes ui-hit { to { transform: scale(1.3); opacity: .5; } }
+.ui-darts-side { flex: none; width: 210px; display: flex; flex-direction: column; align-items: center; gap: 10px; }
+.ui-darts-side .ui-paper { width: 100%; min-height: 170px; }
+.ui-darts-won { display: grid; justify-items: center; }
+.ui-darts-won .ui-thumb, .ui-darts-won img { max-width: 100px; max-height: 100px; }
+.ui-darts-play { display: flex; align-items: center; gap: 6px; }
+.ui-darts-play > img { height: 44px; }
+.ui-darts-prizes { display: flex; align-items: center; justify-content: center; gap: 6px; }
+.ui-dart-prize { position: relative; width: 82px; height: 104px; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 4px; background: #f3e28b; text-align: center; font-size: 10px; line-height: 12px; }
+.ui-dart-prize > :first-child { max-width: 74px; max-height: 74px; object-fit: contain; }
+.ui-dart-prize:not(.ui-here) > :first-child { filter: brightness(.55) saturate(.6); }
+.ui-dart-prize.ui-here::after { content: ""; position: absolute; right: -4px; bottom: 16px; width: 28px; height: 28px; background: url("./original/tick.webp") center / contain no-repeat; }
+.ui-dart-extra { outline: 3px solid #ff9d00; }
+.ui-darts-arrow { font-size: 26px; }
+
+.ui-rename input { width: 100%; padding: 6px 10px; border: 2px solid #7a4a14; border-radius: 8px; background: #fff; color: #111; font: 18px/24px var(--title); text-align: center; }
+.ui-empire button.ui-name { display: block; border: 0; color: inherit; pointer-events: auto; }
+.ui-empire button.ui-name:hover:not(:disabled) { filter: brightness(1.15); }
+
+@media (width < 640px) {
+	.ui-hero-list, .ui-tame, .ui-darts-top, .ui-friends-top, .ui-wonder-top { flex-wrap: wrap; }
+	.ui-darts-side { width: 100%; }
+}

@@ -198,3 +198,16 @@ counts all of them, those whose time in `back` is not over yet are used. The way
 - Waves: four, then a boss, five times, after that kamikazes from everywhere. While the boss lives there are only two more waves, from all sides. Enemies go to the relic and only
   fight others when they are attacked; a boss does not even do that, and it is slow.
 - `TAKES_LIVES` in arenas.py is off while the islands are tested: a battle costs no life. With it, a life is back after 3 hours.
+
+## Special buildings, darts, themes and names (`api/houses.py`, `api/house_orders.py`, `src/ui/houses.ts`, `friends.ts`, `dragons.ts`, `darts.ts`)
+
+`status.houses` has an entry for every special building that the player has, by the name in `Kind.window` (type `Houses`): `graveyard`, `altar`, `fallen` (dead heroes), `time`, `themes`,
+`recruits`, `wonder` (more population), `knights`, `allies`, `table`, `riders`, `taming`, `temple`. It is `{}` on an island. Command `house {do, id}`, see `HouseOrder` and `ORDERS`.
+
+- Friends are villagers here, for the price of the original (`worker_cost`), so some buildings cost nothing.
+- The platform game of the rider training (`SagaOTDC.swf`) is left out. A step is done like with the original button "Fast train".
+- `status.darts`: the 25 balloons of this week, or `null`. The prizes are mixed with the seed of the save, as in Flash.
+- `status.terrain`: the ground of the village, changed by the theme. `render/island.ts` draws it with piece 1 everywhere, as the original does.
+- Command `rename {name}`: 1 to 30 characters, the name of the town where the player is (`towns.list[].name`).
+
+Left out, because they need Facebook, a shop for real money or a server that is gone: first buy, super offer, viral and mobile gifts, tournaments, helping neighbours, news.

@@ -85,7 +85,7 @@ export interface Kind {
 	/** Trees and so on: a worker who is sent there brings `collect`, then it disappears. */
 	readonly harvest: boolean;
 	/** Opens a window of the user interface. */
-	readonly window: "market" | "unitStorage" | "dragons" | "monsters" | "mixer" | "spellbook" | "forge" | null;
+	readonly window: "market" | "unitStorage" | "dragons" | "monsters" | "mixer" | "spellbook" | "forge" | keyof Houses | null;
 }
 
 /** What goes on in a building of the player (or in a tree). Changes with the answers of the server. */
@@ -195,21 +195,80 @@ export interface Status {
 	readonly goals: readonly Goal[];
 	/** Reward for playing every day. today: index in days of the next one. ready: it can be claimed now. null: all were claimed */
 	readonly daily: { readonly days: readonly (readonly Reward[])[]; readonly today: number; readonly ready: boolean } | null;
-	/** null: there is no such building */
 	/** null: on an island */
 	readonly forge: Forge | null;
 	/** null: on an island */
 	readonly survival: Arenas | null;
+	/** Only of buildings that the player has */
+	readonly houses: Houses;
+	/** null: none this week, or on an island */
+	readonly darts: Darts | null;
+	/** Name of the pictures of the ground of the village, see `Island.terrain` */
+	readonly terrain: string;
+	/** null: there is no such building */
 	readonly dragons: Nest | null;
 	readonly monsters: Nest | null;
 	readonly quest: Quest | null;
 	/** The villages of the player. offer: the second one can be bought, from this level on, for one of the prices. null: nothing more to buy */
-	readonly towns: { readonly current: number; readonly list: readonly { readonly race: "humans" | "trolls"; readonly level: number }[];
+	readonly towns: { readonly current: number; readonly list: readonly { readonly race: "humans" | "trolls"; readonly level: number; readonly name: string }[];
 		readonly offer: { readonly level: number; readonly prices: readonly Price[] } | null };
 	/** learned: how often every known spell was used */
 	readonly magic: { readonly mana: number; readonly learned: Readonly<Record<string, number>> };
 	/** The player is on an island and not in the village, null: in the village */
 	readonly island: Island | null;
+}
+
+/** Friends who came to a building, they are villagers. price: for the next one, 0: nothing */
+interface Friends { readonly hired: number; readonly needed: number; readonly price: Price }
+
+/** What the windows of some buildings show, by the name in `Kind.window`. ready: when it can be done, null: now */
+export interface Houses {
+	/** Dead units come back for potions. more: what can be bought */
+	readonly graveyard?: { readonly potions: number; readonly more: { readonly amount: number; readonly price: Price }; readonly units: readonly { readonly kind: number; readonly count: number; readonly potions: number }[] };
+	readonly altar?: readonly { readonly kind: number; readonly text: string; readonly level: number; readonly price: Price }[];
+	/** Dead heroes */
+	readonly fallen?: readonly { readonly kind: number; readonly count: number; readonly price: Price }[];
+	/** Everything goes on as if `seconds` were over. */
+	readonly time?: readonly { readonly seconds: number; readonly price: Price; readonly owned: number }[];
+	/** price null: the player has it */
+	readonly themes?: { readonly current: number; readonly list: readonly { readonly id: number; readonly name: string; readonly terrain: string; readonly price: Price | null }[] };
+	/** Prizes for new friends. open: the level is high enough, or all before it were taken */
+	readonly recruits?: Friends & { readonly prizes: readonly { readonly id: number; readonly text: string; readonly picture: string; readonly kinds: readonly number[]; readonly needed: number; readonly level: number; readonly open: boolean }[] };
+	/** `each` more people for every step */
+	readonly wonder?: Friends & { readonly steps: number; readonly most: number; readonly each: number };
+	/** Every friend is one of these. */
+	readonly knights?: Friends & { readonly kind: number };
+	/** resource null: has to be chosen. amount: with those who are there, each: what one more brings */
+	readonly allies?: Friends & { readonly resource: Resource | null; readonly amount: number; readonly each: number; readonly ready: Time | null };
+	/** reward null: one of `heroes` */
+	readonly table?: Friends & { readonly ready: Time | null; readonly rewards: readonly { readonly needed: number; readonly reward: Extract<Reward, { amount: number }> | null }[]; readonly heroes: readonly number[] };
+	/** attack, life: what a dragon gets with this rider */
+	readonly riders?: { readonly list: readonly { readonly kind: number; readonly level: number; readonly attack: number; readonly life: number; readonly dragons: readonly number[] }[];
+		readonly training: { readonly kind: number; readonly step: number; readonly steps: number; readonly ready: Time | null; readonly skip: Price } | null };
+	/** Kinds of those inside, and what they become. null: missing, or they do not fit */
+	readonly taming?: { readonly rider: number | null; readonly dragon: number | null; readonly result: number | null };
+	/** here: a unit or the heart is there to be offered */
+	readonly temple?: { readonly kind: number; readonly steps: readonly { readonly offer: Extract<Reward, { amount: number }> | { readonly kind: number }; readonly done: boolean; readonly here: boolean }[];
+		readonly ready: Time | null; readonly skip: Price };
+}
+
+/** Balloons with one of `prizes` in each (shot: its index). extra: for who has all of them. price null: the next one is free */
+export interface Darts {
+	readonly prizes: readonly number[];
+	readonly extra: number;
+	readonly hasExtra: boolean;
+	readonly count: number;
+	readonly shot: readonly { readonly balloon: number; readonly prize: number }[];
+	readonly price: Price | null;
+	readonly until: Time | null;
+}
+
+/** An order for one of the Houses or the darts. id: a kind, or the number of something that is shown there */
+export interface HouseOrder {
+	readonly type: "house";
+	readonly do: "revive" | "buyPotions" | "summon" | "reviveHero" | "buyTime" | "useTime" | "theme" | "hire" | "open" | "goods" | "recruit"
+		| "chooseRider" | "trainRider" | "skipRider" | "takeRider" | "tame" | "offer" | "skipTemple" | "takeSupreme" | "dart";
+	readonly id: number;
 }
 
 /** A battle on an island of the world. Nothing in the village changes before `result`. */
@@ -584,6 +643,9 @@ export type Command =
 	/** activate: resource says how to pay. step: skip pays to do it before it is ready. take: what hatched goes to the storage. */
 	/** id: of a material or a prize */
 	| { readonly type: "forge"; readonly do: "buy" | "skip" | "take" | "prize" | "all"; readonly id: number }
+	| HouseOrder
+	/** Of the village where the player is */
+	| { readonly type: "rename"; readonly name: string }
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
 	/** Only on an island: a retreat. */
 	| { readonly type: "leaveIsland" }
@@ -702,6 +764,9 @@ export type Action =
 	| { readonly type: "finishPieces"; readonly collection: number; readonly buy: boolean }
 	/** id: of a material or a prize */
 	| { readonly type: "forge"; readonly do: "buy" | "skip" | "take" | "prize" | "all"; readonly id: number }
+	| HouseOrder
+	/** Of the village where the player is */
+	| { readonly type: "rename"; readonly name: string }
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
 	| { readonly type: "startMoving"; readonly id: number }	// a building
 	| { readonly type: "place"; readonly x: Tile; readonly y: Tile }	// moves the placement there
@@ -728,7 +793,7 @@ export type GameEvent =
 	/** Finished, their rewards are in the resources already. */
 	| { readonly type: "goals"; readonly goals: readonly Goal[] }
 	/** From packs, offers, nests, the daily reward and the treasure of a quest ("collect"). by: the action */
-	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "forge" | "claimDaily" | "collect" | "buyCollected" | "claimCollection" | "finishPieces"; readonly rewards: readonly Reward[] }
+	| { readonly type: "got"; readonly by: "buyPack" | "buyOffer" | "nest" | "forge" | "house" | "claimDaily" | "collect" | "buyCollected" | "claimCollection" | "finishPieces"; readonly rewards: readonly Reward[] }
 	/** `from` attacks: its picture is in Thing.animation. With a projectile, `seconds` until it arrives where the target is now. */
 	| { readonly type: "attack"; readonly from: Thing; readonly to: Thing; readonly projectile: string | null; readonly seconds: number }
 	/** The unit at a place of Thing.activity.inside shoots from the building. */

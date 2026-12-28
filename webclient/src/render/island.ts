@@ -19,7 +19,13 @@ async function load(url: string): Promise<Texture> {
 	return new Texture({ source: new ImageSource({ resource: bitmap, autoGenerateMipmaps: true }) });
 }
 
-export function createIslandGround(size: Tile, { terrain, ground }: Island) {
+/** Of a village: the same piece everywhere, Maps.addLandGraphic */
+export const villageGround = (terrain: string): Pick<Island, "terrain" | "ground"> => ({ terrain, ground: Array<number>(PIECES * PIECES).fill(1) });
+
+/** Config.BG_SKIN_COLORS: what is around a village */
+export const AROUND: Readonly<Record<string, number>> = { grass: 0x669c2c, desert: 0xeabc4c, ice: 0xdfecf2, mineral: 0x863814, jungle: 0x398a00, clouds: 0xffffff };
+
+export function createIslandGround(size: Tile, { terrain, ground }: Pick<Island, "terrain" | "ground">) {
 	const root = new Container(), plain = new Graphics(), side = size / PIECES, textures = new Map<number, Promise<Texture>>();
 	let destroyed = false;
 	root.addChild(plain);

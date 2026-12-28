@@ -1,7 +1,7 @@
 """Describes a village in the format of the web client, see webclient/API.md. Changes nothing."""
 from get_game_config import get_game_config, get_item_from_id
 
-from api import collections, daily, fights, forge, goals, magic, nests, packs, quests, rules, shelves, survival, towns, trophies
+from api import collections, daily, fights, forge, goals, houses, magic, nests, packs, quests, rules, shelves, survival, towns, trophies
 from api.rules import price
 from api.village import MARKET_RESET, MAX_QUEUE, MAX_TRADES
 
@@ -61,7 +61,7 @@ def named_kinds(status, items):
 	numbers = {int(number) for number in status["training"]} | {stored["kind"] for stored in status["storage"]}
 	if status["unitStorage"]:
 		numbers |= {stored["kind"] for stored in status["unitStorage"]["units"]}
-	numbers |= magic.kinds(status)
+	numbers |= magic.kinds(status) | houses.kinds(status)
 	if status["forge"]:
 		numbers |= {prize["kind"] for prize in status["forge"]["prizes"]}
 	if status["survival"]:
@@ -179,6 +179,9 @@ def status(village, counts=None):
 		"quest": quests.describe(village),
 		"forge": forge.describe_forge(village),
 		"survival": survival.describe_survival(village),
+		"houses": houses.describe_houses(village),
+		"darts": houses.describe_darts(village),
+		"terrain": houses.terrain(village),
 		"magic": magic.describe(village.save),
 		"towns": towns.describe(village),
 		"island": None,	# see islands.py

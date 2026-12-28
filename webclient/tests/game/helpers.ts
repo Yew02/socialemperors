@@ -36,7 +36,7 @@ export const TIME = 1000;	// of the server when the village was opened
 export const item = ([kind, x, y, orientation = 0, ready = null, own = true, activity = null, enemy = false]: Item): ItemData => ({ kind, x, y, orientation, ready, own, activity, enemy });
 export const village = (items: Item[], more: Partial<VillageData> = {}): VillageData => ({
 	time: TIME, player: { id: "1", name: "Player" }, readOnly: false, level: 7, xp: 50, levelStart: 20, nextLevel: 100, resources: RESOURCES,
-	population: { used: 1, limit: 10 }, training: {}, storage: [], unitStorage: null, landOffer: null, market: null, goals: [], daily: null, forge: null, survival: null, dragons: null, monsters: null, quest: null, towns: { current: 0, list: [{ race: "humans", level: 1 }], offer: null }, magic: { mana: 0, learned: {} }, island: null,
+	population: { used: 1, limit: 10 }, training: {}, storage: [], unitStorage: null, landOffer: null, market: null, goals: [], daily: null, forge: null, houses: {}, darts: null, terrain: "grass", survival: null, dragons: null, monsters: null, quest: null, towns: { current: 0, list: [{ race: "humans", level: 1, name: "" }], offer: null }, magic: { mana: 0, learned: {} }, island: null,
 	spellbook: { spells: [], ranks: [25, 50], manaPrices: [], manaAmount: 5 },
 	land: [{ x: 0, y: 0, width: 100, height: 100 }], items: items.map(item), kinds: KINDS, ...more,
 });

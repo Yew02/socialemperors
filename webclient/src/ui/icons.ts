@@ -2,6 +2,7 @@
 import attack from "./original/attack.webp";
 import bonus from "./original/bonus.webp";
 import cash from "./original/cash.webp";
+import dart from "./original/dart.webp";
 import done from "./original/done.webp";
 import food from "./original/food.webp";
 import gold from "./original/gold.webp";
@@ -57,7 +58,7 @@ import type { Resource, Reward } from "../game/types.ts";
 const PICTURES = {
 	news, expand, heart, discount, healing, gold, wood, stone, food, cash, attack, range, speed, timer, move, rotate, remove, tick, unit,
 	people, place, worker, store, upgrade, buildings, decorations, defense, army, storage, wonders, packs,
-	bonus, done, pointer, collect, mouse, pvp, quests, tourney, towns, sign, gift, quest, pieces,
+	bonus, dart, done, pointer, collect, mouse, pvp, quests, tourney, towns, sign, gift, quest, pieces,
 } satisfies Record<Resource, string> & Record<string, string>;
 
 export type Icon = keyof typeof PICTURES;

@@ -1,5 +1,5 @@
 // The top of the screen: what the player owns, the level, and the name of the village.
-import { element, setText } from "./dom.ts";
+import { button, element, setText } from "./dom.ts";
 import { texts } from "./texts.ts";
 import type { Resource, Status } from "../game/types.ts";
 
@@ -15,8 +15,9 @@ function createCounter(resource: Resource) {
 	return { resource, item, value, shown: null as number | null, timer: undefined as ReturnType<typeof setTimeout> | undefined };
 }
 
-export function createResourceBar(badge: HTMLElement) {
-	const name = element("strong", "ui-name"), level = element("span", "ui-number"), star = element("span", "ui-star", level);
+/** onRename: the player clicked on the name of the village. */
+export function createResourceBar(badge: HTMLElement, onRename: () => void, signal: AbortSignal) {
+	const name = button("ui-name", signal, onRename), level = element("span", "ui-number"), star = element("span", "ui-star", level);
 	const fill = element("span", "ui-fill"), experience = element("span", "ui-xp");
 	const progress = element("div", "ui-progress", fill, experience);
 	progress.setAttribute("role", "progressbar");
@@ -50,7 +51,9 @@ export function createResourceBar(badge: HTMLElement) {
 		},
 		show(status: Status) {
 			bar.hidden = status.island !== null;	// islands.ts has another one
-			setText(name, status.player?.name || texts.noName);
+			setText(name, status.towns.list[status.towns.current]?.name || status.player?.name || texts.noName);
+			name.disabled = status.readOnly;
+			name.dataset.tip = texts.house.rename;
 			name.title = name.textContent;
 			name.classList.toggle("ui-long", name.title.length > 13);
 			setText(level, texts.number(status.level));

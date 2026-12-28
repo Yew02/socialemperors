@@ -2,17 +2,7 @@ import { Graphics } from "pixi.js";
 import { corners, footprint, outside } from "./map.ts";
 import type { Rect, Thing, Tile } from "../game/types.ts";
 
-const FIELD = 5;	// tiles
 const SHADE = 0x10261a;
-
-export function createGround(size: Tile): Graphics {
-	const ground = new Graphics();
-	ground.poly(corners(0, 0, size, size)).fill(0x7fae45);
-	for (let x = 0; x < size; x += FIELD) for (let y = 0; y < size; y += FIELD) {
-		if ((x + y) % (FIELD * 2) === 0) ground.poly(corners(x, y, Math.min(x + FIELD, size), Math.min(y + FIELD, size))).fill(0x86b54b);
-	}
-	return ground;
-}
 
 export function drawFootprints(graphics: Graphics, things: Iterable<Thing>) {
 	graphics.clear();

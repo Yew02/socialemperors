@@ -189,6 +189,15 @@ PARTS = """
 	isle-plate	NewQuestIslandButtonMC without=lock,stars,enterQuestButton,mcLevelLock
 	isle-star	PopupLoadingQuestMC/star1 frame=2
 	isle-no-star	PopupLoadingQuestMC/star1 frame=1
+
+	balloon-1	PopupDartsMC/balloon01
+	balloon-2	PopupDartsMC/balloon02
+	balloon-3	PopupDartsMC/balloon04
+	balloon-4	PopupDartsMC/balloon05
+	dart		DartTargetMC frame=8
+	no-rider	PopupDragonTamingMC/siluetaheroe
+	no-dragon	PopupDragonTamingMC/siluetadragon
+	no-both		PopupDragonTamingMC/siluetadragonwithrider
 """
 # From an older version: the newer one has the packs in this place
 OLD_SWF = os.path.join(REPO, "assets", "flash", "SocialEmpires1.0.10sec.swf")
@@ -196,6 +205,8 @@ OLD_PARTS = {"tab-expand": "tab-expand	TabMC/icon frame=5"}
 # Pictures the Flash client loads: villagers at work, for the choice of the hours. They are small JPEGs already.
 FORGE_SWF = os.path.join(REPO, "assets", "externalized", "IslandForge", "island_progressbar.swf")
 FORGE_PARTS = {"forge-sword": "forge-sword	island_progressbar frame=10", "forge-done": "forge-done	island_progressbar frame=12"}
+TIME_SWF = os.path.join(REPO, "assets", "swf", "time_machine_thumb.swf")
+TIME_PARTS = {f"time-{n}": f"time-{n}	time_machine_thumb frame={n}" for n in range(1, 7)}
 
 PHOTOS = {f"{resource}-{n}.jpg": f"collect_{resource[0]}{n}.jpg" for resource in ("gold", "wood", "stone", "food") for n in range(4)}
 
@@ -209,6 +220,7 @@ LOADED = [
 	("dragons-none", "images_new/dragonNestInactive.jpg", 502),
 	("monsters-none", "images_new/monsterNestInactive.jpg", 502),
 	("forge-back", "externalized/IslandForge/bg.jpg", 760),
+	("graves", "externalized/popup_elements/popup_graveyard/graveyard_bg.png", 702),
 	*((f"forge-{number}", f"externalized/IslandForge/{number}.jpg", 90) for number in range(1, 7)),
 ]
 LOADED_QUALITY = 72
@@ -294,12 +306,12 @@ def fonts(raw):
 def main():
 	parts = [line.strip() for line in PARTS.splitlines() if line.strip()]
 	names = sys.argv[1:]
-	unknown = set(names) - {line.split()[0] for line in parts} - set(OLD_PARTS) - set(FORGE_PARTS) - {name for name, *_ in LOADED}
+	unknown = set(names) - {line.split()[0] for line in parts} - set(OLD_PARTS) - set(FORGE_PARTS) - set(TIME_PARTS) - {name for name, *_ in LOADED}
 	if unknown:
 		sys.exit("Not in PARTS: " + " ".join(sorted(unknown)))
 	os.makedirs(OUT, exist_ok=True)
 	with tempfile.TemporaryDirectory() as raw:
-		for swf, lines in ((SWF, parts), (OLD_SWF, OLD_PARTS.values()), (FORGE_SWF, FORGE_PARTS.values())):
+		for swf, lines in ((SWF, parts), (OLD_SWF, OLD_PARTS.values()), (FORGE_SWF, FORGE_PARTS.values()), (TIME_SWF, TIME_PARTS.values())):
 			lines = [line for line in lines if not names or line.split()[0] in names]
 			if lines:
 				pictures(raw, lines, swf)

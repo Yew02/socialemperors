@@ -129,6 +129,9 @@ const WRONG: [typeof LOADERS[number]["name"], unknown, string, unknown][] = [
 	["open", OPENED, "session", ""],
 	["open", OPENED, "village", []],
 	...([
+		["houses", null], ["houses.shop", {}], ["houses.graveyard", null], ["houses.graveyard.units.0.potions", "1"], ["houses.altar.0.price", null], ["houses.time.0.owned", null],
+		["houses.themes.list.0.price", undefined], ["houses.recruits.prizes.0.open", 1], ["houses.allies.resource", "mana"], ["houses.table.rewards.0.reward", undefined],
+		["houses.riders.training", undefined], ["houses.taming.result", undefined], ["houses.temple.steps.0.offer", null], ["darts", undefined], ["darts.shot.0.prize", null], ["terrain", null], ["towns.list.0.name", undefined],
 		["player", null], ["player.id", 5], ["player.name", undefined], ["readOnly", undefined], ["time", null],
 		...WRONG_STATUS,
 		["items", {}], ["items.1", [1, 1, 1, 0]],

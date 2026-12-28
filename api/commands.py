@@ -5,7 +5,7 @@ from constants import Constant
 from engine import add_mana, add_store_item, give_levelup_reward
 from get_game_config import get_game_config, get_item_from_id
 
-from api import arenas, arrivals, bonuses, buildings, describe, goals, islands, magic, rules, towns, units
+from api import arenas, arrivals, bonuses, buildings, describe, goals, house_orders, islands, magic, rules, towns, units
 from api.survival import ARENAS
 from api.orders import Refused, add, remove
 
@@ -46,6 +46,8 @@ _COMMANDS = {
 	"finishPieces": (bonuses.finish_pieces, {"id": int, "buy": bool}),
 	"buyTown": (towns.buy, {"resource": str}),
 	"forge": (bonuses.use_forge, {"do": str, "id": int}),
+	"house": (house_orders.use, {"do": str, "id": int}),
+	"rename": (house_orders.rename, {"name": str}),
 	"nest": (bonuses.nest, {"nest": str, "do": str}),
 	"buyMana": (magic.buy_mana, {"resource": str}),
 	"learnSpell": (magic.learn, {"id": int, "resource": str}),
@@ -59,6 +61,7 @@ _CHOICES = {
 	**{(name, "resource"): {"gold", "cash"} for name in ("buyTown", "buyMana", "learnSpell")},
 	("did", "watch"): set(goals.WATCH.values()),
 	("forge", "do"): {"buy", "skip", "take", "prize", "all"},
+	("house", "do"): set(house_orders.ORDERS),
 	("nest", "nest"): {"dragons", "monsters"},
 	("nest", "do"): {"activate", "step", "skip", "take"},
 }

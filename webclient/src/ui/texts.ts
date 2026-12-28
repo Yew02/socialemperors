@@ -284,6 +284,22 @@ export interface Texts {
 	readonly forgeHammer: string;
 	readonly forgeTake: string;
 	readonly forgeAll: string;
+	/** The windows of the buildings in houses.ts, friends.ts and dragons.ts, and the darts */
+	readonly house: Readonly<Record<"graveyard" | "noDead" | "potions" | "resurrect" | "altar" | "altarText" | "getHero" | "fallen" | "fallenText"
+		| "time" | "timeText" | "buy" | "use" | "cost" | "youHave" | "themes" | "unlock" | "apply" | "chosen"
+		| "recruits" | "recruitsNone" | "recruitsReady" | "recruitsWait" | "getReward" | "villager" | "friend" | "hireFriend"
+		| "wonder" | "wonderDone" | "knights" | "knightsText" | "callKnights" | "allies" | "alliesText" | "alliesChoose" | "earns" | "collectIn" | "collectNow" | "changeGoods"
+		| "table" | "tableText" | "tableRewards" | "hero" | "riders" | "chooseRider" | "ridersFit" | "train" | "getRider" | "trainText" | "recovered" | "recoverNow"
+		| "taming" | "putRider" | "putDragon" | "takeOut" | "ride" | "rideNeeds" | "rideReady" | "rideWrong" | "gains" | "obtain"
+		| "temple" | "templeText" | "templeDone" | "offer" | "sacrifice" | "nextStep" | "getDragon" | "offered" | "missing"
+		| "darts" | "dartsText" | "dartsThrow" | "dartsPlay" | "dartsFree" | "dartsExtra" | "dartsEnd" | "dartsNew" | "balloon" | "rename" | "ok", string>>;
+	readonly forwards: (duration: string) => string;
+	readonly recruitsNeeded: (count: string) => string;
+	readonly wonderText: (each: string, needed: string) => string;
+	readonly wonderSteps: (more: string, left: string) => string;
+	readonly accepts: (count: string) => string;
+	readonly riderGives: (attack: string, life: string) => string;
+	readonly sureToSacrifice: (name: string) => string;
 	readonly buyOne: string;
 	readonly keysLeft: (count: string) => string;
 	readonly gemsLeft: (count: string) => string;
@@ -676,6 +692,26 @@ export const zhTW: Texts = {
 	forgeHammer: "鍛造",
 	forgeTake: "領取",
 	forgeAll: "全部買下",
+	house: {
+		graveyard: "墓園", noDead: "沒有陣亡的單位！", potions: "復活藥水", resurrect: "復活", altar: "英雄祭壇", altarText: "這座建築可以召喚強大的英雄", getHero: "召喚英雄！",
+		fallen: "英雄墓園", fallenText: "這座建築可以復活你陣亡的英雄", time: "時光機", timeText: "使用後，村莊裡的一切都會往前推進！", buy: "購買", use: "使用", cost: "價格：", youHave: "擁有：",
+		themes: "主題選擇", unlock: "解鎖", apply: "套用", chosen: "使用中",
+		recruits: "招募獎勵", recruitsNone: "已經沒有招募獎勵了！", recruitsReady: "新兵都到齊了，領取獎勵吧！", recruitsWait: "需要更高的等級，或先領完前面的獎勵", getReward: "領取獎勵", villager: "村民", friend: "找一位朋友！", hireFriend: "招募！",
+		wonder: "大教堂", wonderDone: "做得好！人口上限已經提高到最大了！", knights: "盟友大廳", knightsText: "坐滿之後，盟友騎士就會加入你的軍隊！", callKnights: "召集騎士",
+		allies: "盟友市場", alliesText: "每多一位盟友，得到的資源就更多。工作完成後盟友會回家。", alliesChoose: "選擇盟友要帶來的資源", earns: "可得到：", collectIn: "剩餘時間：", collectNow: "收取", changeGoods: "更換資源",
+		table: "圓桌", tableText: "越多騎士前來，獎勵越好。", tableRewards: "獎勵表：", hero: "英雄",
+		riders: "龍騎士訓練", chooseRider: "選擇一位龍騎士", ridersFit: "這位騎士能駕馭的龍", train: "訓練", getRider: "領取騎士", trainText: "完成所有訓練就能得到龍騎士，讓你的龍更強！", recovered: "恢復時間", recoverNow: "立即恢復",
+		taming: "馴龍", putRider: "請讓一位騎士進入這座建築", putDragon: "請讓一條龍進入這座建築", takeOut: "帶出", ride: "騎上龍", rideNeeds: "騎士與龍都要進入這座建築，結合後的龍會更強。", rideReady: "點「騎上龍」，讓騎士騎到龍背上。", rideWrong: "這位騎士不能駕馭這條龍，請到騎士學院查看哪些龍適合他。", gains: "龍的提升：", obtain: "你將得到：",
+		temple: "至尊巴哈姆特神殿", templeText: "完成所有步驟就能喚醒至尊巴哈姆特！步驟可依任意順序進行，每一步需要 48 小時。", templeDone: "點按鈕領取至尊巴哈姆特！", offer: "獻上", sacrifice: "獻祭", nextStep: "下一步：", getDragon: "領取巨龍", offered: "已獻上", missing: "你還沒有",
+		darts: "每日飛鏢", dartsText: "射破氣球，贏得稀有獎品！", dartsThrow: "對準一個氣球，點一下射出飛鏢！", dartsPlay: "射飛鏢", dartsFree: "免費！", dartsExtra: "集滿所有單位就能得到額外獎品！", dartsEnd: "下週再來贏取新的獎品！", dartsNew: "新獎品：", balloon: "氣球", rename: "為你的帝國命名", ok: "確定",
+	},
+	forwards: duration => `前進 ${duration}`,
+	recruitsNeeded: count => `招募 ${count} 位新朋友，就能免費得到這個單位！`,
+	wonderText: (each, needed) => `每招募 ${needed} 位新朋友，人口上限就提高 ${each}！`,
+	wonderSteps: (more, left) => `人口上限已提高 ${more}，還能再提高 ${left}！`,
+	accepts: count => `${count} 位`,
+	riderGives: (attack, life) => `這位騎士讓你的龍增加 ${attack} 攻擊與 ${life} 生命！`,
+	sureToSacrifice: name => `確定要獻祭${name}嗎？`,
 	buyOne: "購買",
 	hallsLeft: count => `剩下 ${count} 座城鎮中心`,
 	keysLeft: count => `還有 ${count} 把鑰匙`,
@@ -1071,6 +1107,26 @@ export const en: Texts = {
 	forgeHammer: "Forge",
 	forgeTake: "Get",
 	forgeAll: "Buy Now",
+	house: {
+		graveyard: "Graveyard", noDead: "You have no dead units!", potions: "Available potions", resurrect: "Resurrect for", altar: "Altar of Heroes", altarText: "This building allows you to invoke powerful heroes", getHero: "Get Hero!",
+		fallen: "Heroes' Graveyard", fallenText: "This building allows you to revive your dead heroes", time: "Time Machine", timeText: "Click on a button below to move forwards in time!", buy: "Buy", use: "Use", cost: "Cost:", youHave: "You have:",
+		themes: "Theme Selector", unlock: "Unlock", apply: "Apply", chosen: "In use",
+		recruits: "Recruitment", recruitsNone: "Recruit has no prizes!", recruitsReady: "All your new recruits are ready! Get your reward!", recruitsWait: "Wait for a higher level, or recruit all the previous units!", getReward: "Get reward", villager: "Villager", friend: "Get a friend!", hireFriend: "Recruit!",
+		wonder: "Recruitment", wonderDone: "Nice job! You've already reached the maximum population limit increase!", knights: "Allies Building", knightsText: "Fill all positions, and the knights of your allies will join your army!", callKnights: "Call the knights",
+		allies: "Allies Market", alliesText: "Every filled position will give you more of the selected resource. Remember that workers go home when the job is done.", alliesChoose: "Select the resource that your allies bring", earns: "Earns:", collectIn: "Collect in:", collectNow: "Collect", changeGoods: "Change resource",
+		table: "Round Table", tableText: "The more knights come, the better the reward you'll obtain.", tableRewards: "Table of Rewards:", hero: "Hero",
+		riders: "Dragon Rider Training", chooseRider: "Select a Dragon Rider", ridersFit: "Dragons for this rider", train: "Train", getRider: "Get rider", trainText: "Complete all the steps of the training to get the Dragon Rider and be able to upgrade your Dragon!", recovered: "Recovered in", recoverNow: "Recover Now",
+		taming: "Dragon Taming", putRider: "Put a rider in this building", putDragon: "Put a dragon in this building", takeOut: "Take out", ride: "Ride the Dragon", rideNeeds: "To mount a dragon with a rider, you have to put both units into this building. You will obtain the dragon with more power.", rideReady: "Click on 'Ride the Dragon' to mount the dragon with the rider.", rideWrong: "Your rider cannot mount this dragon. Check in the Rider Academy which dragons are a good match for him.", gains: "Dragon gains:", obtain: "You will obtain:",
+		temple: "Supreme Bahamut Dragon Temple", templeText: "Complete all steps to unleash the Supreme Bahamut Dragon, in the order you wish. Each step takes 48h.", templeDone: "Click the button to get the Supreme Bahamut Dragon!!", offer: "Offering", sacrifice: "Sacrifice", nextStep: "Next Step in:", getDragon: "Get Dragon", offered: "Already offered!", missing: "You don't have it yet",
+		darts: "Darts", dartsText: "Pop the balloons and win amazing RARE prizes!", dartsThrow: "Point a balloon and click to throw the dart!", dartsPlay: "Play", dartsFree: "FREE!", dartsExtra: "Collect all units to get the Bonus Reward!", dartsEnd: "Come back next week for new prizes!", dartsNew: "New prizes in:", balloon: "Balloon", rename: "Name your empire", ok: "OK",
+	},
+	forwards: duration => `Forwards ${duration}`,
+	recruitsNeeded: count => count === "1" ? "Invite a NEW friend to get this unit for FREE!" : `Invite ${count} NEW friends to get this unit for FREE!`,
+	wonderText: (each, needed) => `Increase your population limit by ${each} each time you hire ${needed} new friends!`,
+	wonderSteps: (more, left) => `You have already increased your population limit by +${more}. Still can increase it by +${left}!`,
+	accepts: count => `${count} accepts`,
+	riderGives: (attack, life) => `This rider gives your dragon additional ${attack} attack and ${life} health!`,
+	sureToSacrifice: name => `Are you sure you want sacrifice the ${name}?`,
 	buyOne: "Buy",
 	hallsLeft: count => count === "1" ? "1 town hall left" : `${count} town halls left`,
 	keysLeft: count => count === "1" ? "1 key left" : `${count} keys left`,

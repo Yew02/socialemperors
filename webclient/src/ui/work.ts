@@ -1,5 +1,6 @@
 // What a building, a tree or a mine brings, and the villagers who work there.
 import { block, button, element, order, setText } from "./dom.ts";
+import { openWindow } from "./houses.ts";
 import { openForge } from "./forge.ts";
 import { openHelpers } from "./helpers.ts";
 import { openHours } from "./hours.ts";
@@ -124,6 +125,8 @@ export function windowPart({ game, id, thing, windows, signal }: PartContext): P
 			case "spellbook": openSpellbook(windows); break;
 			case "mixer": openMixer(windows, id); break;
 			case "dragons": case "monsters": openNest(windows, window); break;
+			case null: break;
+			default: openWindow(windows, window);
 		}
 	}, texts.open);
 	const state = element("p", "ui-ready");
@@ -134,7 +137,8 @@ export function windowPart({ game, id, thing, windows, signal }: PartContext): P
 			case "mixer": return thing().activity?.helpers ? null : thing().activity;
 			case "spellbook": return game.status.magic;
 			case null: return null;
-			default: return status[window];
+			case "market": case "unitStorage": case "forge": case "dragons": case "monsters": return status[window];
+			default: return status.houses[window];
 		}
 	}
 	return {

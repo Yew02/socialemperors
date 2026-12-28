@@ -7,7 +7,7 @@ from engine import (add_map_currency, building_activate, map_pop_unit_short, pla
 from constants import Constant
 from get_game_config import get_game_config, get_item_from_id
 
-from api import buildings, describe, drops, forge, quests, rules
+from api import buildings, describe, drops, forge, houses, quests, rules
 from api.orders import (Refused, add, are_neighbors, changed, check_price, check_unit, find, find_building, give, let_out, pay, places_near, ref_key,
 	remove)
 from api.village import MAX_QUEUE, item_ref
@@ -46,6 +46,9 @@ def enter(village, command):
 		return _mount(village, target, data, units)
 	if int(target[0]) == rules.NURSERY and len({*village.inside(target), *(int(item[0]) for item, _ in units)}) > 1:
 		raise Refused("notAllowed")	# two of the same kind
+	if int(target[0]) == Constant.ID_BUILDING_DRAGON_TAMING and None in houses.tamed([*village.inside(target), *(int(item[0]) for item, _ in units)])[:2] \
+			and len(village.inside(target)) + len(units) > 1:
+		raise Refused("notAllowed")	# two riders or two dragons
 	activity = describe.item_data(village, target, data)["activity"]
 	free = activity["capacity"] - len(activity["inside"]) if activity else rules.capacity(data)
 	if free <= 0:
