@@ -1258,7 +1258,7 @@ class ApiTest(unittest.TestCase):
 					goals._EVENTS[goal.type][1](goal, 1, *details)
 		self.assertTrue(types[True] <= {*goals._STATES, *goals._EVENTS})
 		self.assertIn("killed_enemy", types[True])
-		self.assertIn("attack_player", types[False])
+		self.assertIn("attack_player", types[True])
 
 	# fights -----------------------------------------------------------------------------------------------------------
 	def fight(self, killed=(), lost=()):
@@ -3017,6 +3017,152 @@ class ApiTest(unittest.TestCase):
 		player = self.create("Playground")
 		sessions.load_sandboxes()
 		self.assertTrue(self.play(player)["sandbox"])
+
+	def rival(self, soldiers=2, name="Rival"):
+		"""Another save with a town hall, a gold mine and soldiers"""
+		rival = sessions.new_village(name)
+		save = sessions.session(rival)
+		save["maps"][0].update(level=20, coins=4000, wood=1000, stone=100000, food=0, items=[[TOWN_HALL, 45, 45, 0, 0, 0, [], {}], [GOLD_MINE, 50, 50, 0, 0, 0, [], {}],
+			[TREE, 58, 58, 0, 0, 0, [], {}], *([SOLDIER, 40 + n, 55, 0, 0, 0, [], {}] for n in range(soldiers))])
+		sessions.save_session(rival)
+		return rival
+
+	def raid(self, rival, soldiers=5):
+		self.town["items"] = [item for item in self.town["items"] if item[0] != SOLDIER]
+		for n in range(soldiers):
+			self.put(SOLDIER, 40 + n, 50)
+		self.on_island({"type": "spy", "rival": rival})
+		return self.on_island({"type": "raid"})["village"]
+
+	def test_rivals(self):
+		rival = self.rival()
+		sandbox = self.create("Target", level=21)
+		self.put(SOLDIER, 40, 50)
+		overview = self.client.get("/web/api/rivals?player=" + self.player).json
+		rivals = {one["id"]: one for one in overview["rivals"]}
+		self.assertEqual(rivals[rival], {"id": rival, "name": "Rival", "level": 20, "type": "save", "shield": None})
+		self.assertEqual((rivals[sandbox]["type"], rivals["100000030"]["type"]), ("sandbox", "preset"))
+		self.assertNotIn(self.player, rivals)
+		self.assertEqual((overview["cost"], overview["level"], overview["shield"], overview["attacks"]), (50, 8, None, []))
+		self.assertEqual(overview["army"], [{"kind": SOLDIER, "count": 1}])
+
+	def test_spy(self):
+		rival = self.rival()
+		coins = self.town["coins"]
+		self.refused({"type": "raid"}, "notAllowed")
+		self.refused({"type": "spy", "rival": self.player}, "notFound")
+		village = self.on_island({"type": "spy", "rival": rival})["village"]
+		self.assertEqual(self.town["coins"], coins)
+		most = int(get_game_config()["globals"]["PVP_MAX_RESOURCES"]["21"]["g"])
+		self.assertEqual(village["spy"], {"id": rival, "name": "Rival", "level": 20, "resources": {"gold": 4000, "wood": 1000, "stone": min(most, 100000), "food": 0}, "cost": 50,
+			"home": 0, "shield": False, "army": 0})
+		self.assertFalse(any(item["own"] or item["enemy"] for item in village["items"]))
+		self.refused(self.on(TOWN_HALL, 45, 45, "sell"), "notAllowed")
+		found = self.on_island({"type": "spy", "rival": ""})["village"]["spy"]
+		self.assertNotIn(found["id"], (rival, self.player))
+		self.assertEqual(self.town["coins"], coins - 50)
+		self.refused({"type": "raid"}, "notAllowed")	# without an army
+		self.open()
+		self.town["coins"] = 10
+		self.written()
+		self.refused({"type": "spy", "rival": ""}, "notEnough", "gold")
+		self.town["level"] = 5
+		self.written()
+		self.refused({"type": "spy", "rival": rival}, "level")
+
+	def test_raid_won(self):
+		rival = self.rival()
+		other = sessions.session(rival)
+		items = copy.deepcopy(other["maps"][0]["items"])
+		self.save["privateState"]["shieldEndTime"] = self.time + 5000
+		before = copy.deepcopy(self.town)
+		honor = int(self.save["playerInfo"]["honor_points"])
+		village = self.raid(rival)
+		self.assertEqual(self.save["privateState"]["shieldEndTime"], 0)
+		island = village["island"]
+		self.assertEqual((island["goal"], island["enemies"], island["raid"]["seconds"], island["raid"]["level"]), ("raid", 2, 420, 20))
+		loot = {part["kind"]: part["resources"] for part in island["raid"]["loot"]}
+		self.assertEqual((loot[TOWN_HALL]["gold"], loot[GOLD_MINE]["gold"], loot[TOWN_HALL]["wood"]), (1000, 3000, 1000))
+		own, enemies = self.on_board(village["items"], own=True), self.on_board(village["items"], enemy=True)
+		self.assertEqual((len(own), len(enemies)), (5, 2))
+		buildings = self.on_board(village["items"], unit=False, enemy=True)
+		result = self.on_island({"type": "fight", "killed": enemies + buildings[:1], "lost": own[:4]})
+		self.assertIsNone(result["status"]["island"]["result"])
+		result = self.on_island({"type": "fight", "killed": buildings[1:], "lost": []})["status"]["island"]["result"]
+		stone = island["raid"]["total"]["stone"]
+		self.assertEqual(result["stolen"], {"resources": {"gold": 4000, "wood": 1000, "stone": stone, "food": 0}, "percent": 100, "practice": False})
+		self.assertEqual((result["won"], result["honor"], result["lost"], result["recovered"]), (True, 15, [{"kind": SOLDIER, "count": 2}], 2))
+		self.assertEqual((self.town["coins"] - before["coins"], self.town["stone"] - before["stone"]), (4000, stone))
+		self.assertEqual(sum(item[0] == SOLDIER for item in self.town["items"]), 3)
+		self.assertGreater(self.town["xp"], before["xp"])
+		self.assertEqual(int(self.save["playerInfo"]["honor_points"]), honor + 15)
+		self.assertEqual((self.save["privateState"]["attacksWon"], other["privateState"]["attacksLost"]), (1, 1))
+		# the other one
+		town = other["maps"][0]
+		self.assertEqual((town["items"], town["coins"], town["wood"], town["stone"]), (items, 0, 0, 100000 - stone))
+		self.assertEqual(storage.read_json(os.path.join("saves", rival + ".save.json")), json.loads(json.dumps(other)))
+		self.assertGreater(other["privateState"]["shieldEndTime"], 0)
+		attack = self.client.get("/web/api/rivals?player=" + rival).json["attacks"][0]
+		self.assertEqual((attack["name"], attack["level"], attack["won"], attack["lost"]["gold"]), ("Tester", 20, True, 4000))
+		self.refused({"type": "leaveIsland"}, "notAllowed")
+		other["privateState"]["shieldEndTime"] = self.time + 100
+		self.open()
+		self.refused({"type": "spy", "rival": rival}, "notReady")
+
+	def test_raid_lost(self):
+		rival = self.rival()
+		other = sessions.session(rival)
+		coins = self.town["coins"]
+		village = self.raid(rival)
+		own = self.on_board(village["items"], own=True)
+		result = self.on_island({"type": "fight", "killed": [], "lost": own})
+		self.assertIsNone(result["status"]["island"]["result"])	# the client tells what is damaged
+		mine = next(part for part in village["island"]["raid"]["loot"] if part["kind"] == GOLD_MINE)
+		hurt = {**{key: mine[key] for key in ("kind", "x", "y")}, "percent": 50}
+		result = self.on_island({"type": "endRaid", "hurt": [hurt, hurt, {**hurt, "x": 1, "percent": 100}]})["status"]["island"]["result"]
+		self.assertEqual((result["won"], result["honor"], result["stolen"]["resources"]["gold"], result["recovered"]), (False, 5, 1500, 3))
+		self.assertEqual((self.town["coins"], other["maps"][0]["coins"]), (coins + 1500, 2500))
+		self.assertEqual((self.save["privateState"]["attacksLost"], other["privateState"]["attacksWon"]), (1, 1))
+
+	def test_raid_left(self):
+		"""The window was closed: what was destroyed counts."""
+		rival = self.rival()
+		village = self.raid(rival)
+		mine = [ref for ref in self.on_board(village["items"], unit=False, enemy=True) if ref["kind"] == GOLD_MINE]
+		self.on_island({"type": "fight", "killed": mine, "lost": []})
+		self.assertEqual(sessions.session(rival)["maps"][0]["coins"], 4000)
+		self.open()
+		self.assertEqual(sessions.session(rival)["maps"][0]["coins"], 1000)
+
+	def test_raid_on_a_sandbox_and_on_arthur(self):
+		sandbox = self.create("Target", level=21)
+		for rival in (sandbox, "100000030"):
+			find = sessions.session if rival == sandbox else sessions.neighbor_save
+			before, coins = copy.deepcopy(find(rival)), self.town["coins"]
+			self.open()
+			village = self.raid(rival)
+			result = self.on_island({"type": "fight", "killed": self.on_board(village["items"], unit=False, enemy=True), "lost": []})["status"]["island"]["result"]
+			self.assertTrue(result["won"])
+			self.assertEqual(self.town["coins"] - coins, village["island"]["raid"]["total"]["gold"])
+			if rival == sandbox:
+				self.assertEqual(village["island"]["raid"]["total"], dict.fromkeys(("gold", "wood", "stone", "food"), 12500))
+			self.assertEqual(find(rival), before)
+
+	def test_raid_from_a_sandbox(self):
+		rival = self.rival()
+		before = copy.deepcopy(sessions.session(rival))
+		self.play(self.create("Playground", level=30))
+		self.put(SOLDIER, 56, 50)
+		self.written()
+		own = copy.deepcopy(self.save)
+		village = self.raid(rival, 5)
+		self.assertTrue(village["sandbox"])
+		result = self.on_island({"type": "fight", "killed": self.on_board(village["items"], unit=False, enemy=True), "lost": self.on_board(village["items"], own=True)})
+		result = result["status"]["island"]["result"]
+		self.assertEqual((result["won"], result["lost"], result["honor"], result["stolen"]["practice"]), (True, [], 0, True))
+		self.assertEqual(sessions.session(rival), before)
+		self.assertEqual(sum(item[0] == SOLDIER for item in self.town["items"]), 5)
+		self.assertEqual(self.save["playerInfo"], own["playerInfo"])
 
 	def test_create_refuses(self):
 		for body, status in (({"name": "x", "from": None, "sandbox": True}, 200), ({"name": "Kingdom", "from": self.player, "sandbox": False}, 400),

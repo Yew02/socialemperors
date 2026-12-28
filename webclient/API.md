@@ -58,6 +58,7 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | `castSpell` | `id` | Takes the mana and counts the use, `status.magic.learned`. What the spell does is calculated by the client |
 | `startIsland`, `leaveIsland` | see Islands | |
 | `visit`, `assist`, `answerHelper` | see Neighbors | |
+| `spy`, `raid`, `endRaid` | see Attacks on other villages | |
 | `skipGoal` | an active goal, price | the goal is finished |
 | `did` | an active goal with this `watch` | counts for it, otherwise nothing happens |
 | `buyPack`, `buyOffer` | price, level, how many are left | units go to the storage, `got` says what was in it |
@@ -182,7 +183,25 @@ honor are those of a new village. No other save is ever changed.
 
 In a sandbox every price is 0 and no level is needed; the resources are filled up after every command. `build` also takes units, `sell` removes units and
 trees, nobody has to help with a building, and up to 175 people can live there without houses. There are no goals, xp, daily bonus, packs, islands and
-visits. `setLevel {level}` is only possible there. The limits for the number of buildings are the normal ones.
+visits, and an attack from there is only practice. `setLevel {level}` is only possible there. The limits for the number of buildings are the normal ones.
+
+## Attacks on other villages (`api/pvp.py`, `src/game/raid.ts`, `src/ui/raids.ts`)
+
+Rivals are the other saves of this server, sandboxes and the villages that come with the game. Only the first village of a rival can be attacked, if it has a town hall.
+
+- `GET rivals?player=<id>&town=<number>`: `rivals` (`type`: `save`, `sandbox` or `preset`; `shield`: until when it can not be attacked), `cost` of a search in gold,
+  the `level` that is needed (8), the own `shield`, the `army` (everybody goes) and the last `attacks` on this village.
+- `spy {rival}` is answered like `startIsland`, with a `VillageData` that is `readOnly` and has `status.spy`. With an id it is free (the original has no list), with `""` it is a
+  search for somebody of about the same level and costs gold. After it only `spy` and `raid` are possible until `open`. `notReady`: the rival has a shield.
+- `raid` attacks that village, again answered like `startIsland`: `status.island` has the `goal` `raid` and `island.raid`: `seconds`, `total` and the part of it in every building
+  (`loot`). 75 % are in the buildings that make a resource (markets and the coliseum: gold), 25 % in the town halls, by life; all of it there if nothing makes the resource.
+  An attack ends the own shield.
+- `fight` as on an island. When every building with loot is destroyed the battle is won. `endRaid {hurt: [{kind, x, y, percent}]}` ends it otherwise: the time is over, nobody
+  is left, or the player gives up; `percent` is the damage of buildings that still stand, which counts for the loot as well. `open` during the battle ends it without `hurt`.
+- The end: `result.stolen: {resources, percent, practice}`, xp for the killed, 15 honor for a victory and 5 otherwise. Of the dead 95 % come back below level 10,
+  75 % up to 15 and 50 % from 16 on.
+- What the rival loses is only written for a `save`: the resources (no units, no buildings), an entry in its log and a shield for `shield_hours_after_attack_pvp` hours.
+  Sandboxes and villages of the game always have the most for their level and lose nothing. An attack from a sandbox is practice: nobody gets or loses anything.
 
 ## Towns
 
@@ -197,6 +216,7 @@ The Flash client has the same window (`PopupRaceSelector`), but its newer versio
 
 - Orc buildings (`ORC_BUILDINGS` in `api/rules.py`) are for sale in both towns, all the time. The config calls them human, and in the Flash client they are
   in the shop of the humans when the rotation chooses the orcs.
+- A lost attack on another village gives 5 honor, in the Flash client it can be more than for a victory.
 - `Kind.collect` is for one worker and one hour. What was really gained is the difference of the resources.
 - A farm without enough wood refuses with `notEnough`, the Flash client destroys the field.
 

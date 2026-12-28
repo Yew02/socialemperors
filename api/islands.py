@@ -138,13 +138,16 @@ def run(village, island, command):
 		raise Refused("notAllowed")
 	if command["type"] == "fight":
 		changes = island.fight(village, command)
-		if island.result is None and not isinstance(island, arenas.Arena) and not island._alive(own=True):
+		if island.result is None and island.needs_army and not island._alive(own=True):
 			island.finish(village.save, False)
 		return changes
 	if command["type"] == "collect":
 		return island.collect(village, command["item"])
 	if command["type"] == "survived" and isinstance(island, arenas.Arena):
 		island.survived(village, command["seconds"])
+		return []
+	if command["type"] == "endRaid" and hasattr(island, "end"):
+		island.end(village, command["hurt"])
 		return []
 	if command["type"] == "leaveIsland":
 		island.finish(village.save, False)

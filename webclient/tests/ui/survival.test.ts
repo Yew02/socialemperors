@@ -1,17 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest";
 import { fakeWorld, knight, setup, villager } from "./fakeWorld.ts";
-import type { Arenas, Island, StartIsland, Status } from "../../src/game/types.ts";
+import type { Arenas, Island, Status } from "../../src/game/types.ts";
 
 const later = Date.now() / 1000 + 5000;
 const survival: Arenas = { level: 5, text: "Protect it", lives: 3, back: [], price: { resource: "cash", amount: 3 }, arenas: [
 	{ id: "35", name: "Egypt", picture: "a.jpg", open: true, best: 61, prizes: [{ minutes: 5, kind: knight.id }] }, { id: "37", name: "Heaven", picture: "b.jpg", open: false, best: 0, prizes: [] }] };
 const island: Island = { id: "35", name: "Egypt", text: "", difficulty: 1, terrain: "desert", ground: [], start: { x: 9, y: 9 }, goal: "relic", enemies: 0, gold: 0, xp: 0, bosses: [], waves: [],
-	survival: { relic: { kind: 1, x: 5, y: 5 }, doors: [], waves: [] }, result: null };
+	survival: { relic: { kind: 1, x: 5, y: 5 }, doors: [], waves: [] }, raid: null, result: null };
 afterEach(() => { document.body.replaceChildren(); });
 
 function open(status: Partial<Status>) {
-	const onDepart = vi.fn<(order: StartIsland) => Promise<null>>(async () => null), onReturn = vi.fn<() => void>();
+	const onDepart = vi.fn<(order: any) => Promise<null>>(async () => null), onReturn = vi.fn<() => void>();
 	const page = setup({ onDepart, onReturn }), world = fakeWorld(status);
 	page.ui.attach(world);
 	page.ui.showMessage({ type: "loaded", seconds: 1, missing: [] });

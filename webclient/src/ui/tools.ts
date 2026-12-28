@@ -15,7 +15,7 @@ export interface ToolsOptions {
 	readonly land: () => void;
 	readonly collections: () => void;
 	readonly pieces: () => void;
-	readonly islands: () => void;
+	readonly islands: () => void; readonly raids: () => void;
 	readonly towns: () => void;
 	readonly sandbox: () => void;
 	/** Ends a battle on an island. */
@@ -119,7 +119,7 @@ export function createTools(windows: Windows, options: ToolsOptions, signal: Abo
 		}));
 	const quests = item("quests", texts.quests, options.islands);
 	const world = menu("world", texts.world, null,
-		later("tourney", texts.tourney), later("pvp", texts.pvp), quests, item("towns", texts.towns, options.towns), item("wonders", texts.sandbox.title, options.sandbox), expand);
+		later("tourney", texts.tourney), item("pvp", texts.pvp, options.raids), quests, item("towns", texts.towns, options.towns), item("wonders", texts.sandbox.title, options.sandbox), expand);
 	const count = element("span", "ui-gift-count");
 	const darts = item("dart", texts.house.darts, options.darts);
 	const gifts = menu("gift", texts.gifts, null,

@@ -26,17 +26,19 @@ def start(village, neighbor):
 	other = Village(copy.deepcopy(found), village.now)
 	helpable = [describe.item_ref(item) for item, data in other.items() if neighbors.can_be_helped(data) and other.is_own(item, data)]
 	left = neighbors.MOST_ASSISTS if neighbors.can_assist(village.save, neighbor, village.now) else 0
-	info = found["playerInfo"]
 	is_king = neighbor in {number for _, number in neighbors.KING_MAPS}
-	name = neighbors.KING if is_king else str(info["name"])
-	status = {**islands.status(other), "land": [], "helpers": [], "magic": magic.describe(village.save),
-		"visit": {"id": neighbor, "name": name, "home": village.number, "left": left, "buildings": helpable}}
-	# nobody does anything there: no enemies to fight, nothing to collect
+	name = neighbors.KING if is_king else str(found["playerInfo"]["name"])
+	status, there = look(village, other, visit={"id": neighbor, "name": name, "home": village.number, "left": left, "buildings": helpable})
+	village.note("visited", 1, neighbor)
+	return {"neighbor": neighbor, "status": status, "helped": []}, there
+
+def look(village, other, **more):
+	"""(status, VillageData) of another village. Nobody does anything there: no enemies to fight, nothing to collect"""
+	status = {**islands.status(other), "land": [], "helpers": [], "magic": magic.describe(village.save), "sandbox": village.sandbox, **more}
 	items = [{**describe.item_data(other, item, data), "ready": None, "own": False, "enemy": False, "activity": None} for item, data in other.items()]
 	kinds = describe.kinds({item["kind"] for item in items} | magic.kinds(status), other.race)
 	own = village.save["playerInfo"]
-	village.note("visited", 1, neighbor)
-	return {"neighbor": neighbor, "status": status, "helped": []}, {
+	return status, {
 		"player": {"id": str(own["pid"]), "name": str(own["name"])},
 		"readOnly": True,
 		**status,

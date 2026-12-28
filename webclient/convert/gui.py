@@ -183,6 +183,7 @@ PARTS = """
 	neighbor-page	MenuTabFriendsMC/shiftLeft
 	home		GuiMC/bgBar/returnHome
 	assist		CursorMC frame=15
+	raid		GuiPVPMC without=btnExit
 	select-specials	GuiMC/bgBar/btnSelectSpecials
 	tool-pointer	GuiMC/bgBar/normalMouse without=btnArrow
 	magic-book	PopupMagicMC/book/spellBook
@@ -219,6 +220,13 @@ PHOTOS = {f"{resource}-{n}.jpg": f"collect_{resource[0]}{n}.jpg" for resource in
 
 # Large ones that the Flash client loads as well: name, file, largest width
 LOADED = [
+	("raid-back", "externalized/popup_elements/popup_pvp/pvp_bg.png", 702),
+	("raid-shield", "externalized/popup_elements/popup_pvp/red_shield.png", 324),
+	("raid-frame", "externalized/popup_elements/popup_pvp/units_frame.png", 353),
+	("raid-end", "externalized/popup_elements/popup_end_battle/end_pvp_bg.jpg", 702),
+	("raid-dead", "externalized/popup_elements/popup_end_battle/bg_units_container.png", 644),
+	("raid-red", "externalized/PopupPVPFinished/red_flag.png", 234),
+	("raid-blue", "externalized/PopupPVPFinished/blue_flag.png", 234),
 	("pack-back", "externalized/UnitPacks/bg.jpg", 380),
 	("pack-frame", "externalized/UnitPacks/frame.png", None),
 	("mixer-back", "externalized/SoulMixer/SoulMixer-background.jpg", 760),
@@ -235,7 +243,8 @@ LOADED = [
 LOADED_QUALITY = 72
 
 # Where two shapes meet, JPEXS leaves a line that Flash does not show: the columns between these are drawn again.
-SEAMS = {"population": [(114, 128)], "level-title": [(481, 483), (590, 600)], "ribbon": [(144, 151), (180, 188)]}
+SEAMS = {"population": [(114, 128)], "level-title": [(481, 483), (590, 600)], "ribbon": [(144, 151), (180, 188)],
+	"raid": [(125, 129), (208, 212), (1352, 1358), (1374, 1378), (1387, 1391), (1435, 1439)]}
 
 def close_seams(picture, seams):
 	pixels = picture.load()

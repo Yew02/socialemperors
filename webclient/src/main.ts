@@ -5,7 +5,7 @@ import { createApi, NetError } from "./net/api.ts";
 import { createRenderer } from "./render/renderer.ts";
 import type { Renderer } from "./render/types.ts";
 import { createUi } from "./ui/ui.ts";
-import type { Command, CommandResult, StartIsland, StartVisit, VillageData, World } from "./game/types.ts";
+import type { Command, CommandResult, Start, VillageData, World } from "./game/types.ts";
 import type { Settings, Ui } from "./ui/types.ts";
 
 declare global { interface Window { game?: { world: World; renderer: Renderer } } }
@@ -72,7 +72,7 @@ async function start(ui: Ui) {
 }
 
 /** To an island or a neighbor. The answer: why it is not possible, or null */
-async function depart(order: StartIsland | StartVisit) {
+async function depart(order: Start) {
 	const begun = performance.now(), result = await api.depart(order);
 	if (!result.ok) return result.reason;
 	ui.showMessage({ type: "loading" });
@@ -87,8 +87,8 @@ function open(player: string) {
 	api.idle().then(() => api.open(player)).then(village => show(ui, village, begun)).catch(fail);
 }
 
-/** To a village of the same player, after an island or a visit the one from before. */
-function goHome(town = world?.status.visit?.home ?? world?.status.towns.current ?? 0) {
+/** To a village of the same player, after an island, a visit or a look at a rival the one from before. */
+function goHome(town = world?.status.visit?.home ?? world?.status.spy?.home ?? world?.status.towns.current ?? 0) {
 	const player = world?.status.player?.id, begun = performance.now();
 	sessionStorage.setItem(TOWN, String(town));
 	ui.showMessage({ type: "loading" });
@@ -107,6 +107,7 @@ const ui = createUi(root, {
 	loadCatalog: () => api.catalog(),
 	loadCollections: () => api.collections(),
 	loadIslands: () => api.islands(),
+	loadRivals: () => api.rivals(),
 	loadNeighbors: () => api.neighbors(),
 	onVisit: neighbor => depart({ type: "visit", neighbor }),
 	onDepart: depart,

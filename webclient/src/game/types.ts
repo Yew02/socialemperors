@@ -220,6 +220,8 @@ export interface Status {
 	readonly island: Island | null;
 	/** This is the village of a neighbor, null: of the player */
 	readonly visit: Visit | null;
+	/** Before an attack: nothing can be done there but `raid` or another `spy` */
+	readonly spy: Spy | null;
 	/** Who helped in this village and waits for an answer */
 	readonly helpers: readonly Helper[];
 	/** A village to try things out: nothing costs anything, there are no goals and no xp. */
@@ -305,7 +307,7 @@ export interface Island {
 	/** Where the army goes on land */
 	readonly start: { readonly x: Tile; readonly y: Tile };
 	/** What `enemies` counts: all units, only the town halls, or what has to be collected before the boss comes. boss: nothing is counted */
-	readonly goal: "enemies" | "halls" | "keys" | "gems" | "braziers" | "boss" | "relic";
+	readonly goal: "enemies" | "halls" | "keys" | "gems" | "braziers" | "boss" | "relic" | "raid";
 	/** How many are left. 0: the treasure can be collected, that wins. Without a treasure the battle is over then */
 	readonly enemies: number;
 	/** What the player will get */
@@ -322,12 +324,42 @@ export interface Island {
 		/** One after the other. seconds: until the next one. count: how many, of one of the kinds each. times: null: for ever */
 		readonly waves: readonly { readonly kinds: readonly number[]; readonly seconds: number; readonly count: number; readonly boss: boolean; readonly times: number | null }[];
 	} | null;
+	/** An attack on another village. seconds: then it is over. total: the most that can be stolen. loot: the part of each building */
+	readonly raid: { readonly level: number; readonly seconds: number; readonly total: Loot; readonly loot: readonly (ItemRef & { readonly resources: Loot })[] } | null;
 	/** The battle is over. lost: who does not come back, recovered: how many of the dead do, prizes: they are in the storage */
 	readonly result: { readonly won: boolean; readonly honor: number; readonly prizes: readonly { readonly kind: number; readonly count: number }[]; readonly lost: readonly { readonly kind: number; readonly count: number }[]; readonly recovered: number;
 		/** A material for the forge */
 		readonly found?: { readonly place: number; readonly name: string; readonly owned: number; readonly count: number };
+		/** After an attack. practice: from a sandbox, nobody wins or loses anything */
+		readonly stolen?: { readonly resources: Loot; readonly percent: number; readonly practice: boolean };
 		/** In an arena. best: longer than ever */
 		readonly survived?: { readonly seconds: number; readonly best: boolean } } | null;
+}
+
+export type Loot = Readonly<Record<"gold" | "food" | "wood" | "stone", number>>;
+
+/** The village of a rival, with what can be stolen there. home: the town of the player. cost: of the next search, in gold.
+ *  shield: the player has one that an attack ends. army: how many soldiers will go */
+export interface Spy {
+	readonly id: string; readonly name: string; readonly level: number; readonly resources: Loot; readonly cost: number;
+	readonly home: number; readonly shield: boolean; readonly army: number;
+}
+
+/** Whom the player can attack, the most similar level first */
+export interface Rivals {
+	/** type: another save, a sandbox, or a village that comes with the game. shield: until when nobody can attack it */
+	readonly rivals: readonly { readonly id: string; readonly name: string; readonly level: number; readonly type: "save" | "sandbox" | "preset"; readonly shield: Time | null }[];
+	/** Gold for a search */
+	readonly cost: number;
+	/** The player needs it */
+	readonly level: number;
+	/** Of the player, null: none */
+	readonly shield: Time | null;
+	/** Everybody goes. */
+	readonly army: readonly { readonly kind: number; readonly count: number }[];
+	/** On this village, the last one first. won: by the attacker */
+	readonly attacks: readonly { readonly name: string; readonly level: number; readonly time: Time; readonly won: boolean; readonly lost: Loot }[];
+	readonly kinds: Islands["kinds"];
 }
 
 /** The map of the world. x and y are pixels on its pages, a page is 723 wide. */
@@ -675,6 +707,8 @@ export type Command =
 	/** Only on an island: a retreat. */
 	| { readonly type: "leaveIsland" }
 	| { readonly type: "survived"; readonly seconds: number }
+	/** An attack without a victory. percent: what buildings lost that are still there */
+	| { readonly type: "endRaid"; readonly hurt: readonly (ItemRef & { readonly percent: number })[] }
 	| { readonly type: "buyLife" }
 	/** Only during a visit */
 	| { readonly type: "assist"; readonly item: ItemRef }
@@ -689,6 +723,11 @@ export type Command =
 export interface StartIsland { readonly type: "startIsland"; readonly island: string; readonly difficulty: number; readonly army: readonly { readonly kind: number; readonly count: number }[] }
 /** To the village of a neighbor, answered like StartIsland. Commands other than "assist" are refused there. */
 export interface StartVisit { readonly type: "visit"; readonly neighbor: string }
+/** To look at a rival, answered like StartIsland. rival: "" for a search, which costs gold */
+export interface StartSpy { readonly type: "spy"; readonly rival: string }
+/** Attacks the village that the player looks at. */
+export interface StartRaid { readonly type: "raid" }
+export type Start = StartIsland | StartVisit | StartSpy | StartRaid;
 export type IslandStart = { readonly ok: true; readonly time: Time; readonly village: VillageData } | Extract<CommandResult, { ok: false }>;
 
 export type Refusal =
@@ -855,6 +894,8 @@ export type GameEvent =
 	| { readonly type: "scene" }
 	/** World.survival has changed, at least every second. */
 	| { readonly type: "survival" }
+	/** World.raid has changed, at least every second. */
+	| { readonly type: "raid" }
 	/** Something of the player is attacked, at most every 30 seconds. */
 	| { readonly type: "alarm"; readonly x: Tile; readonly y: Tile }
 	| { readonly type: "selection" }
@@ -865,6 +906,18 @@ export type GameEvent =
 	| { readonly type: "placement" }
 	| { readonly type: "collected"; readonly thing: Thing; readonly gained: Price }
 	| { readonly type: "refused"; readonly reason: Refusal; readonly resource?: Resource };
+
+/** What has happened in an attack so far */
+export interface Raid {
+	/** Of the village */
+	readonly level: number;
+	/** Until it is over */
+	readonly seconds: number;
+	readonly stolen: Loot;
+	readonly left: Loot;
+	/** Damage of the buildings that have something */
+	readonly percent: number;
+}
 
 export interface Survival {
 	/** How long the relic is protected already */
@@ -899,6 +952,8 @@ export interface World {
 	readonly scene: Scene | null;
 	/** In a survival arena */
 	readonly survival: Survival | null;
+	/** In an attack on another village */
+	readonly raid: Raid | null;
 	/** Server clock, goes on between answers. */
 	time(): Time;
 	dispatch(action: Action): void;

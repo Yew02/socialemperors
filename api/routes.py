@@ -12,7 +12,7 @@ from daily_bonus import daily_bonus_process
 from engine import timestamp_now
 from get_game_config import config_refresh
 
-from api import arrivals, commands, control, describe, files, goals, islands, magic, neighbors, sandbox, towns, visits
+from api import arrivals, commands, control, describe, files, goals, islands, magic, neighbors, pvp, sandbox, towns, visits
 from api.village import Village
 
 MAX_BODY = 1024 * 1024
@@ -116,6 +116,12 @@ def all_neighbors():
 		save = _find_save(request.args.get("player", ""))
 		return _NO_VILLAGE if save is None else neighbors.overview(Village(save, timestamp_now(), number=towns.find(save, request.args.get("town"))))
 
+@web.route("/api/rivals")
+def all_rivals():
+	with storage.lock:
+		save = _find_save(request.args.get("player", ""))
+		return _NO_VILLAGE if save is None else pvp.overview(Village(save, timestamp_now(), number=towns.find(save, request.args.get("town"))))
+
 @web.route("/api/create", methods=["POST"])
 def create_village():
 	"""A sandbox, empty or as a copy, or a normal village out of a sandbox. No other village changes."""
@@ -161,6 +167,7 @@ def leave_island(player):
 	try:
 		if islands.abandon(session, save):
 			sessions.save_session(str(player))
+			pvp.tell(session.island)
 	except Exception:
 		_restore(save, before)
 		log.exception("[WEB] CRASH: end of a battle")
@@ -230,6 +237,12 @@ def _run(player, save, session, data):
 			return _run_visit(player, village, session, data)
 		if village.sandbox:
 			sandbox.check(data)
+		if data["type"] == "spy":
+			return _start_spy(player, village, session, data)
+		if data["type"] == "raid":
+			return _start_raid(player, village, session)
+		if session.spy is not None:
+			raise commands.Refused("notAllowed")
 		if data["type"] == "visit":
 			return _start_visit(player, village, session, data)
 		if data["type"] == "startIsland":
@@ -260,6 +273,24 @@ def _start_island(player, village, session, data):
 	log.info(f"[WEB] OK: [{village.save['playerInfo']['name']}] -> island {island.number}, {island.difficulty} stars")
 	return answer
 
+def _start_spy(player, village, session, data):
+	spy, there = pvp.spy(village, session.spy, data["rival"])
+	sessions.save_session(player)
+	session.spy = spy
+	return {"ok": True, "time": timestamp_now(), "village": there}
+
+def _start_raid(player, village, session):
+	if session.spy is None:
+		raise commands.Refused("notAllowed")
+	raid = pvp.start(village, session.spy)
+	if not village.sandbox:
+		goals.count(village)	# a finished one is told at the end
+	answer = {"ok": True, "time": timestamp_now(), "village": islands.describe_island(village, raid)}
+	sessions.save_session(player)
+	session.island, session.spy = raid, None
+	log.info(f"[WEB] OK: [{village.save['playerInfo']['name']}] -> attacks {raid.rival['name']}")
+	return answer
+
 def _start_visit(player, village, session, data):
 	visit, there = visits.start(village, data["neighbor"])
 	goals.count(village)	# a finished one is told at the next command
@@ -284,4 +315,5 @@ def _run_island(player, village, session, data):
 		sessions.save_session(player)
 		log.info(f"[WEB] OK: [{village.save['playerInfo']['name']}] -> end of island {island.number}, won: {island.result['won']}")
 	session.island = island
+	pvp.tell(island)
 	return {"ok": True, "time": timestamp_now(), **result}

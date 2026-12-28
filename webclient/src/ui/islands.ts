@@ -12,7 +12,7 @@ import type { Island, Islands, Kind, Refusal } from "../game/types.ts";
 
 const PAGE = 723, PAGES = 7;	// px of a page of the map
 const STARS = [1, 2, 3];
-const LEFT = { relic: () => "", enemies: texts.enemiesAlive, halls: texts.hallsLeft, keys: texts.keysLeft, gems: texts.gemsLeft, braziers: texts.braziersLeft };
+const LEFT = { relic: () => "", raid: () => "", enemies: texts.enemiesAlive, halls: texts.hallsLeft, keys: texts.keysLeft, gems: texts.gemsLeft, braziers: texts.braziersLeft };
 const FEW = 20;	// units, then the original asks whether the player is sure
 
 type Options = Pick<UiOptions, "loadIslands" | "onDepart" | "onReturn" | "look">;
@@ -237,13 +237,13 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 	windows.links.islands = () => open();
 	return {
 		panel, arena, open: () => open(),
-		retreat: () => windows.ask(texts.retreat, island()?.survival ? texts.leaveArena : texts.retreatText, () => windows.dispatch({ type: "leaveIsland" }), { valid: () => !!island() && !island()!.result }),
+		retreat: () => windows.ask(texts.retreat, island()?.survival ? texts.leaveArena : island()?.raid ? texts.raid.retreat : texts.retreatText, () => windows.dispatch({ type: "leaveIsland" }), { valid: () => !!island() && !island()!.result }),
 		/** Something of the status has changed. */
 		update() {
 			const now = island();
-			panel.hidden = !now || !!now.survival;
+			panel.hidden = !now || !!now.survival || !!now.raid;
 			arena.update();
-			if (!now) {
+			if (!now || now.raid) {	// see raids.ts
 				showed = "";
 				return;
 			}

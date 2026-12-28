@@ -38,6 +38,8 @@ def start(village, number, soldiers):
 	return Arena(village, number, strongest(soldiers))
 
 class Arena(Island):
+	needs_army = False
+
 	def __init__(self, village, number, soldiers):
 		super().__init__(village.save, number, 1, soldiers, village.number)
 		self.started = village.now

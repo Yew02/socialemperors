@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, expect, test, vi } from "vitest";
 import { EVIL, fakeWorld, knight, setup, villager } from "./fakeWorld.ts";
-import type { Island, Islands, Refusal, StartIsland, Status } from "../../src/game/types.ts";
+import type { Island, Islands, Refusal, Status } from "../../src/game/types.ts";
 
 const one = (part: Partial<Islands["islands"][number]>): Islands["islands"][number] =>
 	({ id: "6", name: "Trolls", x: 200, y: 300, stars: 0, locked: false, level: 0, playable: true, text: "Kill the trolls", gold: [100, 200, 300], team: null, ...part });
@@ -10,11 +10,11 @@ const DATA: Islands = {
 	forge: [one({ id: "55", name: "Rock", gold: [0, 0, 0] }), one({ id: "54", name: "Fortress", locked: true })],
 	army: [{ kind: knight.id, count: 25, limit: 0, god: false }, { kind: villager.id, count: 1, limit: 0, god: false }], kinds: {},
 };
-const island: Island = { id: "6", name: "Trolls", text: "", difficulty: 2, terrain: "desert", ground: [], start: { x: 9, y: 9 }, goal: "enemies", enemies: 3, gold: 50, xp: 70, bosses: [], waves: [], survival: null, result: null };
+const island: Island = { id: "6", name: "Trolls", text: "", difficulty: 2, terrain: "desert", ground: [], start: { x: 9, y: 9 }, goal: "enemies", enemies: 3, gold: 50, xp: 70, bosses: [], waves: [], survival: null, raid: null, result: null };
 afterEach(() => { document.body.replaceChildren(); });
 
 async function open(status: Partial<Status> = {}, loadIslands = async () => DATA) {
-	const onDepart = vi.fn<(order: StartIsland) => Promise<Refusal | null>>(async () => null), onReturn = vi.fn<() => void>(), look = vi.fn<(x: number, y: number) => void>();
+	const onDepart = vi.fn<(order: any) => Promise<Refusal | null>>(async () => null), onReturn = vi.fn<() => void>(), look = vi.fn<(x: number, y: number) => void>();
 	const page = setup({ loadIslands, onDepart, onReturn, look }), world = fakeWorld(status);
 	page.ui.attach(world);
 	page.ui.showMessage({ type: "loaded", seconds: 1, missing: [] });

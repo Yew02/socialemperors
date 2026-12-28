@@ -59,6 +59,9 @@ _COMMANDS = {
 	"leaveIsland": (None, {}),
 	"visit": (None, {"neighbor": str}),
 	"assist": (None, {"item": dict}),
+	"spy": (None, {"rival": str}),
+	"raid": (None, {}),
+	"endRaid": (None, {"hurt": list}),
 	"answerHelper": (visits.answer, {"id": str, "accept": bool}),
 	"survived": (None, {"seconds": int}),
 	"buyLife": (arenas.buy_life, {}),
@@ -103,7 +106,7 @@ def check_format(command):
 		elif expected is dict:
 			_check_ref(command[name])
 		elif expected is list:
-			if len(command[name]) > MAX_ITEMS or not command[name] and command["type"] != "fight" and command.get("island") not in ARENAS:
+			if len(command[name]) > MAX_ITEMS or not command[name] and command["type"] not in ("fight", "endRaid") and command.get("island") not in ARENAS:
 				raise ValueError(f"wrong number of {name}")
 			for entry in command[name]:
 				if name == "army":
@@ -111,6 +114,8 @@ def check_format(command):
 					continue
 				if name == "moves":
 					_check(entry, {"item": dict, "x": int, "y": int, "orientation": int})
+				if name == "hurt":
+					_check(entry, {"percent": int})
 				_check_ref(entry["item"] if name == "moves" else entry)
 	if command["type"] == "fight" and not command["killed"] and not command["lost"]:
 		raise ValueError("nobody died")
@@ -195,7 +200,7 @@ def run_island(village, island, command):
 	if is_magic:
 		island.status = islands.status(village)
 	finished, levels, status = [], [], island.status
-	if island.result is not None and not was_over:
+	if island.result is not None and not was_over and not village.sandbox:
 		finished, _ = goals.update(village)
 		levels = _level_up(village)
 		status = island.status = islands.status(village)

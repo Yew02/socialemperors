@@ -230,6 +230,9 @@ export interface Texts {
 	readonly isleLocked: string;
 	readonly islandsError: string;
 	readonly towns: string;
+	readonly raid: Readonly<Record<"title" | "army" | "rivals" | "log" | "choose" | "look" | "search" | "next" | "attack" | "rules" | "practice" | "ownShield" | "hasShield" | "nobody" | "noAttacks"
+		| "wasWon" | "wasLost" | "error" | "toSteal" | "stolen" | "time" | "endsShield" | "retreat" | "end" | "defender" | "attacker" | "lost" | "nothingWon", string>>
+		& { readonly types: Readonly<Record<"save" | "sandbox" | "preset", string>>; readonly damage: (percent: string) => string };
 	readonly sandbox: Readonly<Record<"title" | "here" | "tag" | "unlimited" | "intro" | "rules" | "fresh" | "empty" | "emptyHint" | "copy" | "copyHint" | "keep" | "keepHint" | "other" | "otherHint" | "name" | "nameRule" | "levelRule" | "setLevel" | "create" | "failed" | "find", string>>;
 	readonly selectTown: string;
 	readonly races: Readonly<Record<"humans" | "trolls", string>>;
@@ -663,6 +666,14 @@ export const zhTW: Texts = {
 	isleLocked: "你還沒有解鎖這個任務！",
 	islandsError: "無法載入任務島。",
 	towns: "帝國",
+	raid: {
+		title: "玩家對戰", army: "你的軍隊", rivals: "選擇對手", log: "攻擊紀錄", choose: "選擇對手", look: "偵察", search: "搜尋敵人", next: "下一個", attack: "攻擊",
+		rules: "全軍出動，限時 7 分鐘。摧毀生產建築和城鎮中心就能搶走資源。", practice: "從沙盒出擊只是練習，雙方都不會得到或失去任何東西。",
+		ownShield: "你有護盾，發動攻擊就會解除。", hasShield: "護盾保護中", nobody: "沒有可以攻擊的對手。", noAttacks: "還沒有人攻擊過你。",
+		wasWon: "你守住了。", wasLost: "你被打敗了。", error: "無法載入對手。", toSteal: "可以搶走的資源", stolen: "搶到的資源", time: "時間",
+		endsShield: "發動攻擊會解除你的護盾，確定嗎？", retreat: "確定要投降嗎？已經搶到的資源會保留。", end: "戰鬥結束", defender: "防守方", attacker: "進攻方", lost: "你輸了！",
+		nothingWon: "這是練習，雙方都沒有得到或失去任何東西。", types: { save: "你的存檔", sandbox: "沙盒", preset: "內建村莊" }, damage: percent => `破壞 ${percent}%`,
+	},
 	sandbox: {
 		title: "沙盒", here: "你在沙盒裡", tag: "沙盒", unlimited: "∞",
 		intro: "沙盒是另外存放的村莊，建造不花資源，單位可以直接放置。",
@@ -1112,6 +1123,14 @@ export const en: Texts = {
 	isleLocked: "You have not unlocked this mission yet!",
 	islandsError: "The islands could not be loaded.",
 	towns: "Towns",
+	raid: {
+		title: "Player vs Player", army: "Your army", rivals: "Choose a rival", log: "Attack log", choose: "Choose rival", look: "Spy", search: "Search enemy", next: "Find next", attack: "Attack",
+		rules: "The whole army goes, for 7 minutes. Destroy town halls and the buildings that make resources to steal them.", practice: "An attack from a sandbox is only practice: nobody wins or loses anything.",
+		ownShield: "You have a shield. An attack ends it.", hasShield: "Has a shield", nobody: "There is nobody to attack.", noAttacks: "Nobody has attacked you yet.",
+		wasWon: "You defended your village.", wasLost: "You were defeated.", error: "The rivals could not be loaded.", toSteal: "What you can steal", stolen: "Stolen resources", time: "Time",
+		endsShield: "Your shield ends if you attack. Are you sure?", retreat: "Are you sure you want to surrender? You keep what you have stolen.", end: "End PvP battle", defender: "Defender", attacker: "Attacker", lost: "You lose!",
+		nothingWon: "This was practice: nobody has won or lost anything.", types: { save: "Your save", sandbox: "Sandbox", preset: "Village of the game" }, damage: percent => `Damage ${percent}%`,
+	},
 	sandbox: {
 		title: "Sandbox", here: "You are in a sandbox", tag: "Sandbox", unlimited: "∞",
 		intro: "A sandbox is a separate village: building costs nothing, and units are placed directly.",

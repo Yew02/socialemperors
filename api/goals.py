@@ -111,6 +111,8 @@ _EVENTS = {	# type of the goal -> (event, steps)
 	"market_trade": ("traded", lambda goal, amount, resource: abs(amount) if resource == goal.params["cost_type"] and (amount < 0) == goal.sells else 0),
 	"help_friend_id": ("visited", lambda goal, amount, neighbor: amount if int(neighbor) in goal.kinds else 0),
 	"assist_neighbour_buildings": ("helped", _always),
+	"attack_player": ("raided", _always),
+	"assaults_won": ("raidWon", _always),
 	"complete_quest": ("island", lambda goal, amount, island, difficulty: amount if island in goal.kinds and difficulty >= int(goal.params["difficulty"]) else 0),
 	**{kind: (watch, _always) for kind, watch in WATCH.items()},
 }

@@ -13,6 +13,7 @@ import "./islands.css";
 import "./survival.css";
 import "./neighbors.css";
 import "./sandbox.css";
+import "./raids.css";
 import { createDeveloperPanel, decimals } from "./developer.ts";
 import { createDialogs } from "./dialog.ts";
 import { openCash } from "./cash.ts";
@@ -31,6 +32,7 @@ import { choosePlayer } from "./players.ts";
 import { openRename, openTowns } from "./towns.ts";
 import { createIslands } from "./islands.ts";
 import { createQuest } from "./quest.ts";
+import { createRaids } from "./raids.ts";
 import { createResourceBar } from "./resources.ts";
 import { openRewards } from "./rewards.ts";
 import { openSandbox } from "./sandbox.ts";
@@ -122,14 +124,15 @@ export const createUi: CreateUi = (parent, options) => {
 	const notices = createNotices(dialogs, over, options.onReload);
 	const collections = createCollections(windows, async () => options.loadCollections(), () => openUnits(windows));
 	const pieces = createPieces(windows, async () => options.loadCollections());
-	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, islands: () => islands.open(), retreat: () => islands.retreat(), build: () => shop.open(), storage: () => shop.openStorage(), darts: () => openDarts(windows), land: () => openLand(windows), towns: () => openTowns(windows, options.onTravel), sandbox: () => openSandbox(windows, dialogs, options) }, signal);
+	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, islands: () => islands.open(), raids: () => raids.open(), retreat: () => islands.retreat(), build: () => shop.open(), storage: () => shop.openStorage(), darts: () => openDarts(windows), land: () => openLand(windows), towns: () => openTowns(windows, options.onTravel), sandbox: () => openSandbox(windows, dialogs, options) }, signal);
 	const quest = createQuest(windows, options, signal);
 	const islands = createIslands(windows, options, reason => notices.refuse(reason), signal);
-	resources.bar.after(islands.panel, islands.arena.panel);
+	const raids = createRaids(windows, options, reason => notices.refuse(reason), signal);
+	resources.bar.after(islands.panel, islands.arena.panel, raids.panel, raids.watched);
 	// The scroll at the bottom
 	const allies = createNeighbors(windows, options, text => notices.say(text), reason => notices.refuse(reason), signal);
 	resources.bar.after(allies.left);
-	const dock = element("div", "ui-dock", allies.panel, allies.home, selection.panel, placement.panel, tools.root, quest.root);
+	const dock = element("div", "ui-dock", allies.panel, allies.home, selection.panel, placement.panel, tools.root, quest.root, raids.choices);
 	dock.hidden = true;
 	bottom.append(status, notices.box, dock);
 
@@ -172,11 +175,14 @@ export const createUi: CreateUi = (parent, options) => {
 		const { status } = game;
 		showResources(game);
 		dock.hidden = false;
-		badge.hidden = !status.readOnly || !!status.visit;
+		badge.hidden = !status.readOnly || !!status.visit || !!status.spy;
+		// StateSpy: nothing of the own village
+		if (status.spy) resources.bar.hidden = true;
 		goals.update();
 		magic.update();
 		quest.update();
 		islands.update();
+		raids.update();
 	}
 	/** The lower part of the screen. */
 	function showBottom(game: World) {
@@ -203,6 +209,7 @@ export const createUi: CreateUi = (parent, options) => {
 			return;
 		}
 		if (event.type === "survival") return islands.arena.update();
+		if (event.type === "raid") return raids.updateBattle();
 		if (event.type === "alarm") return game.status.island ? undefined : quest.alarm(event.x, event.y);
 		if (event.type === "cast") return magic.cast(event.spell);
 		if (event.type === "tool") magic.update();
@@ -253,7 +260,7 @@ export const createUi: CreateUi = (parent, options) => {
 	let loaded = false, offered: World | null = null;
 	/** Once for every village, after it was loaded. */
 	function offerDaily() {
-		if (!loaded || !world || world.status.island || world.status.visit || offered === world) return;
+		if (!loaded || !world || world.status.island || world.status.visit || world.status.spy || offered === world) return;
 		offered = world;
 		news.add(() => openDaily(windows));
 		news.add(quest.introduce);

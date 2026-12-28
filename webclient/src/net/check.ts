@@ -1,5 +1,5 @@
 // Checks what the server sends, so that wrong data gives a clear message instead of a crash somewhere else.
-import type { Catalog, CatalogEntry, Collections, CommandResult, Houses, IslandStart, Islands, ItemData, Kind, Neighbors, Refusal, Resource, Reward, Status, VillageData, Watch, ShopFact } from "../game/types.ts";
+import type { Catalog, CatalogEntry, Collections, CommandResult, Houses, IslandStart, Islands, ItemData, Kind, Neighbors, Rivals, Refusal, Resource, Reward, Status, VillageData, Watch, ShopFact } from "../game/types.ts";
 import type { AtlasData } from "../render/types.ts";
 import type { Created, Player } from "./types.ts";
 
@@ -225,11 +225,13 @@ function checkBosses(quest: Record<string, unknown>, field: string) {
 	});
 }
 
+const checkLoot = numbersIn(["gold", "food", "wood", "stone"]);
+
 function checkIsland(island: unknown, field: string) {
 	if (!isObject(island)) wrong(field, "an object");
 	checkTexts(island, field, ["id", "name", "text", "terrain"]);
 	checkNumbers(island, field, ["difficulty", "enemies", "gold", "xp"]);
-	if (!isOneOf(["enemies", "halls", "keys", "gems", "braziers", "boss", "relic"], island.goal)) wrong(`${field}.goal`, "a goal");
+	if (!isOneOf(["enemies", "halls", "keys", "gems", "braziers", "boss", "relic", "raid"], island.goal)) wrong(`${field}.goal`, "a goal");
 	checkBosses(island, field);
 	checkList(island.ground, `${field}.ground`, checkNumber);
 	numbersIn(["x", "y"])(island.start, `${field}.start`);
@@ -246,12 +248,28 @@ function checkIsland(island: unknown, field: string) {
 			checkList(wave.kinds, `${place}.kinds`, checkNumber);
 		});
 	}
+	if (island.raid !== null) {
+		const raid = island.raid, name = `${field}.raid`;
+		if (!isObject(raid)) wrong(name, "an object or null");
+		checkNumbers(raid, name, ["level", "seconds"]);
+		checkLoot(raid.total, `${name}.total`);
+		checkList(raid.loot, `${name}.loot`, (part, place) => {
+			numbersIn(["kind", "x", "y"])(part, place);
+			checkLoot((part as { resources?: unknown }).resources, `${place}.resources`);
+		});
+	}
 	if (island.result === null) return;
 	const result = island.result, name = `${field}.result`;
 	if (!isObject(result)) wrong(name, "an object or null");
 	checkFlags(result, name, ["won"]);
 	checkNumbers(result, name, ["honor", "recovered"]);
 	for (const list of ["lost", "prizes"]) checkList(result[list], `${name}.${list}`, numbersIn(["kind", "count"]));
+	if (result.stolen !== undefined) {
+		if (!isObject(result.stolen)) wrong(`${name}.stolen`, "an object");
+		checkLoot(result.stolen.resources, `${name}.stolen.resources`);
+		checkNumbers(result.stolen, `${name}.stolen`, ["percent"]);
+		checkFlags(result.stolen, `${name}.stolen`, ["practice"]);
+	}
 	if (result.survived !== undefined) {
 		if (!isObject(result.survived)) wrong(`${name}.survived`, "an object");
 		checkNumbers(result.survived, `${name}.survived`, ["seconds"]);
@@ -526,6 +544,13 @@ function checkStatus(status: Fields, path: string) {
 		checkTexts(status.visit, `${prefix}visit`, ["id", "name"]);
 		checkNumbers(status.visit, `${prefix}visit`, ["home", "left"]);
 		checkList(status.visit.buildings, `${prefix}visit.buildings`, checkRef);
+	}
+	if (status.spy !== null) {
+		if (!isObject(status.spy)) wrong(`${prefix}spy`, "an object");
+		checkTexts(status.spy, `${prefix}spy`, ["id", "name"]);
+		checkNumbers(status.spy, `${prefix}spy`, ["level", "cost", "home", "army"]);
+		checkFlags(status.spy, `${prefix}spy`, ["shield"]);
+		checkLoot(status.spy.resources, `${prefix}spy.resources`);
 	}
 	checkFlags(status, path, ["sandbox"]);
 	checkList(status.helpers, `${prefix}helpers`, (helper, field) => {
@@ -840,6 +865,29 @@ export function checkNeighbors(data: unknown): Neighbors {
 		checkFlags(neighbor, field, ["assist"]);
 	});
 	return data as unknown as Neighbors;
+}
+
+export function checkRivals(data: unknown): Rivals {
+	check(isObject(data), "the answer", "an object");
+	checkList(data.rivals, "rivals", (rival, field) => {
+		if (!isObject(rival)) wrong(field, "an object");
+		checkTexts(rival, field, ["id", "name"]);
+		checkNumbers(rival, field, ["level"]);
+		checkNullable(rival, `${field}`, ["shield"]);
+		if (!isOneOf(["save", "sandbox", "preset"], rival.type)) wrong(`${field}.type`, "a type");
+	});
+	checkNumbers(data, "", ["cost", "level"]);
+	checkNullable(data, "", ["shield"]);
+	checkList(data.army, "army", numbersIn(["kind", "count"]));
+	checkList(data.attacks, "attacks", (attack, field) => {
+		if (!isObject(attack)) wrong(field, "an object");
+		checkTexts(attack, field, ["name"]);
+		checkNumbers(attack, field, ["level", "time"]);
+		checkFlags(attack, field, ["won"]);
+		checkLoot(attack.lost, `${field}.lost`);
+	});
+	checkKinds(data.kinds, "kinds", new Set());
+	return data as unknown as Rivals;
 }
 
 export function checkIslands(data: unknown): Islands {

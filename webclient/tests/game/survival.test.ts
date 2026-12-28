@@ -65,7 +65,7 @@ test("enemies go to the relic, only a boss is not stopped by others, and its end
 	const relic: Item = [RELIC, 50, 50], knight: Item = [KNIGHT, 40, 40];
 	const island: Island = {
 		id: "1", name: "Egypt", text: "", difficulty: 1, terrain: "desert", ground: Array.from({ length: 25 }, () => 1), start: { x: 50, y: 50 }, goal: "relic", enemies: 0, gold: 0, xp: 0,
-		bosses: [], waves: [], survival: { relic: { kind: RELIC, x: 50, y: 50 }, doors: [{ x: 30, y: 50 }, { x: 50, y: 30 }], waves: [{ ...waves[0]!, count: 1 }, ...waves.slice(1)] }, result: null,
+		bosses: [], waves: [], survival: { relic: { kind: RELIC, x: 50, y: 50 }, doors: [{ x: 30, y: 50 }, { x: 50, y: 30 }], waves: [{ ...waves[0]!, count: 1 }, ...waves.slice(1)] }, raid: null, result: null,
 	};
 	const { world, commands, events } = connected([relic, knight], { kinds, island });
 	run(world, 1);
@@ -84,7 +84,7 @@ test("the player can leave with the time until now", () => {
 	const kinds: VillageData["kinds"] = { ...KINDS, [RELIC]: kind(false, 3, { life: 1e9, sell: null }), [SMALL]: kind(true, 1, { fights: "seeker", attack: 1 }), [BOSS]: kind(true, 1), [LAST]: kind(true, 1) };
 	const { world, commands } = connected([[RELIC, 50, 50]], { kinds, island: {
 		id: "1", name: "Egypt", text: "", difficulty: 1, terrain: "desert", ground: [], start: { x: 50, y: 50 }, goal: "relic", enemies: 0, gold: 0, xp: 0, bosses: [], waves: [],
-		survival: { relic: { kind: RELIC, x: 50, y: 50 }, doors, waves }, result: null } });
+		survival: { relic: { kind: RELIC, x: 50, y: 50 }, doors, waves }, raid: null, result: null } });
 	run(world, 12);
 	world.dispatch({ type: "leaveIsland" });
 	world.dispatch({ type: "leaveIsland" });
@@ -96,7 +96,7 @@ test("many enemies are not sent back", () => {
 	const kinds: VillageData["kinds"] = { ...KINDS, [RELIC]: kind(false, 3, { life: 1e9, sell: null }), [SMALL]: kind(true, 1, { fights: "seeker", attack: 1, velocity: 20 }), [BOSS]: kind(true, 1), [LAST]: kind(true, 1) };
 	const { world } = connected([[RELIC, 50, 50]], { kinds, island: {
 		id: "1", name: "Egypt", text: "", difficulty: 1, terrain: "desert", ground: [], start: { x: 50, y: 50 }, goal: "relic", enemies: 0, gold: 0, xp: 0, bosses: [], waves: [],
-		survival: { relic: { kind: RELIC, x: 50, y: 50 }, doors: [{ x: 30, y: 50 }, { x: 50, y: 30 }], waves: [{ ...waves[0]!, times: 9 }] }, result: null } });
+		survival: { relic: { kind: RELIC, x: 50, y: 50 }, doors: [{ x: 30, y: 50 }, { x: 50, y: 30 }], waves: [{ ...waves[0]!, times: 9 }] }, raid: null, result: null } });
 	run(world, 18);
 	const enemies = all(world).filter(({ enemy }) => enemy);
 	expect(enemies.length).toBe(8);

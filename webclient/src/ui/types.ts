@@ -1,5 +1,5 @@
 // What main.ts knows about the user interface. It is plain HTML on top of the canvas.
-import type { Drop, Action, Catalog, Collections, Islands, Neighbors, Refusal, StartIsland, World } from "../game/types.ts";
+import type { Drop, Action, Catalog, Collections, Islands, Neighbors, Refusal, Rivals, Start, StartVisit, World } from "../game/types.ts";
 
 /** Numbers to show, the same as RenderStats. */
 export interface PanelStats {
@@ -32,7 +32,9 @@ export interface UiOptions {
 	/** For the map of the world. Can reject. */
 	readonly loadIslands: () => Promise<Islands>;
 	/** Goes to an island, another world is attached then. The answer: why not, or null */
-	readonly onDepart: (order: StartIsland) => Promise<Refusal | null>;
+	readonly onDepart: (order: Exclude<Start, StartVisit>) => Promise<Refusal | null>;
+	/** Whom the player can attack. Can reject. */
+	readonly loadRivals: () => Promise<Rivals>;
 	/** For the bar at the bottom. Can reject. */
 	readonly loadNeighbors: () => Promise<Neighbors>;
 	/** To the village of a neighbor, answered like onDepart */

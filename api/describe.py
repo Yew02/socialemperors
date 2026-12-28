@@ -189,6 +189,7 @@ def status(village, counts=None):
 		"towns": towns.describe(village),
 		"island": None,	# see islands.py
 		"visit": None,	# see visits.py
+		"spy": None,	# see pvp.py
 		"helpers": neighbors.helpers(village),
 		"sandbox": village.sandbox,
 	}

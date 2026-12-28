@@ -70,6 +70,7 @@ class Thing:
 class Island:
 	"""`soldiers`: {kind: count}"""
 	recovers = "PERCENT_UNITS_RECOVERED_ISLE"	# getRecoveredUnitsPercentage
+	needs_army = True	# it is over when nobody of the player is left
 	opens_next = True	# set_unlocked_index
 	prizes = {}	# race: {kind: count}, sendResults
 
@@ -277,6 +278,7 @@ class Island:
 			"bosses": [],
 			"waves": [],
 			"survival": None,
+			"raid": None,
 			"gold": self.gold,
 			"xp": self.xp,
 			"result": self.result,

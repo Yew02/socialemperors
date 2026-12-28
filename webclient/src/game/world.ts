@@ -1,5 +1,6 @@
 // The village: what is there, what the player does with it, and what the server says about it.
 import { Bosses } from "./bosses.ts";
+import { Raid } from "./raid.ts";
 import { Survival } from "./survival.ts";
 import { exchange, findThings } from "./changes.ts";
 import { CommandQueue } from "./commands.ts";
@@ -282,6 +283,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		emit: event => {
 			events.push(event);
 			if (event.type === "life" && event.amount < 0 && event.thing === survival?.relic) survival.hurt();
+			if (event.type === "life" && raid?.has(event.thing)) events.push({ type: "raid" });
 		},
 		isOurs: thing => isOurs(thing),
 		hasWork: unit => errands.has(unit) || !!queue?.has(job => job.type === "enter" && job.units.includes(unit)),
@@ -356,6 +358,18 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		survived = true;
 		order("survived", null, { seconds: survival.seconds }, {}, () => !isOver());
 	}
+
+	const rulesOfRaid = first.island?.raid ?? null;
+	let raid: Raid | null = null, raided = false;
+
+	/** The time is over, nobody is left or the player gives up. If everything was destroyed, the server knows it from the dead. */
+	function endRaid() {
+		if (!raid || raided) return;
+		raided = true;
+		if (killed.length || lost.length) queue!.add({ type: "fight", killed: killed.splice(0), lost: lost.splice(0) });
+		order("endRaid", null, { hurt: raid.hurt }, {}, () => !isOver());
+	}
+	const isDefeated = () => !units.some(unit => unit.own && !unit.removed);
 
 	/** Tells the server about the dead, all of a second together. */
 	function sendDead(seconds: number) {
@@ -914,6 +928,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			}
 			case "leaveIsland":
 				if (survival) endSurvival();
+				else if (raid) endRaid();
 				else if (isIsland) order("leaveIsland", null, {}, {}, () => !isOver());
 				break;
 			case "enlargeStorage": case "claimDaily":
@@ -1063,6 +1078,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 	findHelpable();
 	rehearse(finder);
 	if (arena) begin(arena);
+	if (rulesOfRaid) raid = new Raid(rulesOfRaid, things.values(), () => { events.push({ type: "raid" }); });
 	events.length = 0;	// nobody can listen yet
 
 	return {
@@ -1080,6 +1096,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 		get helpable() { return helpable; },
 		get scene() { return bosses.scene; },
 		get survival() { return survival; },
+		get raid() { return raid; },
 		time,
 
 		dispatch(action) {
@@ -1090,7 +1107,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 
 		update(seconds) {
 			bosses.update(seconds);
-			const isPaused = !!bosses.scene || isOver();
+			const isPaused = !!bosses.scene || isOver() || raided;
 			if (!isPaused && !survived) survival?.update(seconds);
 			if (!isPaused) for (const unit of units) if (!fights.isStuck(unit)) unit.update(seconds, random, grid);
 			if (!queue || closed) return sendEvents();
@@ -1099,6 +1116,10 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				errands.update(seconds, arrived);
 				fights.update(seconds);
 				settle();
+				if (raid) {
+					raid.update(seconds);
+					if (raid.isOver || isDefeated()) endRaid();
+				}
 				sendDead(seconds);
 			}
 			sendDid(seconds);

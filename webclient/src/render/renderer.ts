@@ -34,6 +34,7 @@ import type { StillOrMoving, Subject } from "./thingView.ts";
 import type { CreateRenderer, Modifiers, Pick, PointerHandler, RenderStats } from "./types.ts";
 
 const START = 50;	// tile in the middle of the screen
+const SPY_ZOOM = 0.45;	// StateSpy
 const TOLERANCE = 8;	// px on the screen by which a unit can be missed
 const UNIT_HEIGHT = 25;	// px above the ground where the middle of a unit is, for the selection box
 const LOOK_AGAIN = 0.15;	// seconds
@@ -52,7 +53,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const { island } = world.status, landing = new Container();
 	let { terrain } = world.status, ground = createIslandGround(world.size, island ?? villageGround(terrain));
 	landing.addChild(ground.root);
-	const around = () => island ? SEA : AROUND[terrain] ?? AROUND.grass!;
+	const around = () => island && !island.raid ? SEA : AROUND[terrain] ?? AROUND.grass!;
 	const app = new Application<WebGLRenderer>();
 	await app.init({
 		resizeTo: window, background: around(), antialias: false, autoDensity: true, resolution: window.devicePixelRatio,
@@ -103,7 +104,7 @@ export const createRenderer: CreateRenderer = async (world, assets, parent) => {
 	const miniatures = new Miniatures(renderer, app.renderer.resolution, miniature => forget(new Set([miniature])));
 	const previews = new Previews(assets, gpu, forget);
 	const camera = new Camera();
-	camera.look(island?.start.x ?? START, island?.start.y ?? START, app.screen.width, app.screen.height);
+	camera.look(island?.start.x ?? START, island?.start.y ?? START, app.screen.width, app.screen.height, world.status.spy ? SPY_ZOOM : undefined);
 	const scene = new ScenePlayer(camera);
 	root.addChild(scene.root);
 	stage.addChild(drops.flying, scene.bars);

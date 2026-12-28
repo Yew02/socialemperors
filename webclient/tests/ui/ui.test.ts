@@ -17,7 +17,7 @@ function memory(text: string | null = null) {
 	const saved = { text };
 	return { saved, getItem: (key: string) => key === STORAGE_KEY ? saved.text : null, setItem: (_: string, value: string) => { saved.text = value; } };
 }
-const others = { createVillage: async () => ({ reason: "offline" }), onOpen() {}, loadIslands: async () => ({ islands: [], forge: [], army: [], kinds: {} }), onDepart: async () => null, loadNeighbors: async () => ({ neighbors: [] }), onVisit: async () => null, onReturn() {}, onTravel() {}, figure: (image: string) => `figures/${image}.webp`, loadCatalog: async () => ({ entries: [], limitedDays: 1, packs: [], offers: [], kinds: {} }), loadCollections: async () => ({ collections: [], pieces: [], kinds: {} }), picture: (name: string) => name, thumbnail: (image: string) => image, onReload: () => {} };
+const others = { createVillage: async () => ({ reason: "offline" }), onOpen() {}, loadIslands: async () => ({ islands: [], forge: [], army: [], kinds: {} }), onDepart: async () => null, loadRivals: async () => ({ rivals: [], cost: 0, level: 8, shield: null, army: [], attacks: [], kinds: {} }), loadNeighbors: async () => ({ neighbors: [] }), onVisit: async () => null, onReturn() {}, onTravel() {}, figure: (image: string) => `figures/${image}.webp`, loadCatalog: async () => ({ entries: [], limitedDays: 1, packs: [], offers: [], kinds: {} }), loadCollections: async () => ({ collections: [], pieces: [], kinds: {} }), picture: (name: string) => name, thumbnail: (image: string) => image, onReload: () => {} };
 function create(storage: UiOptions["storage"] = memory()) {
 	ui = createUi(parent, { ...others, dispatch, onSettings, storage });
 }

@@ -13,7 +13,7 @@ const kinds: VillageData["kinds"] = {
 };
 const island: Island = {
 	id: "1", name: "", text: "", difficulty: 1, terrain: "desert", ground: Array<number>(25).fill(1), start: { x: 30, y: 30 }, goal: "boss", enemies: 1, gold: 0, xp: 0,
-	bosses: [], waves: [], survival: null, result: null,
+	bosses: [], waves: [], survival: null, raid: null, result: null,
 };
 const land = (items: Item[], more: Partial<Island> = {}) => connected(items, { kinds, island: { ...island, ...more } });
 const enemy = (id: number, x: number, y: number): Item => [id, x, y, 0, null, false, null, true];

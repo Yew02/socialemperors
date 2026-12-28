@@ -306,6 +306,16 @@ test("a departure can be refused", async () => {
 	expect(await api.depart({ type: "startIsland", island: "6", difficulty: 1, army: [] })).toEqual({ ok: false, time: 5, reason: "notAllowed" });
 });
 
+test("the rivals are checked", async () => {
+	const lost = { gold: 1, food: 2, wood: 3, stone: 4 };
+	const good = { rivals: [{ id: "5", name: "Kim", level: 3, type: "save", shield: null }], cost: 25, level: 8, shield: 7, army: [{ kind: 1, count: 2 }], attacks: [{ name: "Bob", level: 2, time: 5, won: true, lost }], kinds: {} };
+	const bad = [{ ...good, rivals: [{ ...good.rivals[0], type: "friend" }] }, { ...good, attacks: [{ ...good.attacks[0], lost: { ...lost, wood: null } }] }, { ...good, cost: "1" }];
+	const { api } = setup((_, count) => json(count === 1 ? OPENED : count === 2 ? good : bad[count - 3]));
+	await api.open();
+	expect(await api.rivals()).toEqual(good);
+	for (const field of ["rivals[0].type", "attacks[0].lost.wood", "cost"]) await expect(api.rivals()).rejects.toThrow(field);
+});
+
 test("the neighbors are checked", async () => {
 	const neighbor = { id: "a", name: "A", level: 1, xp: 2, picture: "/x.jpg", assist: true };
 	const { api, urls } = setup((_, count) => json(count === 1 ? OPENED : { neighbors: [count === 2 ? neighbor : { ...neighbor, xp: "2" }] }));
