@@ -12,7 +12,7 @@ from daily_bonus import daily_bonus_process
 from engine import timestamp_now
 from get_game_config import config_refresh
 
-from api import arrivals, commands, control, describe, files, goals, islands, magic, neighbors, towns, visits
+from api import arrivals, commands, control, describe, files, goals, islands, magic, neighbors, sandbox, towns, visits
 from api.village import Village
 
 MAX_BODY = 1024 * 1024
@@ -87,7 +87,7 @@ _NO_VILLAGE = {"error": "noVillage"}, 404
 @web.route("/api/players")
 def players():
 	with storage.lock:
-		return describe.players(_saves())
+		return describe.players(_saves() + [sessions.session(player) for player in sessions.all_sandbox_userid()])
 
 @web.route("/api/catalog")
 def catalog():
@@ -96,7 +96,7 @@ def catalog():
 		if save is None:
 			return _NO_VILLAGE
 		config_refresh(timestamp_now())	# what is in the shop changes every few days
-		return describe.catalog(save, _town(save), timestamp_now())
+		return sandbox.free(Village(save, timestamp_now(), number=towns.find(save, request.args.get("town"))), describe.catalog(save, _town(save), timestamp_now()))
 
 @web.route("/api/collections")
 def unit_collections():
@@ -115,6 +115,26 @@ def all_neighbors():
 	with storage.lock:
 		save = _find_save(request.args.get("player", ""))
 		return _NO_VILLAGE if save is None else neighbors.overview(Village(save, timestamp_now(), number=towns.find(save, request.args.get("town"))))
+
+@web.route("/api/create", methods=["POST"])
+def create_village():
+	"""A sandbox, empty or as a copy, or a normal village out of a sandbox. No other village changes."""
+	body = _body()
+	if (body is None or type(body.get("name")) is not str or type(body.get("sandbox")) is not bool or type(body.get("from")) not in (str, type(None))
+			or type(body.get("level")) not in (int, type(None))):
+		return _bad_request("name, sandbox, from or level is wrong")
+	name = body["name"].strip()
+	if not sessions.check_player_name(name)["ok"]:
+		return {"ok": False, "reason": "name"}
+	with storage.lock:
+		source = None if body["from"] is None else sessions.session(body["from"])
+		if body["from"] is not None and source is None:
+			return _NO_VILLAGE
+		if not body["sandbox"] and (source is None or not sandbox.is_sandbox(source)):
+			return _bad_request("only a sandbox can become a village")
+		player = sandbox.create(source, name, body["level"], body["sandbox"])
+		log.info(f"[WEB] OK: new {'sandbox' if body['sandbox'] else 'village'} {name}")
+		return {"ok": True, "player": player}
 
 @web.route("/api/open", methods=["POST"])
 def open_village():
@@ -149,16 +169,18 @@ def _open(save, number):
 	village = Village(save, timestamp_now(), neighbors=_neighbors(save), number=number)
 	before = pickle.dumps(save)
 	try:
-		daily_bonus_process(save, village.now)
+		if not village.sandbox:
+			daily_bonus_process(save, village.now)
 		commands.regenerate(village)
-		arrivals.arrive(village)
+		if not village.sandbox:
+			arrivals.arrive(village)
 		if save != pickle.loads(before):
 			sessions.save_session(save["playerInfo"]["pid"])
 	except Exception:
 		_restore(save, before)
 		log.exception("[WEB] CRASH: open")
 		village = Village(save, timestamp_now(), neighbors=_neighbors(save), number=number)
-	return describe.village(village)
+	return sandbox.free(village, describe.village(village))
 
 def _neighbors(save):
 	"""Base.loadPlayerInfoSuccess"""
@@ -206,11 +228,13 @@ def _run(player, save, session, data):
 			return _run_island(player, village, session, data)
 		if session.visit is not None:
 			return _run_visit(player, village, session, data)
+		if village.sandbox:
+			sandbox.check(data)
 		if data["type"] == "visit":
 			return _start_visit(player, village, session, data)
 		if data["type"] == "startIsland":
 			return _start_island(player, village, session, data)
-		result = commands.run(village, data, session.kinds)
+		result = sandbox.free(village, commands.run(village, data, session.kinds))
 		sessions.save_session(player)
 		session.harvests = village.harvests
 		session.kinds |= set(result["kinds"])

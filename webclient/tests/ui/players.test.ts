@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { EVIL, press, setup } from "./fakeWorld.ts";
 
-const PLAYERS = [{ id: "a", name: EVIL, level: 1 }, { id: "b", name: "Arthur", level: 1200 }, { id: "c", name: "", level: 3 }];
+const PLAYERS = [{ id: "a", name: EVIL, level: 1, sandbox: false }, { id: "b", name: "Arthur", level: 1200, sandbox: true }, { id: "c", name: "", level: 3, sandbox: false }];
 let t: ReturnType<typeof setup>;
 beforeEach(() => { t = setup(); });
 afterEach(() => { t.ui.destroy(); t.parent.remove(); });
@@ -12,7 +12,7 @@ test("choose a village with the keyboard", async () => {
 	const chosen = t.ui.choosePlayer(PLAYERS);
 	expect(t.text(".ui-status")).toBe("");
 	const choices = t.buttons("[role=dialog]");
-	expect(choices.map(b => b.textContent)).toEqual([`${EVIL}Level 1`, "ArthurLevel 1,200", "EmpireLevel 3"]);
+	expect(choices.map(b => b.textContent)).toEqual([`${EVIL}Level 1`, "ArthurSandboxLevel 1,200", "EmpireLevel 3", "New sandbox"]);
 	expect(t.parent.querySelector("img[src=x]")).toBeNull();
 	expect(document.activeElement).toBe(choices[0]);
 	press(choices[0]!, "Escape");

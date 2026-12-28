@@ -677,7 +677,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			confirmed = null;
 			const { kind, thing } = placing.current!;
 			// Walls and decorations: the player usually wants more of them.
-			if (!thing && kind.width === 1 && kind.height === 1) placing.wait(false);
+			if (!thing && (kind.width === 1 && kind.height === 1 || status.sandbox && kind.unit)) placing.wait(false);
 			else placing.end();
 		}
 		if (placing.current?.stored && !placing.current.waiting && !isStored(placing.current.kind)) placing.end();
@@ -972,6 +972,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				break;
 			case "rename":
 				order("rename", null, { name: action.name });
+				break;
+			case "setLevel":
+				order("setLevel", null, { level: action.level });
 				break;
 			case "nest":
 				order("nest", null, { nest: action.nest, do: action.do, ...(action.resource && { resource: action.resource }) });

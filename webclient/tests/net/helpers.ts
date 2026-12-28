@@ -61,6 +61,7 @@ export const STATUS: Omit<Status, "player" | "readOnly"> = {
 	towns: { current: 0, list: [{ race: "humans", level: 7, name: "" }], offer: { level: 20, prices: [{ resource: "gold", amount: 100000 }, { resource: "cash", amount: 22 }] } },
 	visit: { id: "2", name: "Bob", home: 0, left: 5, buildings: [{ kind: 1, x: 3, y: 4 }] },
 	helpers: [{ id: "3", name: "Eve", picture: "/x.jpg", count: 2 }],
+	sandbox: false,
 	island: { id: "100000006", name: "Trolls", text: "Kill them", difficulty: 1, terrain: "desert", ground: [5, 1], start: { x: 9, y: 9 }, goal: "enemies", enemies: 3, gold: 0, xp: 0, bosses: [], waves: [], survival: null,
 		result: { won: true, honor: 10, lost: [{ kind: 1, count: 2 }], recovered: 1, prizes: [] } },
 	magic: { mana: 5, learned: { 2: 1 } },

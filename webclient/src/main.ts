@@ -80,6 +80,13 @@ async function depart(order: StartIsland | StartVisit) {
 	return null;
 }
 
+function open(player: string) {
+	const begun = performance.now();
+	sessionStorage.removeItem(TOWN);
+	ui.showMessage({ type: "loading" });
+	api.idle().then(() => api.open(player)).then(village => show(ui, village, begun)).catch(fail);
+}
+
 /** To a village of the same player, after an island or a visit the one from before. */
 function goHome(town = world?.status.visit?.home ?? world?.status.towns.current ?? 0) {
 	const player = world?.status.player?.id, begun = performance.now();
@@ -109,6 +116,15 @@ const ui = createUi(root, {
 	figure: image => api.figure(image),
 	picture: name => api.picture(name),
 	look: (x, y) => renderer?.look(x, y),
+	async createVillage(village) {
+		try {
+			return await api.create(village);
+		} catch (error) {
+			console.error(error);
+			return { reason: "offline" };
+		}
+	},
+	onOpen: open,
 	onReload: () => location.reload(),
 	dispatch: action => world?.dispatch(action),
 	onSettings: value => { settings = value; apply(); },

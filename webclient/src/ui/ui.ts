@@ -12,6 +12,7 @@ import "./quest.css";
 import "./islands.css";
 import "./survival.css";
 import "./neighbors.css";
+import "./sandbox.css";
 import { createDeveloperPanel, decimals } from "./developer.ts";
 import { createDialogs } from "./dialog.ts";
 import { openCash } from "./cash.ts";
@@ -32,6 +33,7 @@ import { createIslands } from "./islands.ts";
 import { createQuest } from "./quest.ts";
 import { createResourceBar } from "./resources.ts";
 import { openRewards } from "./rewards.ts";
+import { openSandbox } from "./sandbox.ts";
 import { createSelectionPanel } from "./selection.ts";
 import { createCollections } from "./collections.ts";
 import { createPieces } from "./pieces.ts";
@@ -120,7 +122,7 @@ export const createUi: CreateUi = (parent, options) => {
 	const notices = createNotices(dialogs, over, options.onReload);
 	const collections = createCollections(windows, async () => options.loadCollections(), () => openUnits(windows));
 	const pieces = createPieces(windows, async () => options.loadCollections());
-	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, islands: () => islands.open(), retreat: () => islands.retreat(), build: () => shop.open(), storage: () => shop.openStorage(), darts: () => openDarts(windows), land: () => openLand(windows), towns: () => openTowns(windows, options.onTravel) }, signal);
+	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, islands: () => islands.open(), retreat: () => islands.retreat(), build: () => shop.open(), storage: () => shop.openStorage(), darts: () => openDarts(windows), land: () => openLand(windows), towns: () => openTowns(windows, options.onTravel), sandbox: () => openSandbox(windows, dialogs, options) }, signal);
 	const quest = createQuest(windows, options, signal);
 	const islands = createIslands(windows, options, reason => notices.refuse(reason), signal);
 	resources.bar.after(islands.panel, islands.arena.panel);
@@ -278,7 +280,7 @@ export const createUi: CreateUi = (parent, options) => {
 	return {
 		async choosePlayer(players) {
 			showMessage(null);	// nothing is being loaded while the player thinks
-			const id = await choosePlayer(dialogs, players);
+			const id = await choosePlayer(dialogs, players, options.createVillage);
 			showMessage({ type: "loading" });
 			return id;
 		},

@@ -57,7 +57,29 @@ def move(village, command):
 			village.note("moved", 1, data)
 	return changes
 
+def _check_unit_place(village, data, x, y, orientation):
+	check_orientation(data, orientation)
+	if int(data["id"]) not in _NO_LIMIT_FROM_STORAGE and village.is_unit_limit_reached(data):
+		raise Refused("limit")
+	if not village.has_room_for(data):
+		raise Refused("population")
+	check_land(data, x, y, rules.owned_land(village.town))
+	if not village.is_free(x, y):
+		raise Refused("occupied")
+
+def _build_in_sandbox(village, command):
+	data, place = get_item_from_id(command["kind"]), (command["x"], command["y"], command["orientation"])
+	if data is None or not (rules.is_unit(data) and rules.is_own_kind(data, village.race) or rules.is_in_shop(data, village.town)):
+		raise Refused("notAllowed")
+	(_check_unit_place if rules.is_unit(data) else check_place)(village, data, *place)
+	change, item = add(village, command["kind"], *place), village.town["items"][-1]
+	if rules.helpers(data) is not None and item[7].pop("si", None) is not None:	# nobody has to help
+		change["item"] = describe.item_data(village, item, data)
+	return [change]
+
 def build(village, command):
+	if village.sandbox:
+		return _build_in_sandbox(village, command)
 	data = get_item_from_id(command["kind"])
 	if data is None or not rules.is_in_shop(data, village.town):
 		raise Refused("notAllowed")
@@ -80,6 +102,10 @@ def _take_away(village, item):
 
 def sell(village, command):
 	item, data = find(village, command["item"])
+	if village.sandbox and (rules.is_unit(data) or rules.is_harvest(data)):
+		if item_ref(item) in village.harvests:
+			raise Refused("notAllowed")	# there are workers inside
+		return [remove(village, item)]
 	price = rules.sell_price(data, village.race)
 	if price is None or not village.is_own(item, data) or village.queue(item):
 		raise Refused("notAllowed")
@@ -94,7 +120,7 @@ def upgrade(village, command):
 	if following is None or village.queue(item):
 		raise Refused("notAllowed")
 	target, resource, amount = following
-	if village.town["level"] < rules.number(target, "min_level"):
+	if village.town["level"] < rules.number(target, "min_level") and not village.sandbox:
 		raise Refused("level")
 	if len(item[6]) > rules.capacity(target):
 		raise Refused("notAllowed")
@@ -154,14 +180,7 @@ def place_stored(village, command):
 	if not rules.is_own_kind(data, village.race) or rules.is_special(data):
 		raise Refused("notAllowed")
 	if rules.is_unit(data):
-		check_orientation(data, command["orientation"])
-		if command["kind"] not in _NO_LIMIT_FROM_STORAGE and village.is_unit_limit_reached(data):
-			raise Refused("limit")
-		if not village.has_room_for(data):
-			raise Refused("population")
-		check_land(data, x, y, rules.owned_land(village.town))
-		if not village.is_free(x, y):
-			raise Refused("occupied")
+		_check_unit_place(village, data, x, y, command["orientation"])
 	else:
 		check_place(village, data, x, y, command["orientation"])
 	remove_store_item(village.town, command["kind"])

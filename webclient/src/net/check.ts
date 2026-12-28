@@ -1,7 +1,7 @@
 // Checks what the server sends, so that wrong data gives a clear message instead of a crash somewhere else.
 import type { Catalog, CatalogEntry, Collections, CommandResult, Houses, IslandStart, Islands, ItemData, Kind, Neighbors, Refusal, Resource, Reward, Status, VillageData, Watch, ShopFact } from "../game/types.ts";
 import type { AtlasData } from "../render/types.ts";
-import type { Player } from "./types.ts";
+import type { Created, Player } from "./types.ts";
 
 /** The same as VERSION in convert/convert.py. */
 export const ATLAS_VERSION = 3;
@@ -10,7 +10,7 @@ const DIRECTIONS = 5;
 const CORE = 3;	// animations that share the first group of pages, see pack_rig() in convert.py
 
 const RESOURCES: readonly Resource[] = ["gold", "wood", "stone", "food", "cash"];
-const SHELVES: readonly CatalogEntry["shelf"][] = ["news", "buildings", "decorations", "defense", "army", "wonders"];
+const SHELVES: readonly CatalogEntry["shelf"][] = ["news", "buildings", "decorations", "defense", "army", "units", "wonders"];
 const GROUPS: readonly CatalogEntry["group"][] = ["houses", "resources", "village", "investigation", "turrets", "walls", "castles", "refuges", "infantry", "archers",
 	"cavalry", "siege", "elite", "trees", "flowers", "flags", "statues", "others", "wonders", "limited"];
 const FACTS: readonly ShopFact["fact"][] = ["life", "attack", "range", "interval", "people", "speed", "xp", "time", "capacity", "discount", "healing",
@@ -527,6 +527,7 @@ function checkStatus(status: Fields, path: string) {
 		checkNumbers(status.visit, `${prefix}visit`, ["home", "left"]);
 		checkList(status.visit.buildings, `${prefix}visit.buildings`, checkRef);
 	}
+	checkFlags(status, path, ["sandbox"]);
 	checkList(status.helpers, `${prefix}helpers`, (helper, field) => {
 		if (!isObject(helper)) wrong(field, "an object");
 		checkTexts(helper, field, ["id", "name", "picture"]);
@@ -616,12 +617,20 @@ export function checkOpened(data: unknown): { session: string; village: VillageD
 	return { session: data.session, village, known };
 }
 
+export function checkCreated(data: unknown): Created {
+	check(isObject(data), "the answer", "an object");
+	checkFlags(data, "", ["ok"]);
+	checkTexts(data, "", [data.ok ? "player" : "reason"]);
+	return data as unknown as Created;
+}
+
 export function checkPlayers(data: unknown): Player[] {
 	check(isObject(data), "the answer", "an object");
 	checkList(data.players, "players", (player, field) => {
 		if (!isObject(player)) wrong(field, "an object");
 		checkTexts(player, field, ["id", "name"]);
 		checkNumbers(player, field, ["level"]);
+		checkFlags(player, field, ["sandbox"]);
 	});
 	return data.players as Player[];
 }

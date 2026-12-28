@@ -9,11 +9,17 @@ export interface NetErrorShape extends Error {
 	readonly reason: NetErrorReason;
 }
 
-export interface Player { readonly id: string; readonly name: string; readonly level: number }
+export interface Player { readonly id: string; readonly name: string; readonly level: number; readonly sandbox: boolean }
+
+/** from: a village to copy, null: an empty one. sandbox: false makes a normal village out of a sandbox. */
+export interface NewVillage { readonly name: string; readonly from: string | null; readonly sandbox: boolean; readonly level: number | null }
+export type Created = { readonly ok: true; readonly player: string } | { readonly ok: false; readonly reason: string };
 
 export interface Api extends AssetSource {
 	/** Tries again if the server can not be reached, throws a NetError. The same for open(). */
 	players(): Promise<Player[]>;
+	/** Only one attempt, throws a NetError. No other village changes. */
+	create(village: NewVillage): Promise<Created>;
 	/** Opens a village and takes control of it. undefined: the newest player, the first town */
 	open(player?: string, town?: number): Promise<VillageData>;
 	/** One after the other, in the order of the calls. Never rejects and never sends a command twice. */

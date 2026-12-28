@@ -20,7 +20,7 @@ from version import migrate_loaded_save
 from constants import Constant
 from get_game_config import get_game_config
 from avatars import assign_random_avatar
-from bundle import VILLAGES_DIR, SAVES_DIR, ENEMIES_DIR, FRIENDS_DIR
+from bundle import VILLAGES_DIR, SAVES_DIR, SANDBOX_DIR, ENEMIES_DIR, FRIENDS_DIR
 import storage
 
 # Save backups, older server_config.json files don't have this section
@@ -30,6 +30,7 @@ _BACKUP_KEEP = int(_backup_config.get("backup_keep", 30))
 
 __villages = {}  # ALL static neighbors (excluding friend/ and enemy/)
 __saves = {}  # ALL saved villages
+__sandboxes = {}  # of the web client, the Flash client does not list them
 
 # friend info
 __friend_info = {}
@@ -95,6 +96,7 @@ def load_saved_villages():
 
 	check_saves()
 	load_saves(True)
+	load_sandboxes()
 	load_static_villages(True)
 	copy_static_friends()
 	load_friends(True)
@@ -193,6 +195,17 @@ def load_saves(add_to_pvp = False):
 			assign_random_avatar(save)
 		if modified:
 			save_session(USERID, False)
+
+def load_sandboxes():
+	if not os.path.isdir(SANDBOX_DIR):
+		return
+	for file in os.listdir(SANDBOX_DIR):
+		if not file.endswith(".save.json"):
+			continue
+		save = _read_save(os.path.join(SANDBOX_DIR, file))
+		if save is not None:
+			show_player_info(save, "Sandbox")
+			__sandboxes[str(save["playerInfo"]["pid"])] = save
 
 def copy_static_friends():
 	# Copy from villages/friend_static to /friend if it's not there!
@@ -307,18 +320,18 @@ def new_village(username, skip_tutorial = False, draggy = None, avatar = ""):
 	# 	"GOLD": 710
 	# }
 
+	village = fresh_village(username, avatar)
+	USERID = add_village(village)
+	log.info("Done.")
+	return USERID
+
+def fresh_village(username, avatar = ""):
+	"""One that nobody knows yet, see add_village"""
 	# Generate USERID
 	USERID: str = str(uuid.uuid4())
-	assert USERID not in all_userid()
+	assert session(USERID) is None and USERID not in all_userid()
 	# Copy init
-	village = None
-
 	village = copy.deepcopy(__initial_village)
-
-	# if skip_tutorial:
-	# 	village = copy.deepcopy(__initial_village1407)
-	# else:
-	# 	village = copy.deepcopy(__initial_village)
 
 	# Custom values
 	village["version"] = "migrateme"
@@ -326,22 +339,22 @@ def new_village(username, skip_tutorial = False, draggy = None, avatar = ""):
 	village["playerInfo"]["pic"] = avatar
 	village["playerInfo"]["name"] = username
 	village["maps"][0]["timestamp"] = timestamp_now()
-	#village["privateState"]["dartsRandomSeed"] = abs(int((2**16 - 1) * random.random()))
-
-	# if skip_tutorial:
-	# 	if draggy in draggies:
-	# 		draggy = draggies[draggy]
-	# 	if draggy:
-	# 		map_add_item(village["maps"][0], draggy, 60, 60)
 
 	# fix stuff
 	migrate_loaded_save(village)
+	return village
+
+def add_village(village, sandbox = False):
+	USERID = village["playerInfo"]["pid"]
 	# Memory saves
-	__saves[USERID] = village
-	pvp_pool_add(USERID, village, SESSION_SAVE, 0)
+	if sandbox:
+		os.makedirs(SANDBOX_DIR, exist_ok=True)
+		__sandboxes[USERID] = village
+	else:
+		__saves[USERID] = village
+		pvp_pool_add(USERID, village, SESSION_SAVE, 0)
 	# Generate save file
 	save_session(USERID)
-	log.info("Done.")
 	return USERID
 
 def check_player_name(playername):
@@ -703,6 +716,9 @@ def all_saves_userid():
 	"Returns a list of the USERID of every saved village."
 	return list(__saves.keys())
 
+def all_sandbox_userid():
+	return list(__sandboxes.keys())
+
 def all_userid():
 	"Returns a list of the USERID of every village."
 	return list(__villages.keys()) + list(__saves.keys())
@@ -751,7 +767,7 @@ def pvp_get_ranks():
 
 def session(USERID: str):
 	assert(isinstance(USERID, str))
-	return __saves[USERID] if USERID in __saves else None
+	return __saves.get(USERID) or __sandboxes.get(USERID)
 
 def neighbor_session(USERID: str):
 	assert(isinstance(USERID, str))
@@ -877,11 +893,11 @@ def save_session(USERID, write_ts = True):
 	if write_ts:
 		save["playerInfo"]["last_logged_in"] = timestamp_now()
 
-	save_session_path(USERID, save, SAVES_DIR)
+	save_session_path(USERID, save, SANDBOX_DIR if USERID in __sandboxes else SAVES_DIR)
 
 def save_session_path(USERID: str, save: dict, path: str):
 	file = os.path.join(path, f"{USERID}.save.json")
-	if path == SAVES_DIR:
+	if path in (SAVES_DIR, SANDBOX_DIR):
 		# keeps the version that is about to be replaced
 		storage.backup_periodic(file, _BACKUP_INTERVAL, _BACKUP_KEEP)
 	storage.write_json(file, save)

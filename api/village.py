@@ -29,6 +29,7 @@ class Village:
 	def __init__(self, save, now, harvests=None, neighbors=None, number=0):
 		self.save, self.town, self.now, self.neighbors, self.number = save, save["maps"][number], now, neighbors, number
 		self.race = self.town["race"]
+		self.sandbox = rules.is_sandbox(self.town)
 		self.harvests = copy.deepcopy(harvests or {})
 		self._harvesting = self._find_harvesting()
 		self.events = []	# what a command did, for the goals
@@ -197,7 +198,7 @@ class Village:
 			queue = self.queue(item)
 			if queue and item[0] != Constant.ID_BUILDING_SOUL_MIXER:
 				used += int(queue["amount"]) * rules.number(get_item_from_id(queue["unit"]), "population")
-		return used, min(limit, MAX_POPULATION) + wonders
+		return used, MAX_POPULATION if self.sandbox else min(limit, MAX_POPULATION) + wonders
 
 	def has_room_for(self, unit):
 		used, limit = self.population()

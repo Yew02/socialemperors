@@ -15,7 +15,8 @@ import type { Catalog, CatalogEntry, Kind, Status, Stored } from "../game/types.
 type Group = keyof typeof texts.groups;
 interface Shelf { readonly picture: Icon; readonly name: string; readonly groups: readonly Group[] }
 
-const shelfOf = (picture: CatalogEntry["shelf"], ...groups: Group[]): Shelf => ({ picture, name: texts.shelves[picture], groups });
+const shelfOf = (shelf: CatalogEntry["shelf"], ...groups: Group[]): Shelf => ({ picture: shelf === "units" ? "unit" : shelf, name: texts.shelves[shelf], groups });
+const idOf = ({ picture }: Shelf) => picture === "unit" ? "units" : picture;
 const NEWS = shelfOf("news", "limited", "new", "special", "packs");	// the packs had an own tab in the last version of the original
 const BUILDINGS = shelfOf("buildings", "houses", "resources", "village", "investigation");
 const EXPAND: Shelf = { picture: "expand", name: texts.expand, groups: [] }, STORAGE: Shelf = { picture: "storage", name: texts.storage, groups: [] };
@@ -24,13 +25,14 @@ const SHELVES: readonly Shelf[] = [
 	shelfOf("decorations", "trees", "flowers", "flags", "statues", "others"),
 	shelfOf("defense", "turrets", "walls", "castles", "refuges"),
 	shelfOf("army", "infantry", "archers", "cavalry", "siege", "elite"),
+	shelfOf("units", "infantry", "archers", "cavalry", "siege", "elite"),
 	EXPAND, STORAGE,
 	shelfOf("wonders", "wonders"),
 ];
 
 /** The part of a shelf where it is, null: not there. News also has what is new or costs cash on the other shelves. */
 function groupIn(shelf: Shelf, entry: CatalogEntry): Group | null {
-	if (entry.shelf === shelf.picture) return entry.group;
+	if (entry.shelf === idOf(shelf)) return entry.group;
 	return shelf !== NEWS ? null : entry.isNew ? "new" : entry.price.resource === "cash" ? "special" : null;
 }
 
@@ -116,11 +118,11 @@ export function createShop(
 		const numbers = RESOURCES.map(resource => ({ resource, value: element("span", "ui-number") }));
 		const list = element("ul", "ui-wallet", ...numbers.map(({ resource, value }) => element("li", "", icon(resource, texts.resources[resource]), " ", value)));
 		const more = cashButton(signal, () => openCash(windows, back));	// StoreMC.btnCash
-		more.hidden = status()?.readOnly ?? true;
+		more.hidden = !status() || status()!.readOnly || status()!.sandbox;
 		list.append(element("li", "", more));
 		const update = () => {
 			const now = status();
-			if (now) for (const { resource, value } of numbers) setText(value, texts.number(now.resources[resource]));
+			if (now) for (const { resource, value } of numbers) setText(value, now.sandbox ? texts.sandbox.unlimited : texts.number(now.resources[resource]));
 		};
 		return { list, update };
 	}
@@ -190,10 +192,20 @@ export function createShop(
 		for (const type of ["pointerover", "focusin"]) cards.addEventListener(type, point, { signal });
 		for (const type of ["pointerleave", "focusout"]) cards.addEventListener(type, hideBubble, { signal });
 
+		// Only the units of a sandbox are so many that somebody has to search.
+		const find = element("input", "ui-find");
+		find.type = "search";
+		find.placeholder = texts.sandbox.find;
+		find.setAttribute("aria-label", texts.sandbox.find);
+		find.addEventListener("keydown", event => { if (event.key !== "Escape") event.stopPropagation(); }, { signal });
+		find.addEventListener("input", () => show(shelf), { signal });
+		const isWanted = ({ kind }: CatalogEntry) => find.hidden || kind.name.toLowerCase().includes(find.value.trim().toLowerCase());
+
 		let listeners = new AbortController();
 		signal.addEventListener("abort", () => listeners.abort(), { once: true });
 		function show(one: Shelf) {
 			shelf = one;
+			find.hidden = idOf(one) !== "units";
 			listeners.abort();
 			listeners = new AbortController();
 			tabs.forEach((tab, i) => {
@@ -246,7 +258,7 @@ export function createShop(
 			} else {
 				cards.replaceChildren(...entries.flatMap(entry => {
 					const place = groupIn(one, entry);
-					if (!place || group && place !== group) return [];
+					if (!place || group && place !== group || !isWanted(entry)) return [];
 					const made = card(entry, limitedDays, listeners.signal);
 					details.set(made, about(entry));
 					return made;
@@ -256,7 +268,7 @@ export function createShop(
 			requestAnimationFrame(() => { if (!signal.aborted) updateArrows(); });	// after the layout
 		}
 		show(present.includes(shelf) ? shelf : present.find(one => one !== EXPAND)!);
-		return [bar, pills, previous, cards, next, bubble];
+		return [bar, pills, find, previous, cards, next, bubble];
 	}
 
 	let updateWallet = () => {};

@@ -1,0 +1,16 @@
+/* sandbox.ts */
+.ui-field { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 5px 0; font: 15px var(--title); }
+.ui-field input { width: 190px; padding: 4px 8px; border: 2px solid #7a4a14; border-radius: 8px; background: #fff; color: #111; font: 16px/22px var(--title); }
+.ui-field input[type="number"] { width: 80px; }
+.ui-form .ui-bad { min-height: 18px; font-size: 13px; }
+.ui-sandbox { width: min(540px, 100%); }
+.ui-sandbox > p { text-align: center; font-size: 14px; }
+.ui-sandbox-list { display: grid; gap: 8px; padding: 8px 4px !important; list-style: none; overflow-y: auto; }
+.ui-sandbox-list li { display: flex; align-items: center; gap: 12px; }
+.ui .ui-sandbox-list button { flex: none; width: 180px; }
+.ui-sandbox-list p { font-size: 12.5px; line-height: 1.35; }
+.ui-players .ui-new-sandbox { align-self: center; margin-top: 6px; }
+.ui-choice .ui-tag { margin-left: 8px; padding: 0 7px; border-radius: 8px; background: #2d7d9a; color: #fff; font: 11px/17px "Game Text", var(--other-fonts); }
+.ui-find { position: absolute; z-index: 1; left: 50%; bottom: 3px; width: 150px; margin-left: -75px; padding: 1px 7px; border: 1px solid #7a4a14; border-radius: 7px; background: #fff; color: #111; font: 13px/20px "Game Text", var(--other-fonts); }
+.ui-tabs:has(:nth-child(9)) .ui-tab { width: 58px; }
+.ui-tabs:has(:nth-child(9)) .ui-tab .ui-icon { width: 54px; }

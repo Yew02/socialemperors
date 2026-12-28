@@ -39,7 +39,7 @@ export function createPlacementBar(thumbnail: Thumbnail, priceOf: (kind: Kind) =
 				rotate.hidden = kind.orientations <= 1;
 			}
 			price.hidden = thing !== null || stored || !price.hasChildNodes();
-			setText(what, thing ? texts.placingMove : stored ? texts.fromStorage : texts.placingNew);
+			setText(what, thing ? texts.placingMove : stored ? texts.fromStorage : kind.unit ? texts.placingUnit : texts.placingNew);
 			setText(state, waiting ? texts.waiting : allowed ? texts.allowed : texts.notAllowed);
 			state.classList.toggle("ui-bad", !allowed && !waiting);
 			rotate.disabled = waiting;

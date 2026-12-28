@@ -123,7 +123,7 @@ export function createNeighbors(windows: Windows, options: Pick<UiOptions, "load
 			void load();
 		},
 		update(game: World) {
-			const { visit, island } = game.status, isHidden = !!island || game.placement !== null || game.selection.size > 0;
+			const { visit, island } = game.status, isHidden = !!island || game.status.sandbox || game.placement !== null || game.selection.size > 0;
 			if (isHidden && !panel.hidden) close();
 			panel.hidden = isHidden;
 			left.hidden = home.hidden = !visit;

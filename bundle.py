@@ -19,6 +19,7 @@ BASE_DIR = "."
 
 MODS_DIR = os.path.join(BASE_DIR, "mods")
 SAVES_DIR = os.path.join(BASE_DIR, "saves")
+SANDBOX_DIR = os.path.join(BASE_DIR, "sandbox")
 ENEMIES_DIR = os.path.join(BASE_DIR, "enemy")
 FRIENDS_DIR = os.path.join(BASE_DIR, "friend")
 CACHE_DIR = os.path.join(BASE_DIR, "cache")

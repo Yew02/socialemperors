@@ -230,6 +230,7 @@ export interface Texts {
 	readonly isleLocked: string;
 	readonly islandsError: string;
 	readonly towns: string;
+	readonly sandbox: Readonly<Record<"title" | "here" | "tag" | "unlimited" | "intro" | "rules" | "fresh" | "empty" | "emptyHint" | "copy" | "copyHint" | "keep" | "keepHint" | "other" | "otherHint" | "name" | "nameRule" | "levelRule" | "setLevel" | "create" | "failed" | "find", string>>;
 	readonly selectTown: string;
 	readonly races: Readonly<Record<"humans" | "trolls", string>>;
 	readonly travel: string;
@@ -390,6 +391,7 @@ export interface Texts {
 
 	readonly placement: string;
 	readonly placingNew: string;
+	readonly placingUnit: string;
 	readonly placingMove: string;
 	readonly allowed: string;
 	readonly notAllowed: string;
@@ -484,7 +486,7 @@ export const zhTW: Texts = {
 	close: "關閉",
 	cancel: "取消",
 	build: "建造",
-	shelves: { news: "新品", buildings: "建築", decorations: "裝飾", defense: "防禦", army: "軍事", wonders: "奇觀" },
+	shelves: { news: "新品", buildings: "建築", decorations: "裝飾", defense: "防禦", army: "軍事", units: "單位", wonders: "奇觀" },
 	groups: {
 		houses: "房屋", resources: "資源", village: "雜項", investigation: "研究", turrets: "塔樓", walls: "城牆", castles: "城堡", refuges: "避難所",
 		infantry: "步兵", archers: "弓兵", cavalry: "騎兵", siege: "攻城武器", elite: "特殊", trees: "樹木", flowers: "花卉", flags: "旗幟", statues: "雕像",
@@ -661,6 +663,16 @@ export const zhTW: Texts = {
 	isleLocked: "你還沒有解鎖這個任務！",
 	islandsError: "無法載入任務島。",
 	towns: "帝國",
+	sandbox: {
+		title: "沙盒", here: "你在沙盒裡", tag: "沙盒", unlimited: "∞",
+		intro: "沙盒是另外存放的村莊，建造不花資源，單位可以直接放置。",
+		rules: "這裡一切免費，單位最多 175 人口，沒有任務和經驗。",
+		fresh: "新的沙盒", empty: "空白沙盒", emptyHint: "只有城鎮中心，等級由你決定。",
+		copy: "複製這座村莊", copyHint: "把現在的村莊複製成沙盒，原本的村莊不會改變。",
+		keep: "另存為一般存檔", keepHint: "複製成新的一般存檔：保留地圖、單位和等級，任務和資源重新開始。沙盒會保留。",
+		other: "其他村莊", otherHint: "回到選擇村莊的畫面。",
+		name: "名字", nameRule: "名字要 3 到 16 個英文字母或數字。", levelRule: "等級要在 1 到 100 之間。", setLevel: "套用", create: "建立", failed: "無法建立。", find: "搜尋",
+	},
 	selectTown: "選擇帝國",
 	races: { humans: "人類帝國", trolls: "巨魔帝國" },
 	travel: "前往",
@@ -829,6 +841,7 @@ export const zhTW: Texts = {
 
 	placement: "放置",
 	placingNew: "新建築",
+	placingUnit: "新單位",
 	placingMove: "搬移中",
 	allowed: "可以放在這裡",
 	notAllowed: "這裡不能放",
@@ -919,7 +932,7 @@ export const en: Texts = {
 	close: "Close",
 	cancel: "Cancel",
 	build: "Build",
-	shelves: { news: "News", buildings: "Buildings", decorations: "Decorations", defense: "Defense", army: "Attack", wonders: "Wonders" },
+	shelves: { news: "News", buildings: "Buildings", decorations: "Decorations", defense: "Defense", army: "Attack", units: "Units", wonders: "Wonders" },
 	groups: {
 		houses: "Houses", resources: "Resources", village: "Miscellaneous", investigation: "Investigation", turrets: "Turrets", walls: "Walls", castles: "Castles", refuges: "Refuges",
 		infantry: "Infantry", archers: "Archers", cavalry: "Cavalry", siege: "Siege weapons", elite: "Specials", trees: "Trees", flowers: "Flowers", flags: "Flags", statues: "Statues",
@@ -1099,6 +1112,16 @@ export const en: Texts = {
 	isleLocked: "You have not unlocked this mission yet!",
 	islandsError: "The islands could not be loaded.",
 	towns: "Towns",
+	sandbox: {
+		title: "Sandbox", here: "You are in a sandbox", tag: "Sandbox", unlimited: "∞",
+		intro: "A sandbox is a separate village: building costs nothing, and units are placed directly.",
+		rules: "Everything is free here, for up to 175 people. There are no goals and no XP.",
+		fresh: "New sandbox", empty: "Empty sandbox", emptyHint: "Only a town hall. You choose the level.",
+		copy: "Copy this village", copyHint: "A sandbox that looks like this village. The village itself does not change.",
+		keep: "Save as a village", keepHint: "A new normal village with this map, these units and this level. Goals and resources start again. The sandbox stays.",
+		other: "Other village", otherHint: "Back to the list of your villages.",
+		name: "Name", nameRule: "The name needs 3 to 16 letters or numbers.", levelRule: "The level has to be from 1 to 100.", setLevel: "Apply", create: "Create", failed: "It could not be created.", find: "Find",
+	},
 	selectTown: "SELECT TOWN",
 	races: { humans: "Human Empire", trolls: "Troll Empire" },
 	travel: "Travel",
@@ -1267,6 +1290,7 @@ export const en: Texts = {
 
 	placement: "Placing",
 	placingNew: "New building",
+	placingUnit: "New unit",
 	placingMove: "Moving",
 	allowed: "It can be placed here",
 	notAllowed: "It can not be placed here",

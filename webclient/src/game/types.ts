@@ -222,6 +222,8 @@ export interface Status {
 	readonly visit: Visit | null;
 	/** Who helped in this village and waits for an answer */
 	readonly helpers: readonly Helper[];
+	/** A village to try things out: nothing costs anything, there are no goals and no xp. */
+	readonly sandbox: boolean;
 }
 
 /** home: the village of the player to go back to. left: how many buildings can still be helped, buildings: which ones */
@@ -538,7 +540,7 @@ export interface CatalogEntry {
 	readonly price: Price;
 	readonly level: number;	// that the player needs
 	/** The tab and the part of it. "news" are those that are only sold for some days, they are in no other. */
-	readonly shelf: "news" | "buildings" | "decorations" | "defense" | "army" | "wonders";
+	readonly shelf: "news" | "buildings" | "decorations" | "defense" | "army" | "units" | "wonders";	// units: only in a sandbox
 	readonly group: Group;
 	readonly isNew: boolean;
 	readonly xp: number;
@@ -667,6 +669,8 @@ export type Command =
 	| { readonly type: "buyCash"; readonly amount: number }
 	/** Of the village where the player is */
 	| { readonly type: "rename"; readonly name: string }
+	/** Only in a sandbox */
+	| { readonly type: "setLevel"; readonly level: number }
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
 	/** Only on an island: a retreat. */
 	| { readonly type: "leaveIsland" }
@@ -799,6 +803,8 @@ export type Action =
 	| { readonly type: "buyCash"; readonly amount: number }
 	/** Of the village where the player is */
 	| { readonly type: "rename"; readonly name: string }
+	/** Only in a sandbox */
+	| { readonly type: "setLevel"; readonly level: number }
 	| { readonly type: "nest"; readonly nest: "dragons" | "monsters"; readonly do: "activate" | "step" | "skip" | "take"; readonly resource?: Resource }
 	| { readonly type: "startMoving"; readonly id: number }	// a building
 	| { readonly type: "place"; readonly x: Tile; readonly y: Tile }	// moves the placement there

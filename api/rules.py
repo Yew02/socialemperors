@@ -15,6 +15,7 @@ MAP_SIZE = 100
 LAND_SIZE = 20		# Config.EI_TILES_IN_BIGTILE, 5 x 5 pieces of land with the numbers 1 to 25
 SELL_DIVISOR = 20
 RESOURCES = {"g": "gold", "w": "wood", "s": "stone", "f": "food", "c": "cash"}
+SANDBOX = "webSandbox"	# in a town of a sandbox, see sandbox.py. Only the web client uses it.
 FORGE = 1530	# the Hell's Forge Island, it belongs to nobody
 HOUR_CHOICES = {1: (5 * 60, 0.5), 2: (3600, 1), 3: (4 * 3600, 2), 4: (8 * 3600, 3)}	# Config.COLLECT_MINUTES, COLLECT_MULTIPLIER
 
@@ -304,13 +305,16 @@ def is_own(item, data, town):
 
 # building -------------------------------------------------------------------------------------------------------------
 
+def is_sandbox(town):
+	return bool(town.get(SANDBOX))
+
 def is_in_shop(data, town):
 	"""BuildingWindow.createButtons. Shows also what needs a higher level."""
 	is_troll = town["race"] == "t"
 	is_sold = int(data["id"]) in ORC_BUILDINGS or number(data, "in_store") in ((2, 4) if is_troll else (1, 3))
 	return (not is_unit(data) and not is_special(data) and is_sold
 		and number(data, "category_id") in _SHOP_CATEGORIES
-		and number(data, "store_level") <= town["level"]
+		and (is_sandbox(town) or number(data, "store_level") <= town["level"])
 		and int(data["id"]) not in _VIP
 		and is_own_kind(data, town["race"])
 		and data["cost_type"] in RESOURCES)

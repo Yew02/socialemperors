@@ -149,7 +149,7 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual(village["resources"], {"gold": 100000, "wood": 100000, "stone": 100000, "food": 100000, "cash": 100})
 
 	def test_players_and_unknown_player(self):
-		self.assertIn({"id": self.player, "name": "Tester", "level": 20}, self.client.get("/web/api/players").json["players"])
+		self.assertIn({"id": self.player, "name": "Tester", "level": 20, "sandbox": False}, self.client.get("/web/api/players").json["players"])
 		self.assertEqual(self.client.post("/web/api/open", json={"player": "nobody"}).json, {"error": "noVillage"})
 		self.assertEqual(self.client.get("/web/api/catalog?player=nobody").status_code, 404)
 		self.assertEqual(self.client.post("/web/api/open", json={"player": ""}).status_code, 200)
@@ -2933,6 +2933,98 @@ class ApiTest(unittest.TestCase):
 					result = self.client.get("/web/" + path)
 					self.assertEqual(result.status_code, status, path)
 					result.close()
+
+	# sandboxes --------------------------------------------------------------------------------------------------------
+
+	def create(self, name, source=None, sandbox=True, level=None):
+		result = self.client.post("/web/api/create", json={"name": name, "from": source, "sandbox": sandbox, "level": level})
+		self.assertEqual((result.status_code, result.json["ok"]), (200, True), result.json)
+		return result.json["player"]
+
+	def play(self, player):
+		self.player, self.save = player, sessions.session(player)
+		self.town = self.save["maps"][0]
+		folder = "sandbox" if self.town.get("webSandbox") else "saves"
+		self.path = os.path.join(folder, player + ".save.json")
+		return self.open()
+
+	def test_sandbox_is_free(self):
+		village = self.play(self.create("Playground", level=30))
+		self.assertEqual((village["sandbox"], village["level"], village["population"]["limit"], village["goals"], village["daily"]), (True, 30, 175, [], None))
+		self.assertEqual({item["kind"] for item in village["items"] if item["own"]}, {TOWN_HALL})
+		rich = village["resources"]
+		result = self.done(self.build(SOLDIER, 56, 50))
+		self.assertEqual((result["status"]["population"]["used"], result["status"]["resources"], result["status"]["xp"]), (2, rich, village["xp"]))
+		self.refused(self.build(SOLDIER, 56, 50), "occupied")
+		self.done(self.build(TEMPLE, 55, 55))
+		self.assertFalse(any("si" in item[7] for item in self.town["items"]))
+		result = self.done(self.on(SOLDIER, 56, 50, "sell"))
+		self.assertEqual(result["status"]["population"]["used"], 0)
+		offer = result["status"]["landOffer"]
+		self.assertEqual({price["amount"] for price in offer["prices"]}, {0})
+		self.done({"type": "buyLand", "id": offer["pieces"][0]["id"], "resource": "gold"})
+		for command in ({"type": "startIsland", "island": "100000001", "difficulty": 1, "army": [{"kind": SOLDIER, "count": 1}]},
+				{"type": "visit", "neighbor": "100000000"}, {"type": "claimDaily"}):
+			self.refused(command, "notAllowed")
+		self.assertEqual(self.done({"type": "setLevel", "level": 500})["status"]["level"], len(get_game_config()["levels"]))
+
+	def test_sandbox_population(self):
+		self.play(self.create("Playground"))
+		self.town["items"] += [[SOLDIER, 40 + i % 20, 41 + i // 20, 0, 0, 0, [], {}] for i in range(87)]	# each counts as 2
+		self.town["items"] = [item for item in self.town["items"] if item[0] in (SOLDIER, TOWN_HALL)]
+		self.written()
+		self.refused(self.build(SOLDIER, 58, 59), "population")
+		self.done(self.build(PEASANT, 59, 59))
+		self.refused(self.build(PEASANT, 58, 59), "population")
+
+	def test_sandbox_catalog(self):
+		player = self.create("Playground")
+		catalog = self.client.get("/web/api/catalog?player=" + player).json
+		self.assertEqual({(entry["price"]["amount"], entry["level"]) for entry in catalog["entries"]}, {(0, 0)})
+		units = [entry for entry in catalog["entries"] if entry["shelf"] == "units"]
+		self.assertGreater(len(units), 600)
+		self.assertTrue(all(entry["kind"]["sell"] == {"resource": "gold", "amount": 0} for entry in units))
+		self.assertFalse(any(entry["shelf"] == "units" for entry in self.client.get("/web/api/catalog?player=" + self.player).json["entries"]))
+
+	def test_sandbox_from_and_to_a_village(self):
+		self.put(BARRACKS, 50, 50)
+		self.put(SOLDIER, 55, 55)
+		self.put(TROLL, 5, 5)
+		self.written()
+		before, first = copy.deepcopy(self.save), self.player
+		sandbox = self.create("Playground", first)
+		self.assertEqual(sessions.session(first), before)
+		self.play(sandbox)
+		self.assertEqual((self.town["level"], sorted(item[0] for item in self.town["items"])), (20, sorted([TOWN_HALL, BARRACKS, SOLDIER])))
+		self.done(self.build(ARCHER, 57, 57))
+		listed = {one["id"]: one["sandbox"] for one in self.client.get("/web/api/players").json["players"]}
+		self.assertEqual((listed[first], listed[sandbox]), (False, True))
+		self.assertNotIn(sandbox, sessions.all_saves_userid())
+		self.assertNotIn(sandbox, [one["pid"] for one in sessions.neighbors(first)])
+
+		normal = self.create("Kingdom", sandbox, sandbox=False)
+		village = self.play(normal)
+		self.assertIn(normal, sessions.all_saves_userid())
+		self.assertFalse(village["sandbox"])
+		self.assertEqual((village["level"], village["resources"]["gold"] < 1000, village["player"]["name"]), (20, True, "Kingdom"))
+		self.assertEqual((village["towns"]["list"][0]["name"], sessions.session(sandbox)["playerInfo"]["map_names"][0]), ("Kingdom", "Playground"))
+		self.assertNotIn("webSandbox", json.dumps(self.save))
+		self.assertEqual(sorted(item[0] for item in self.town["items"]), sorted([TOWN_HALL, BARRACKS, SOLDIER, ARCHER]))
+		self.assertEqual((self.save["playerInfo"]["honor_points"], self.save["privateState"]["completedMissions"]), (0, []))
+		self.refused(self.build(SOLDIER, 40, 40), "notAllowed")
+
+	def test_sandbox_survives_a_restart(self):
+		player = self.create("Playground")
+		sessions.load_sandboxes()
+		self.assertTrue(self.play(player)["sandbox"])
+
+	def test_create_refuses(self):
+		for body, status in (({"name": "x", "from": None, "sandbox": True}, 200), ({"name": "Kingdom", "from": self.player, "sandbox": False}, 400),
+				({"name": "Kingdom", "from": None, "sandbox": False}, 400), ({"name": "Kingdom", "from": "nobody", "sandbox": True}, 404), ({"name": 5}, 400)):
+			result = self.client.post("/web/api/create", json=body)
+			self.assertEqual(result.status_code, status)
+			if status == 200:
+				self.assertEqual(result.json, {"ok": False, "reason": "name"})
 
 if __name__ == "__main__":
 	unittest.main()

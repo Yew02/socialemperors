@@ -1,7 +1,7 @@
 """Describes a village in the format of the web client, see webclient/API.md. Changes nothing."""
 from get_game_config import get_game_config, get_item_from_id
 
-from api import collections, daily, fights, forge, goals, houses, magic, neighbors, nests, packs, quests, rules, shelves, survival, towns, trophies
+from api import collections, daily, fights, forge, goals, houses, magic, neighbors, nests, packs, quests, rules, sandbox, shelves, survival, towns, trophies
 from api.rules import price
 from api.village import MARKET_RESET, MAX_QUEUE, MAX_TRADES
 
@@ -175,8 +175,8 @@ def status(village, counts=None):
 		"land": [rules.land_rect(number) for number in rules.owned_land(town)],
 		"landOffer": _land_offer(village),
 		"market": _market(village),
-		"goals": goals.active(village, counts),
-		"daily": daily.describe(village.save),
+		"goals": [] if village.sandbox else goals.active(village, counts),
+		"daily": None if village.sandbox else daily.describe(village.save),
 		"dragons": nests.describe(village, "dragons"),
 		"monsters": nests.describe(village, "monsters"),
 		"quest": quests.describe(village),
@@ -190,6 +190,7 @@ def status(village, counts=None):
 		"island": None,	# see islands.py
 		"visit": None,	# see visits.py
 		"helpers": neighbors.helpers(village),
+		"sandbox": village.sandbox,
 	}
 
 def _trainable(village):
@@ -259,23 +260,33 @@ def players(saves):
 		"id": str(save["playerInfo"]["pid"]),
 		"name": str(save["playerInfo"]["name"]),
 		"level": int(save["maps"][0]["level"]),
+		"sandbox": rules.is_sandbox(save["maps"][0]),
 	} for save in newest_first(saves)]}
 
 def catalog(save, town, now):
 	"""Also what needs a higher level: at the end, like in the shop of the Flash client."""
+	is_sandbox = rules.is_sandbox(town)
+	def needed(data):
+		return 0 if is_sandbox else rules.needed_level(data, save)
+
 	def order(data):
-		level = rules.needed_level(data, save)
+		level = needed(data)
 		locked = level > town["level"]
 		return locked, level if locked else rules.number(data, "display_order")
 
 	entries = [{
 		"kind": {"id": int(data["id"]), **kind(data, town["race"])},
 		"price": {"resource": rules.RESOURCES[data["cost_type"]], "amount": rules.number(data, "cost")},
-		"level": rules.needed_level(data, save),
+		"level": needed(data),
 		**shelves.describe(data),
 		"left": rules.left_to_build(data, town),
 	} for data in sorted((data for data in get_game_config()["items"] if rules.is_in_shop(data, town)), key=order)]
-	surprises, offers = packs.packs(save, town, now), packs.offers()
+	if is_sandbox:
+		entries += [{
+			"kind": {"id": int(data["id"]), **kind(data, town["race"])},
+			"price": price("gold", 0), "level": 0, **shelves.describe_unit(data, group), "left": None,
+		} for data, group in sandbox.units(town["race"])]
+	surprises, offers = ([], []) if is_sandbox else (packs.packs(save, town, now), packs.offers())
 	numbers = {unit["kind"] for pack in surprises for unit in pack["units"]} | {entry["info"]["trains"]["kind"] for entry in entries if entry["info"]["trains"]}
 	for offer in offers:
 		numbers |= rewarded_kinds(offer["rewards"]) | {unit["kind"] for unit in offer["surprise"]}

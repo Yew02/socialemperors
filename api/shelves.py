@@ -30,6 +30,10 @@ def describe(data):
 		group = _OF_ORCS.get(rules.subcat(data), 31)
 	return {"shelf": _SHELVES[int(str(group)[:-1])], "group": _GROUPS[group], "isNew": number(data, "new_item") == 1, "xp": number(data, "xp"), "info": _info(data)}
 
+def describe_unit(data, group):
+	"""Only a sandbox sells units."""
+	return {"shelf": "units", "group": group, "isNew": False, "xp": 0, "info": {"text": "", "facts": _of_unit(data), "trains": None, "note": ""}}
+
 # the bubble -----------------------------------------------------------------------------------------------------------
 
 def _named(names):
@@ -59,6 +63,9 @@ def _fact(fact, value):
 def _strength(data):
 	"""attack_interval is in ticks of the Flash client, this is what it shows"""
 	return [_fact(fact, number(data, key)) for fact, key in (("life", "life"), ("attack", "attack"), ("range", "attack_range"), ("interval", "attack_interval"))]
+
+def _of_unit(data):
+	return [*_strength(data)[:3], _fact("people", number(data, "population")), _strength(data)[3], _fact("speed", number(data, "velocity"))]
 
 def _made(data):
 	return [_fact(rules.RESOURCES.get(data["collect_type"], "gold"), number(data, "collect")), _fact("time", number(data, "activation"))]
@@ -115,7 +122,6 @@ def _info(data):
 	return {
 		"text": " ".join(text.split()),
 		"facts": facts,
-		"trains": unit and {"kind": int(unit["id"]), "facts": [
-			*_strength(unit)[:3], _fact("people", number(unit, "population")), _strength(unit)[3], _fact("speed", number(unit, "velocity"))]},
+		"trains": unit and {"kind": int(unit["id"]), "facts": _of_unit(unit)},
 		"note": " ".join(literal(_NOTES[int(data["id"])]).split()) if int(data["id"]) in _NOTES else "",
 	}

@@ -5,7 +5,7 @@ from constants import Constant
 from engine import add_mana, add_store_item, give_levelup_reward
 from get_game_config import get_game_config, get_item_from_id
 
-from api import arenas, arrivals, bonuses, buildings, describe, goals, house_orders, islands, magic, rules, towns, units, visits
+from api import arenas, arrivals, bonuses, buildings, describe, goals, house_orders, islands, magic, rules, sandbox, towns, units, visits
 from api.survival import ARENAS
 from api.orders import Refused, add, remove
 
@@ -50,6 +50,7 @@ _COMMANDS = {
 	"forge": (bonuses.use_forge, {"do": str, "id": int}),
 	"house": (house_orders.use, {"do": str, "id": int}),
 	"rename": (house_orders.rename, {"name": str}),
+	"setLevel": (sandbox.set_level, {"level": int}),
 	"nest": (bonuses.nest, {"nest": str, "do": str}),
 	"buyMana": (magic.buy_mana, {"resource": str}),
 	"learnSpell": (magic.learn, {"id": int, "resource": str}),
@@ -158,10 +159,16 @@ def run(village, command, known_kinds=()):
 	"""Answers with everything of a CommandResult but `ok` and `time`. Raises Refused if the command is not possible."""
 	if _COMMANDS[command["type"]][0] is None:
 		raise Refused("notAllowed")	# only for islands and visits
+	if village.sandbox:
+		sandbox.check(command)
 	changes = _COMMANDS[command["type"]][0](village, command) + regenerate(village)
 	village.make_way()
-	finished, counts = goals.update(village)
-	levels = _level_up(village)
+	if village.sandbox:
+		finished, counts, levels = [], None, []
+		sandbox.fill(village.save)
+	else:
+		finished, counts = goals.update(village)
+		levels = _level_up(village)
 	if levels:
 		arrivals.give_mixer(village)
 	status = describe.status(village, counts)

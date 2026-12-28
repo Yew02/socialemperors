@@ -48,12 +48,19 @@ export interface UiOptions {
 	readonly picture: (name: string) => string;
 	/** Moves the camera to a tile. */
 	readonly look?: (x: number, y: number) => void;
+	/** Does not open it. Never rejects. */
+	readonly createVillage: (village: CreateVillage) => Promise<{ readonly player: string } | { readonly reason: string }>;
+	/** To the village with this id */
+	readonly onOpen: (player: string) => void;
 	/** Open the village again, after takenOver or offline. */
 	readonly onReload: () => void;
 	readonly storage?: Pick<Storage, "getItem" | "setItem">;	// default: localStorage
 }
 
-export interface PlayerChoice { readonly id: string; readonly name: string; readonly level: number }
+export interface PlayerChoice { readonly id: string; readonly name: string; readonly level: number; readonly sandbox: boolean }
+
+/** The same as NewVillage in net/types.ts */
+export interface CreateVillage { readonly name: string; readonly from: string | null; readonly sandbox: boolean; readonly level: number | null }
 
 export interface Ui {
 	/** Lets the player choose a village, resolves with its id. */

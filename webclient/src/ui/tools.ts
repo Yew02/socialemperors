@@ -17,6 +17,7 @@ export interface ToolsOptions {
 	readonly pieces: () => void;
 	readonly islands: () => void;
 	readonly towns: () => void;
+	readonly sandbox: () => void;
 	/** Ends a battle on an island. */
 	readonly retreat: () => void;
 }
@@ -116,8 +117,9 @@ export function createTools(windows: Windows, options: ToolsOptions, signal: Abo
 			dispatch({ type: "tool", tool: "select" });
 			dispatch({ type: "select", ids: [] });
 		}));
+	const quests = item("quests", texts.quests, options.islands);
 	const world = menu("world", texts.world, null,
-		later("tourney", texts.tourney), later("pvp", texts.pvp), item("quests", texts.quests, options.islands), item("towns", texts.towns, options.towns), expand);
+		later("tourney", texts.tourney), later("pvp", texts.pvp), quests, item("towns", texts.towns, options.towns), item("wonders", texts.sandbox.title, options.sandbox), expand);
 	const count = element("span", "ui-gift-count");
 	const darts = item("dart", texts.house.darts, options.darts);
 	const gifts = menu("gift", texts.gifts, null,
@@ -168,6 +170,7 @@ export function createTools(windows: Windows, options: ToolsOptions, signal: Abo
 			mouse.toggle.classList.toggle("ui-on", game.tool !== "select");
 			mouse.toggle.setAttribute("aria-label", game.tool === "select" ? texts.mouse : texts.cancel);
 			box.setAttribute("aria-pressed", String(game.tool === "box"));
+			quests.hidden = game.status.sandbox;
 			expand.hidden = !game.status.landOffer;
 			const stored = game.status.storage.reduce((sum, { count }) => sum + count, 0);
 			setText(count, texts.number(stored));

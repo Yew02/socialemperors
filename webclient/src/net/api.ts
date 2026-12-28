@@ -1,6 +1,6 @@
 // Everything that comes from the server.
 import type { Command, CommandResult, Refusal, StartIsland, StartVisit } from "../game/types.ts";
-import { checkAtlas, checkCatalog, checkCollections, checkIslands, checkNeighbors, checkOpened, checkPlayers, checkResult, checkStart, type KnownKinds } from "./check.ts";
+import { checkAtlas, checkCatalog, checkCollections, checkCreated, checkIslands, checkNeighbors, checkOpened, checkPlayers, checkResult, checkStart, type KnownKinds } from "./check.ts";
 import type { Api, CreateApi, NetErrorReason, NetErrorShape } from "./types.ts";
 
 const START_WAITS = [500, 1000, 2000, 4000, 5000, 5000, 5000];	// ms before the attempts 2 - 8
@@ -171,6 +171,12 @@ export const createApi: CreateApi = (options = {}) => {
 
 	const api: Api = {
 		players: () => share(`${root}api/players`, async url => parse(url, await load(url, START_WAITS, {}, onRetry), checkPlayers)),
+
+		create: async village => {
+			const url = `${root}api/create`;
+			await lastCommand;	// the copy has everything that was done
+			return parse(url, await load(url, [], post(village)), checkCreated);
+		},
 
 		async open(player = "", town = 0) {
 			const number = ++opens;

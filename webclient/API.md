@@ -171,6 +171,19 @@ If the neighbor is a save of this server, it gets a list of the buildings (`rece
 `answerHelper {id, accept}` takes them away. Accepted, every building that is still there gives a quarter of what it makes and 10 xp.
 In Flash a donkey cart waits in the village for that, here a window opens.
 
+## Sandboxes (`api/sandbox.py`, `src/ui/sandbox.ts`)
+
+Villages to try things out, the original has nothing like it. They are saves in `sandbox/`, so the Flash client does not list them and they are nobody's
+neighbors. `players` lists them with `sandbox: true`, `status.sandbox` says it for an open one.
+
+`POST create {"name", "from", "sandbox", "level"}` → `{"ok": true, "player"}` or `{"ok": false, "reason": "name"}`. `from`: a village to copy (without enemies
+and quests) or null for an empty one. With `sandbox: false` a sandbox becomes a new normal save: map, units, storage and level stay, goals, resources and
+honor are those of a new village. No other save is ever changed.
+
+In a sandbox every price is 0 and no level is needed; the resources are filled up after every command. `build` also takes units, `sell` removes units and
+trees, nobody has to help with a building, and up to 175 people can live there without houses. There are no goals, xp, daily bonus, packs, islands and
+visits. `setLevel {level}` is only possible there. The limits for the number of buildings are the normal ones.
+
 ## Towns
 
 A player can have two, humans and trolls (`api/towns.py`). `open` chooses one, all commands of the session are for it, and it is what `towns.current`

@@ -2,6 +2,7 @@ social-emperors_*.exe
 build/
 .venv/
 saves/
+sandbox/
 enemy/
 friend/
 cache/

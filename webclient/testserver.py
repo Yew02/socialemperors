@@ -27,6 +27,7 @@ def main():
 	sys.path.insert(0, REPO)
 	os.chdir(REPO)
 	import bundle
+	bundle.SANDBOX_DIR = os.path.join(folder, "sandbox")
 	bundle.SAVES_DIR = folder	# before sessions is imported, it takes the value from here
 	# the server converts old villages in these folders and fills them, so it gets copies as well
 	others = tempfile.mkdtemp(prefix="se_test_")

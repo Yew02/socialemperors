@@ -4,7 +4,7 @@ import type { Activity, Nest } from "../../src/game/types.ts";
 import { checkVillage } from "../../src/net/check.ts";
 import { ACTIVITY, broken, change, failure, fieldName, GOAL, json, KIND, NEST, offline, OPENED, setup, status, VILLAGE, WRONG_STATUS } from "./helpers.ts";
 
-const PLAYERS = { players: [{ id: "p1", name: "Ana", level: 7 }, { id: "p2", name: "", level: 1 }] };
+const PLAYERS = { players: [{ id: "p1", name: "Ana", level: 7, sandbox: false }, { id: "p2", name: "", level: 1, sandbox: true }] };
 const CATALOG = { limitedDays: 2, entries: [
 	{ kind: { id: 1, ...KIND }, price: { resource: "wood", amount: 50 }, level: 3, shelf: "buildings", group: "houses", isNew: false, xp: 3,
 		info: { text: "a", facts: [{ fact: "life", value: 5 }], trains: { kind: 3, facts: [{ fact: "attack", value: 4 }] }, note: "" }, left: null },
@@ -163,7 +163,7 @@ const WRONG: [typeof LOADERS[number]["name"], unknown, string, unknown][] = [
 	["catalog", CATALOG, "entries.0.price.amount", undefined],
 	["catalog", CATALOG, "entries.0.level", null],
 	["catalog", CATALOG, "limitedDays", undefined],
-	["catalog", CATALOG, "entries.0.shelf", "units"],
+	["catalog", CATALOG, "entries.0.shelf", "walls"],
 	["catalog", CATALOG, "entries.0.group", "units"],
 	["catalog", CATALOG, "entries.0.isNew", 1],
 	["catalog", CATALOG, "entries.0.info", null],
