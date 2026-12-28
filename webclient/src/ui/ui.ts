@@ -174,6 +174,7 @@ export const createUi: CreateUi = (parent, options) => {
 	function showStatus(game: World) {
 		const { status } = game;
 		showResources(game);
+		developer.update(status);
 		dock.hidden = false;
 		badge.hidden = !status.readOnly || !!status.visit || !!status.spy;
 		// StateSpy: nothing of the own village

@@ -8,13 +8,12 @@ import json
 from get_game_config import get_item_from_id
 from op import cmd_survival_buy_life, cmd_survival_end, cmd_survival_start
 
-from api import rules, survival
+from api import rules, survival, waits
 from api.battle import VERSION, Island, settings
 from api.orders import Refused
 
 RELIC = 1253
 SOLDIERS = 30	# MAX_USER_UNITS_SURVIVAL
-TAKES_LIVES = False	# a battle costs a life that is back after 3 hours. Off while the islands are tested, they have no waiting time either
 
 def buy_life(village, command):
 	if not cmd_survival_buy_life(village.save, None, [int(settings()["SURVIVAL_BUY_LIVE_CASH"])], VERSION, village.number):
@@ -33,7 +32,7 @@ def strongest(soldiers):
 def start(village, number, soldiers):
 	if survival.ARENAS[number][3] is None or number not in village.save["privateState"]["survivalMaps"] or int(village.town["level"]) < survival.LEVEL or not soldiers:
 		raise Refused("notAllowed")
-	if TAKES_LIVES and not cmd_survival_start(village.save, None, [], VERSION, village.number):
+	if waits.is_on(village) and not cmd_survival_start(village.save, None, [], VERSION, village.number):
 		raise Refused("notReady")
 	return Arena(village, number, strongest(soldiers))
 

@@ -163,3 +163,28 @@ test("the islands of the forge have their own map, from the window of the forge"
 	isle("Rock").click();
 	expect(dialog()!.querySelector(".ui-material")).not.toBeNull();
 });
+
+test("after some islands the soldiers rest", async () => {
+	const waits = { islands: { left: 0, most: 3, next: 1e12 }, forge: null };
+	const { map, isle, button, find, onDepart, world } = await open({ waits });
+	await map();
+	expect(find(".ui-isle-wait")!.textContent).toContain("Next quest in");
+	isle("Trolls").click();
+	button("[role=dialog]", "Start Battle")!.click();
+	expect(onDepart).not.toHaveBeenCalled();
+	world.status = { ...world.status, waits: null };
+	world.emit({ type: "status" } as any);
+	button("[role=dialog]", "Start Battle")!.click();
+	expect(onDepart).toHaveBeenCalled();
+});
+
+test("the waiting times can be turned off in the panel, but not on an island", async () => {
+	const { find, actions, world } = await open({ waits: { islands: { left: 3, most: 3, next: null }, forge: null } });
+	const box = find<HTMLInputElement>("input[name=waits]")!;
+	expect([box.checked, box.disabled]).toEqual([true, false]);
+	box.click();
+	expect(actions()).toContainEqual({ type: "setWaits", on: false });
+	world.status = { ...world.status, island };
+	world.emit({ type: "status" } as any);
+	expect(box.disabled).toBe(true);
+});

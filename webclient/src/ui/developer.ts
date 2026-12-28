@@ -3,6 +3,7 @@ import { button, element, setText } from "./dom.ts";
 import { BUDGETS, loadSettings, saveSettings } from "./settings.ts";
 import { texts } from "./texts.ts";
 import type { PanelStats, Settings, UiOptions } from "./types.ts";
+import type { Status } from "../game/types.ts";
 
 const MANY = 50;	// units for the performance test
 
@@ -57,6 +58,15 @@ export function createDeveloperPanel({ dispatch, onSettings, storage }: UiOption
 	footprints.checked = settings.footprints;
 	footprints.addEventListener("change", () => change({ footprints: footprints.checked }), { signal });
 
+	const waits = element("input");
+	waits.type = "checkbox";
+	waits.name = "waits";
+	waits.disabled = true;
+	waits.addEventListener("change", () => dispatch({ type: "setWaits", on: waits.checked }), { signal });
+	const waitsHint = element("p", "ui-small ui-hint", texts.waitsHint);
+	waitsHint.id = "ui-waits-hint";
+	waits.setAttribute("aria-describedby", waitsHint.id);
+
 	const budget = select([["", texts.budgetAuto], ...BUDGETS.map(mb => [String(mb), texts.budgetValue(mb)] as const)]);
 	budget.name = "textureBudget";
 	budget.value = String(settings.textureBudget ?? "");
@@ -66,6 +76,7 @@ export function createDeveloperPanel({ dispatch, onSettings, storage }: UiOption
 	budget.setAttribute("aria-describedby", hint.id);
 
 	const body = element("div", "ui-body",
+		element("label", "", waits, " ", texts.waits), waitsHint,
 		stats, gpu,
 		element("label", "", texts.animation, animation),
 		element("label", "", footprints, " ", texts.footprints),
@@ -92,6 +103,10 @@ export function createDeveloperPanel({ dispatch, onSettings, storage }: UiOption
 		toggle,
 		body,
 		start: () => onSettings(settings),
+		update({ waits: now, sandbox, readOnly, island, visit, spy }: Status) {
+			waits.checked = now !== null;
+			waits.disabled = sandbox || readOnly || !!island || !!visit || !!spy;
+		},
 		show(current: PanelStats) {
 			ROWS.forEach((row, i) => setText(values[i]!, row.value(current)));
 			setText(gpu, texts.gpu(current.gpu || texts.unknownGpu));

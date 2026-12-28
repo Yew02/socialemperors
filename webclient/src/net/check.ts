@@ -553,6 +553,11 @@ function checkStatus(status: Fields, path: string) {
 		checkLoot(status.spy.resources, `${prefix}spy.resources`);
 	}
 	checkFlags(status, path, ["sandbox"]);
+	if (status.waits !== null) {
+		if (!isObject(status.waits) || !isObject(status.waits.islands)) wrong(`${prefix}waits`, "an object");
+		checkNumbers(status.waits.islands, `${prefix}waits.islands`, ["left", "most"]);
+		for (const time of [status.waits.islands.next, status.waits.forge]) if (time !== null) checkNumber(time, `${prefix}waits`);
+	}
 	checkList(status.helpers, `${prefix}helpers`, (helper, field) => {
 		if (!isObject(helper)) wrong(field, "an object");
 		checkTexts(helper, field, ["id", "name", "picture"]);

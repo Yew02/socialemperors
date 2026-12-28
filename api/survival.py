@@ -6,7 +6,7 @@ This is what does not change and what the save has, the battle is in arenas.py.
 from constants import Constant
 from get_game_config import get_game_config
 
-from api import rules
+from api import rules, waits
 
 LEVEL, LIVES = 20, 3	# MIN_LEVEL_SURVIVAL
 TEXT = 1151
@@ -42,7 +42,7 @@ def describe_survival(village):
 		"level": LEVEL,
 		"text": rules.literal(TEXT).strip(),
 		"lives": LIVES + int(state["survivalVidasExtra"]),
-		"back": sorted(time + wait for time in map(int, state["survivalVidaTimeStamp"]) if time + wait > village.now),
+		"back": sorted(time + wait for time in map(int, state["survivalVidaTimeStamp"]) if time + wait > village.now) if waits.is_on(village) else [],
 		"price": rules.price("cash", int(get_game_config()["globals"]["SURVIVAL_BUY_LIVE_CASH"])),
 		"arenas": [{
 			"id": number,

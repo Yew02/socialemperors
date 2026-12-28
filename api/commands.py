@@ -5,7 +5,7 @@ from constants import Constant
 from engine import add_mana, add_store_item, give_levelup_reward
 from get_game_config import get_game_config, get_item_from_id
 
-from api import arenas, arrivals, bonuses, buildings, describe, goals, house_orders, islands, magic, rules, sandbox, towns, units, visits
+from api import arenas, arrivals, bonuses, buildings, describe, goals, house_orders, islands, magic, rules, sandbox, towns, units, visits, waits
 from api.survival import ARENAS
 from api.orders import Refused, add, remove
 
@@ -50,6 +50,7 @@ _COMMANDS = {
 	"forge": (bonuses.use_forge, {"do": str, "id": int}),
 	"house": (house_orders.use, {"do": str, "id": int}),
 	"rename": (house_orders.rename, {"name": str}),
+	"setWaits": (waits.turn, {"on": bool}),
 	"setLevel": (sandbox.set_level, {"level": int}),
 	"nest": (bonuses.nest, {"nest": str, "do": str}),
 	"buyMana": (magic.buy_mana, {"resource": str}),

@@ -17,7 +17,7 @@ from constants import Constant
 from engine import TIMER_OGRES_VILLAGE, add_map_currency, map_add_item
 from get_game_config import get_game_config, get_item_from_id
 
-from api import orders, rules	# orders needs describe, and describe needs this: only as modules
+from api import orders, rules, waits	# orders needs describe, and describe needs this: only as modules
 from api.map_quests import QUESTS
 
 ACTIVATOR, TREASURE = 812, 811
@@ -86,9 +86,12 @@ def _number(village):
 def _last(village):
 	return int(village.town.get("timestampLastTreasure") or 0)
 
+def _wait(village):
+	return TIMER_OGRES_VILLAGE if waits.is_on(village) else 0
+
 def _is_due(village):
 	"""As in op.cmd_collect_treasure"""
-	return abs(village.now - _last(village)) >= TIMER_OGRES_VILLAGE
+	return abs(village.now - _last(village)) >= _wait(village)
 
 class _State:
 	"""What of a quest is left. `standing`: {(kind, place): item}"""
@@ -205,7 +208,7 @@ def describe(village):
 			return None
 		steps = _State(village, number).steps()[1]
 		title, text = QUESTS[number]["texts"][2:]
-		done, place, following = steps, None, _last(village) + TIMER_OGRES_VILLAGE
+		done, place, following = steps, None, _last(village) + _wait(village)
 		special = {"bosses": [], "waves": [], "says": None, "damaged": []}
 	else:
 		number, (title, text) = state.number, state.data["texts"][:2]

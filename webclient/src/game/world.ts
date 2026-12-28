@@ -988,6 +988,9 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			case "rename":
 				order("rename", null, { name: action.name });
 				break;
+			case "setWaits":
+				order("setWaits", null, { on: action.on });
+				break;
 			case "setLevel":
 				order("setLevel", null, { level: action.level });
 				break;

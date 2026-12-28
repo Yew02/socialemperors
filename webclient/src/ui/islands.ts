@@ -4,7 +4,8 @@ import { block, button, element, order, setText } from "./dom.ts";
 import { withBubble } from "./facts.ts";
 import { material, openForge } from "./forge.ts";
 import { largeIcon } from "./icons.ts";
-import { createArenaBar, openArenaResult, openArenas } from "./survival.ts";
+import { nextSecond } from "./part.ts";
+import { createArenaBar, long, openArenaResult, openArenas } from "./survival.ts";
 import { texts } from "./texts.ts";
 import type { UiOptions } from "./types.ts";
 import type { Windows } from "./windows.ts";
@@ -39,6 +40,13 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 
 	const island = () => windows.world()?.status.island ?? null;
 
+	/** Seconds until the next battle, null: now */
+	function restOf(forge: boolean) {
+		const world = windows.world(), waits = world?.status.waits;
+		const next = forge ? waits?.forge : waits?.islands.left === 0 ? waits.islands.next : null;
+		return world && next && next > world.time() ? next - world.time() : null;
+	}
+
 	// ---- the map ----
 
 	/** forge: only the islands of the Hell's Forge (PopupIslandQuestsManager) */
@@ -49,7 +57,7 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 		windows.open({
 			title: forge ? texts.forge : texts.quests, className: "ui-islands",
 			content(signal) {
-				const total = element("p", "ui-isle-total"), pages = element("div", "ui-isle-pages"), view = element("div", "ui-isle-view", pages);
+				const total = element("p", "ui-isle-total"), wait = element("p", "ui-isle-wait"), pages = element("div", "ui-isle-pages"), view = element("div", "ui-isle-view", pages);
 				const turn = (by: number) => { page += by; move(); if (!forge) lastPage = page; };
 				const previous = button("ui-arrow", signal, () => turn(-1)), next = button("ui-arrow ui-next", signal, () => turn(1));
 				previous.setAttribute("aria-label", texts.previous);
@@ -106,7 +114,14 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 				const arenas = button("ui-blue ui-isle-beside ui-isle-arenas", signal, () => openArenas(windows, onDepart, refuse, () => open()), texts.arenas);
 				arenas.hidden = forge || !windows.world()?.status.survival;
 				previous.hidden = next.hidden = forge;
-				return { nodes: [view, total, previous, next, beside, arenas] };
+				return {
+					nodes: [view, total, wait, previous, next, beside, arenas],
+					update() {
+						const rest = restOf(forge), islands = windows.world()?.status.waits?.islands;
+						setText(wait, rest !== null ? texts.nextIsland(long(rest)) : islands && !forge ? texts.islandsLeft(texts.number(islands.left || islands.most), texts.number(islands.most)) : "");
+						if (rest !== null) return nextSecond(rest);
+					},
+				};
 			},
 		});
 	}
@@ -181,10 +196,13 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 						+ (team?.gods ? ` – ${texts.godsChosen(`${texts.number(gods)}/${texts.number(team.gods)}`)}` : ""));
 					setText(few, soldiers > 0 && soldiers < FEW ? texts.fewUnits : "");
 					for (const row of rows) row.update();
-					block(start, !soldiers ? texts.noArmy : team && gods < team.gods ? texts.teamGods(texts.number(team.gods)) : null);
+					const rest = restOf(forge);
+					block(start, !soldiers ? texts.noArmy : team && gods < team.gods ? texts.teamGods(texts.number(team.gods)) : rest !== null ? texts.islandsWait(long(rest)) : null);
+					if (rest !== null) return nextSecond(rest);
 				}
 				update();
 				return {
+					update,
 					nodes: [
 						element("div", "ui-isle-info", windows.picture("TESORO.jpg", "ui-isle-photo"), element("div", "",
 							element("p", "ui-isle-task", one.text),

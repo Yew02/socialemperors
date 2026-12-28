@@ -1,7 +1,7 @@
 """Describes a village in the format of the web client, see webclient/API.md. Changes nothing."""
 from get_game_config import get_game_config, get_item_from_id
 
-from api import collections, daily, fights, forge, goals, houses, magic, neighbors, nests, packs, quests, rules, sandbox, shelves, survival, towns, trophies
+from api import collections, daily, fights, forge, goals, houses, magic, neighbors, nests, packs, quests, rules, sandbox, shelves, survival, towns, trophies, waits
 from api.rules import price
 from api.village import MARKET_RESET, MAX_QUEUE, MAX_TRADES
 
@@ -192,6 +192,7 @@ def status(village, counts=None):
 		"spy": None,	# see pvp.py
 		"helpers": neighbors.helpers(village),
 		"sandbox": village.sandbox,
+		"waits": waits.describe(village),
 	}
 
 def _trainable(village):

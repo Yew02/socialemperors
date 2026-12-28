@@ -20,7 +20,7 @@ AREA, CORNER = 10, 10	# spawnIsland: free tiles around it, where it looks for th
 COPPER, FANG, IRON, SKULL, HORN, HAMMER = range(1, 7)
 # ISLAND_FORGE_ITEM_* and ISLAND_FORGE_ITEM_*_TOOLTIP
 _TEXTS = {COPPER: (1688, 1699), FANG: (1689, 1700), IRON: (1690, 1701), SKULL: (1692, 1703), HORN: (1693, 1704), HAMMER: (1691, 1702)}
-_WAITS = {FANG, HAMMER}	# COPPER as well in the Flash client, but there is no waiting time for islands
+_WAITS = {FANG, HAMMER}	# that of COPPER is for the islands, see waits.py
 _LEVEL = 2	# generate
 _NAME = 1686
 

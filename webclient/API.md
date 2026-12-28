@@ -233,7 +233,7 @@ for a material, `prize` for a dragon, `all` buys the rest. `GET /web/api/islands
 - Copper: one for every new star of these islands, `result.found`. There is no gold and no xp. Fangs: of enemies in the village, at most one every 5 minutes. Iron: when a building
   with a choice of hours is collected. Both are more likely the more is missing (`generate`) and lie on the ground like a `piece` of the collection 24. Skulls and horns can only be bought, until there are attacks on players and friends.
 - The island 1530 is an item of `open` that is in no save, near the corner of the map. The map of the islands has a button for the window as well.
-- Different from Flash: it is always open, there it was an event of some days; and there is no waiting time for its islands (20 hours).
+- Different from Flash: it is always open, there it was an event of some days.
 
 ## The survival arenas (`api/survival.py`, `api/arenas.py`, `src/game/survival.ts`, `src/ui/survival.ts`)
 
@@ -261,3 +261,8 @@ counts all of them, those whose time in `back` is not over yet are used. The way
 - Command `rename {name}`: 1 to 30 characters, the name of the town where the player is (`towns.list[].name`).
 
 Left out, because they need Facebook, a shop for real money or a server that is gone: first buy, super offer, viral and mobile gifts, tournaments, helping neighbours, news.
+
+## Waiting times (`api/waits.py`)
+
+`status.waits`: three islands (four with the building 366) can be started one after the other, then 6 hours after the last one; the islands of the Hell's Forge every 20 hours.
+`null`: the player has turned them off with `setWaits {on}` (`webWaits` in the save), then there is also no limit for the arenas and the next quest of the map comes at once. Without a time left `startIsland` is refused with `notReady`.

@@ -12,7 +12,7 @@ import type { Island, Refusal } from "../game/types.ts";
 const HEARTS = 3;
 
 /** With hours, as in the original */
-const long = (seconds: number) => seconds < 3600 ? `00:${clock(seconds)}` : clock(seconds);
+export const long = (seconds: number) => seconds < 3600 ? `00:${clock(seconds)}` : clock(seconds);
 
 export function openArenas(windows: Windows, onDepart: UiOptions["onDepart"], refuse: (reason: Refusal) => void, back: () => void) {
 	const find = () => windows.world()?.status.survival ?? null;

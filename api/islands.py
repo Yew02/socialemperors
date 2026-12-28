@@ -5,7 +5,7 @@ from constants import Constant
 from get_game_config import get_item_from_id
 from op import cmd_start_quest, cmd_start_quest_new
 
-from api import arenas, bosses, describe, magic, rules, survival
+from api import arenas, bosses, describe, magic, rules, survival, waits
 from api.battle import SIZE, STARS, VERSION, gold_of, name_of, settings, stars_of
 from api.island_data import ISLANDS, PLACES, PLAYABLE
 from api.orders import Refused
@@ -103,9 +103,13 @@ def start(village, command):
 		raise Refused("notFound")
 	if not _is_team(number, soldiers):
 		raise Refused("notAllowed")
+	waits.check(village, number in FORGE)
 	island = bosses.create(village.save, number, difficulty, soldiers, village.number)
 	cmd_start_quest(village.save, None, [number, village.number], VERSION, village.number)
-	cmd_start_quest_new(village.save, None, [], VERSION, village.number)
+	if number in FORGE:
+		waits.started_forge(village)
+	else:
+		cmd_start_quest_new(village.save, None, [], VERSION, village.number)
 	island.status = status(village)
 	return island
 

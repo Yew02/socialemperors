@@ -226,6 +226,8 @@ export interface Status {
 	readonly helpers: readonly Helper[];
 	/** A village to try things out: nothing costs anything, there are no goals and no xp. */
 	readonly sandbox: boolean;
+	/** The waiting times of the original for islands, null: the player has turned them off. next: when `left` of `most` islands is not 0 any more */
+	readonly waits: { readonly islands: { readonly left: number; readonly most: number; readonly next: Time | null }; readonly forge: Time | null } | null;
 }
 
 /** home: the village of the player to go back to. left: how many buildings can still be helped, buildings: which ones */
@@ -710,6 +712,7 @@ export type Command =
 	/** An attack without a victory. percent: what buildings lost that are still there */
 	| { readonly type: "endRaid"; readonly hurt: readonly (ItemRef & { readonly percent: number })[] }
 	| { readonly type: "buyLife" }
+	| { readonly type: "setWaits"; readonly on: boolean }
 	/** Only during a visit */
 	| { readonly type: "assist"; readonly item: ItemRef }
 	/** One of Status.helpers */
@@ -812,6 +815,7 @@ export type Action =
 	/** The battle is lost, but not all of the army. */
 	| { readonly type: "leaveIsland" }
 	| { readonly type: "buyLife" }
+	| { readonly type: "setWaits"; readonly on: boolean }
 	/** A building in the village of a neighbor */
 	| { readonly type: "assist"; readonly id: number }
 	| { readonly type: "answerHelper"; readonly id: string; readonly accept: boolean }

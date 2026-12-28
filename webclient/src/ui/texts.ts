@@ -26,6 +26,11 @@ export interface Texts {
 	readonly animations: readonly string[];
 	readonly addUnits: (count: number) => string;
 	readonly footprints: string;
+	readonly waits: string;
+	readonly waitsHint: string;
+	readonly islandsLeft: (left: string, most: string) => string;
+	readonly nextIsland: (time: string) => string;
+	readonly islandsWait: (time: string) => string;
 	readonly budget: string;
 	readonly budgetAuto: string;
 	readonly budgetValue: (megabytes: number) => string;
@@ -454,6 +459,11 @@ export const zhTW: Texts = {
 	animations: ["待機", "走動", "攻擊"],
 	addUnits: count => `再放 ${count} 隻大型單位`,
 	footprints: "顯示佔地格子",
+	waits: "原版的等待時間",
+	waitsHint: "島嶼、競技場和地圖任務。關掉後可以一直玩。",
+	islandsLeft: (left, most) => `剩餘任務：${left}/${most}`,
+	nextIsland: time => `下一個任務：${time}`,
+	islandsWait: time => `你的士兵需要休息，下一個任務：${time}`,
 	budget: "圖片記憶體預算",
 	budgetAuto: "自動",
 	budgetValue: megabytes => `${megabytes} MB`,
@@ -906,6 +916,11 @@ export const en: Texts = {
 	animations: ["Idle", "Walk", "Attack"],
 	addUnits: count => `Add ${count} large units`,
 	footprints: "Show footprints",
+	waits: "Waiting times of the original",
+	waitsHint: "For islands, arenas and the quests in the village. Without them you can play on at once.",
+	islandsLeft: (left, most) => `Remaining quests: ${left}/${most}`,
+	nextIsland: time => `Next quest in ${time}`,
+	islandsWait: time => `Your soldiers need a rest. Next quest in ${time}`,
 	budget: "Memory for pictures",
 	budgetAuto: "Automatic",
 	budgetValue: megabytes => `${megabytes} MB`,

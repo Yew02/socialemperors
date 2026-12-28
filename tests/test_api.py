@@ -2787,6 +2787,7 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual((village["survival"]["lives"], village["survival"]["back"], [arena["open"] for arena in village["survival"]["arenas"]]), (3, [], [True, True, False, False, False]))
 		self.assertEqual(start("100000037").json["reason"], "notAllowed")
 		self.open()
+		self.save["webWaits"] = False
 		before = copy.deepcopy(self.town)
 		def play(seconds, waits, **answers):
 			"""The player says `seconds`, after `waits` of them"""
@@ -2817,7 +2818,8 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual(self.done({"type": "buyLife"})["status"]["survival"]["lives"], 4)
 		self.refused({"type": "buyLife"}, "notEnough", "cash")
 		self.refused({"type": "survived", "seconds": 5}, "notAllowed")
-		with mock.patch("api.arenas.TAKES_LIVES", True), mock.patch("op.timestamp_now", lambda: self.time):
+		self.save["webWaits"] = True
+		with mock.patch("op.timestamp_now", lambda: self.time):
 			for _ in range(4):
 				self.open()
 				self.assertTrue(start().json["ok"])
@@ -2905,6 +2907,40 @@ class ApiTest(unittest.TestCase):
 		for wrong in (start(4, 10), start(0, 20), start(5, 16)):
 			self.refused(wrong, "notAllowed")
 		self.assertTrue(self.post(start(5, 15)).json["ok"])
+
+	def test_waiting_times(self):
+		"""Quest.getNumQuestsAvailable: three islands, then 6 hours after the last one. All of it can be turned off."""
+		patch = mock.patch("op.timestamp_now", lambda: self.time)
+		patch.start()
+		self.addCleanup(patch.stop)
+		self.save["privateState"]["collectGame"]["1"]["timestamp"] = 0
+		for x in range(9):
+			self.put(SOLDIER, 41 + x, 55)
+		start = lambda island=self.TROLLS: self.post({"type": "startIsland", "island": island, "difficulty": 1, "army": [{"kind": SOLDIER, "count": 1}]}).json
+		waits = lambda: self.open()["waits"]
+		for left in (3, 2, 1):
+			self.assertEqual(waits(), {"islands": {"left": left, "most": 3, "next": None}, "forge": None})
+			self.assertTrue(start()["ok"])
+			self.time += 3600
+		last = self.time - 3600
+		self.assertEqual(waits()["islands"], {"left": 0, "most": 3, "next": last + 6 * 3600})
+		self.assertEqual(start()["reason"], "notReady")
+		self.open()
+		self.assertTrue(start("100000055")["ok"])	# the forge has its own time
+		self.assertEqual(waits()["forge"], self.time + 20 * 3600)
+		self.assertEqual(start("100000055")["reason"], "notReady")
+		self.put(366, 60, 60)	# the statue: one more
+		self.assertEqual(waits()["islands"], {"left": 1, "most": 4, "next": None})
+		self.town["items"].pop()
+		self.open()
+		self.assertIsNone(self.done({"type": "setWaits", "on": False})["status"]["waits"])
+		for island in (self.TROLLS, "100000055") * 3:
+			self.open()
+			self.assertTrue(start(island)["ok"])
+		self.assertEqual((self.open()["survival"]["back"], self.save["webWaits"]), ([], False))
+		self.assertEqual(self.done({"type": "setWaits", "on": True})["status"]["waits"]["islands"]["left"], 0)
+		self.time += 6 * 3600
+		self.assertEqual(waits()["islands"]["left"], 3)
 
 	def test_every_colossus_counts_for_the_team(self):
 		"""Two of them have another group in the data."""

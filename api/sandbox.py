@@ -14,7 +14,7 @@ from api.village import Village
 
 RICH = 9_999_999	# of every resource, filled up after every command
 _RESOURCES = ("coins", "wood", "stone", "food")
-_FORBIDDEN = {"claimDaily", "skipGoal", "buyPack", "buyOffer", "buyCollected", "claimCollection", "finishPieces", "startIsland", "visit", "survived", "buyLife", "answerHelper"}
+_FORBIDDEN = {"claimDaily", "skipGoal", "buyPack", "buyOffer", "buyCollected", "claimCollection", "finishPieces", "startIsland", "visit", "survived", "buyLife", "answerHelper", "setWaits"}
 _NOT_PRICES = {"sell", "reward", "rewards", "days", "got", "drops", "goals"}	# what the player gets
 # what a new village takes over from another one
 _OF_TOWN = ("items", "expansions", "race", "skin", "level", "xp", "store", "increasedPopulation", "warehousedUnits", "warehouseAditionalCapacitySingle")
