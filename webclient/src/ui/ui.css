@@ -1,6 +1,6 @@
-/* Pictures and positions are the ones of the Flash client, see convert/gui.py. All sizes are pixels of its 760 x 600 stage. */
-@font-face { font-family: "Game Text"; src: url("./original/ArialRoundedBold.woff2") format("woff2"); font-display: swap; }
-@font-face { font-family: "Game Title"; src: url("./original/ErasBold.woff2") format("woff2"); font-display: swap; }
+/* Pictures and positions are the ones of the Flash client, see convert/gui.py, the fonts are free ones, see convert/fonts.py. All sizes are pixels of its 760 x 600 stage. */
+@font-face { font-family: "Game Text"; src: url("./fonts/GameText.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Game Title"; src: url("./fonts/GameTitle.woff2") format("woff2"); font-display: swap; }
 
 .ui {
 	--other-fonts: "Arial Rounded MT Bold", system-ui, "Microsoft JhengHei", "PingFang TC", "Noto Sans TC", sans-serif;

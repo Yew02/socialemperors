@@ -8,7 +8,7 @@ Only needed after PARTS was changed: the results are part of the source code of 
 they have in the game, so that they are sharp on large screens. The sizes in ui.css and shop.css are the ones printed here.
 What is inside of a symbol can be found with JPEXS (FFDec), GuiSwf.java explains the options.
 
-Uses the same tools as convert.py (compile GuiSwf.java to classes/ as well), and for the fonts: pip install fonttools brotli
+Uses the same tools as convert.py (compile GuiSwf.java to classes/ as well)
 """
 import io
 import os
@@ -23,7 +23,6 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 REPO = os.path.dirname(os.path.dirname(HERE))
 SWF = os.path.join(REPO, "assets", "flash", "SocialEmpires1.4.07sec_fixed.swf")
 IMAGES = os.path.join(REPO, "assets", "images_new")
-FONTS = os.path.join(REPO, "assets", "fonts")
 OUT = os.path.join(REPO, "webclient", "src", "ui", "original")
 RENDER = os.path.join(REPO, "webclient", "src", "render", "original")
 FOR_RENDER = {"destination.webp", "spell-area.webp", "sign-key.webp", "sign-gem.webp"}	# the canvas draws it, not the user interface
@@ -31,7 +30,6 @@ TOOLS = os.environ.get("SE_CONVERT_TOOLS", os.path.join(os.path.dirname(REPO), "
 
 SCALE = 2
 QUALITY = 88
-LETTERS = "U+0020-007E,U+00A0-00FF,U+2013,U+2014,U+2018,U+2019,U+201C,U+201D,U+2026"	# English and western Europe
 
 PARTS = """
 	resources	GuiMC/topLeft only=#243
@@ -301,14 +299,6 @@ def pictures(raw, lines, swf=SWF):
 		name = line.split()[0]
 		write(name + ".webp", webp(os.path.join(raw, name + ".png"), SEAMS.get(name, ()), name in MIRRORED))
 
-def fonts(raw):
-	from fontTools import subset
-	java(raw, "font", *(os.path.join(FONTS, name) for name in sorted(os.listdir(FONTS)) if name.endswith(".swf")))
-	for name in sorted(os.listdir(raw)):
-		if name.endswith(".ttf"):
-			subset.main([os.path.join(raw, name), "--unicodes=" + LETTERS, "--flavor=woff2",
-				"--output-file=" + os.path.join(OUT, name.removeprefix("en_").replace(".ttf", ".woff2"))])
-
 def main():
 	parts = [line.strip() for line in PARTS.splitlines() if line.strip()]
 	names = sys.argv[1:]
@@ -323,7 +313,6 @@ def main():
 				pictures(raw, lines, swf)
 		loaded(names)
 		if not names:
-			fonts(raw)
 			for name, source in PHOTOS.items():
 				shutil.copyfile(os.path.join(IMAGES, source), os.path.join(OUT, name))
 	print(f"{sum(entry.stat().st_size for entry in os.scandir(OUT)) / 1000:.0f} KB in {OUT}")
