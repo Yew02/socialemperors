@@ -107,5 +107,6 @@ test("the life of what is selected", () => {
 
 test("photos", () => {
 	expect([0, 13, 29, 30].map(id => questPhoto({ id }))).toEqual(["quest_princess.jpg", "quest_undead.jpg", "quest_magos.jpg", null]);
+	expect([1, 5, 14].map(id => questPhoto({ id }, true))).toEqual(["jaulaanimal_SCREEN.jpg", "prisontroll.png", "quest_chinos_fuegos.jpg"]);
 	expect(STATUS.quest).toBeNull();
 });

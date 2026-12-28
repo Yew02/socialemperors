@@ -14,7 +14,11 @@ const PHOTOS = `princess archers kidnapped treasure villagers troll prince mill 
 	egypt_golem vikingos_cerveza yeti_negro altar_azteca vibora arbolvida egypt_sarcofago rockdriller chinos_dragones cleopatra ent
 	atlantes_tesoro balrog portales magos`.split(/\s+/);
 
-export const questPhoto = ({ id }: Pick<Quest, "id">) => PHOTOS[id] ? `quest_${PHOTOS[id]}.jpg` : null;
+/** Trolls have others (IMAGES_QUESTSINMAP_TROLL). */
+const CAGE = "jaulaanimal_SCREEN.jpg";
+const OF_TROLLS: Readonly<Record<number, string>> = { 1: CAGE, 2: CAGE, 5: "prisontroll.png", 10: CAGE, 12: CAGE, 13: "estatuaesqueletopopup.jpg" };
+
+export const questPhoto = ({ id }: Pick<Quest, "id">, trolls = false) => trolls && OF_TROLLS[id] ? OF_TROLLS[id] : PHOTOS[id] ? `quest_${PHOTOS[id]}.jpg` : null;
 const progress = ({ step, steps }: Quest) => `${texts.number(Math.min(step, steps))}/${texts.number(steps)}`;
 
 type Options = Pick<UiOptions, "look" | "onReload" | "storage">;
@@ -29,6 +33,10 @@ export function createQuest(windows: Windows, { look, onReload, storage }: Optio
 	let timer: ReturnType<typeof setTimeout> | undefined, alarmTimer: ReturnType<typeof setTimeout> | undefined;
 
 	const quest = () => windows.world()?.status.quest ?? null;
+	const isTrolls = () => {
+		const towns = windows.world()?.status.towns;
+		return towns?.list[towns.current]?.race === "trolls";
+	};
 	/** Seconds until the next one, null: this one goes on. */
 	const left = ({ next }: Quest) => next === null ? null : Math.max(0, next - windows.world()!.time());
 
@@ -63,7 +71,7 @@ export function createQuest(windows: Windows, { look, onReload, storage }: Optio
 				return {
 					nodes: [
 						element("div", "ui-quest-body",
-							element("div", "ui-quest-picture", windows.picture(questPhoto(first), "ui-quest-photo", () => icon("quest")), stamp),
+							element("div", "ui-quest-picture", windows.picture(questPhoto(first, isTrolls()), "ui-quest-photo", () => icon("quest")), stamp),
 							element("p", "ui-quest-text", first.text), state, wait),
 						element("div", "ui-buttons", show, again, ok),
 					],
