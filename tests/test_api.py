@@ -1886,6 +1886,27 @@ class ApiTest(unittest.TestCase):
 		self.assertEqual(self.town, first)
 		self.assertEqual(self.disk()["maps"][0], json.loads(json.dumps(first)))
 
+	def test_goals_of_each_town(self):
+		self.save["privateState"]["maps"] = [0, 1]
+		second = self.save["maps"][1]
+		second.update(items=[], race="t", level=20, coins=1000)
+		self.with_goals()	# the first one has finished all of them
+		self.assertEqual(self.open()["goals"], [])
+		before = copy.deepcopy(self.save["privateState"]["completedMissions"])
+		opened = self.client.post("/web/api/open", json={"player": self.player, "town": 1}).json
+		self.session, self.number = opened["session"], 0
+		goals = {goal["id"]: goal for goal in opened["village"]["goals"]}
+		self.assertIn(1, goals)
+		self.assertEqual(goals[6]["done"], 0)
+		self.assertEqual(self.done({"type": "did", "watch": "zoom", "count": 14})["goals"], [])
+		self.assertEqual(self.save["webTownGoals"]["1"]["steps"], {"6": 14})
+		self.assertEqual([goal["id"] for goal in self.done({"type": "did", "watch": "zoom", "count": 1})["goals"]], [6])
+		self.assertEqual(self.save["webTownGoals"], {"1": {"steps": {}, "finished": [6]}})
+		self.assertEqual(second["coins"], 1000 + goals[6]["reward"]["amount"])
+		self.assertEqual((self.save["privateState"]["completedMissions"], self.save.get("webGoals", {})), (before, {}))
+		again = self.client.post("/web/api/open", json={"player": self.player, "town": 1}).json["village"]["goals"]
+		self.assertNotIn(6, [goal["id"] for goal in again])
+
 	def test_shop_of_each_town(self):
 		orc_house, crusher = 1445, get_item_from_id(1433)
 		self.trolls()

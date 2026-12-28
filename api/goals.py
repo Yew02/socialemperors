@@ -3,6 +3,9 @@ Goals: GoalsManager and the classes of AbstractGoal in the Flash client.
 
 Finished ones are in the save (completedMissions, rewardedMissions), but Flash counts the steps to them only in memory. Here
 they are in save["webGoals"] {number of the goal: steps}, a place that the Flash client never gets and the server keeps.
+
+Every town has its own goals. Flash only knows one list for the player: that is the one of the first town. The others are in
+save["webTownGoals"] {number of the town: {"finished": [numbers], "steps": {number of the goal: steps}}}.
 """
 import json
 from collections import Counter
@@ -137,16 +140,40 @@ def _is_possible(goal, race):
 def _done(village, goal, counts):
 	if goal.type in _STATES:
 		return _STATES[goal.type](goal, counts)
-	return int(village.save.get("webGoals", {}).get(str(goal.id), 0))
+	return int(_steps(village).get(str(goal.id), 0))
 
-def _missions(village, key):
-	"""serve.py reads saves that were not converted yet, they can be without it."""
-	return village.save["privateState"].get(key) or []
+def _own(village):
+	"""Of a town after the first one"""
+	return village.save.get("webTownGoals", {}).get(str(village.number), {})
+
+def _steps(village):
+	return _own(village).get("steps", {}) if village.number else village.save.get("webGoals", {})
+
+def _finished(village):
+	if village.number:
+		return set(_own(village).get("finished", ()))
+	private = village.save["privateState"]	# serve.py reads saves that were not converted yet, they can be without the lists
+	return {*(private.get("completedMissions") or ()), *(private.get("rewardedMissions") or ())}
+
+def _keep_steps(village, steps):
+	if village.number:
+		village.save.setdefault("webTownGoals", {}).setdefault(str(village.number), {})["steps"] = steps
+	else:
+		village.save["webGoals"] = steps
+
+def _finish(village, goal):
+	if village.number:
+		village.save.setdefault("webTownGoals", {}).setdefault(str(village.number), {}).setdefault("finished", []).append(goal.id)
+		return
+	private = village.save["privateState"]
+	if goal.id not in private["completedMissions"]:
+		private["completedMissions"].append(goal.id)
+	private["rewardedMissions"].append(goal.id)
 
 def _open(village):
 	"""([possible ones], [others]) without the finished ones. Those that can not be done here must not be in the way."""
 	possible, others = [], []
-	finished = {*_missions(village, "completedMissions"), *_missions(village, "rewardedMissions")}
+	finished = _finished(village)
 	for goal in _goals():
 		if goal.id not in finished:
 			goals, most = (possible, MAX_ACTIVE) if _is_possible(goal, village.race) else (others, MAX_IMPOSSIBLE)
@@ -184,9 +211,7 @@ def is_watched(village, watch):
 
 def update(village):
 	"""Counts what the command did, also for goals that come later. Returns the goals that are finished now, and the counts."""
-	save, private = village.save, village.save["privateState"]
-	finished = {*private["completedMissions"], *private["rewardedMissions"]}
-	steps = save.get("webGoals", {})
+	private, finished, steps = village.save["privateState"], _finished(village), _steps(village)
 	if village.events:
 		for goal in _goals():
 			name, worth = _EVENTS.get(goal.type, (None, None))
@@ -195,17 +220,16 @@ def update(village):
 			gained = sum(worth(goal, *event[1:]) for event in village.events if event[0] == name)
 			if gained:
 				steps[str(goal.id)] = min(goal.needed, int(steps.get(str(goal.id), 0)) + gained)
-				save["webGoals"] = steps
+				_keep_steps(village, steps)
 
 	counts = _Counts(village)
 	result = [goal for goal in _open(village)[0] if _done(village, goal, counts) >= goal.needed]
 	# the Flash client finishes a goal and gives the reward with two commands: the second one can be missing
-	result += [goal for goal in _goals() if goal.id in private["completedMissions"] and goal.id not in private["rewardedMissions"]]
+	if not village.number:
+		result += [goal for goal in _goals() if goal.id in private["completedMissions"] and goal.id not in private["rewardedMissions"]]
 	described = [_describe(village, goal, counts) for goal in result]
 	for goal in result:
 		add_map_currency(village.town, "coins", int(goal.data["reward"]))
-		if goal.id not in private["completedMissions"]:
-			private["completedMissions"].append(goal.id)
-		private["rewardedMissions"].append(goal.id)
+		_finish(village, goal)
 		steps.pop(str(goal.id), None)
 	return described, counts

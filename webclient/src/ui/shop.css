@@ -62,7 +62,7 @@
 .ui-bubble:has(.ui-trains) { width: 206px; }
 .ui-trains { display: flex; align-items: center; justify-content: space-between; padding: 0 8px; }
 .ui-trains .ui-thumb { width: 104px; height: 118px; }
-.ui-trains .ui-thumb img { width: 100%; height: 100%; object-fit: contain; }
+.ui-trains .ui-thumb img { width: 100%; height: 100%; object-fit: scale-down; }	/* small units stay small, as in the original */
 .ui .ui-trains ul.ui-fight { grid-template-columns: auto; justify-content: start; margin: 0 !important; }
 .ui .ui-bubble .ui-note, .ui .ui-bubble .ui-left { margin-top: 5px !important; font-size: 11.5px; line-height: 13px; }
 .ui-bubble.ui-below { transform: translate(-50%, 0); }

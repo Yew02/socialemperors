@@ -78,7 +78,7 @@ When a village is opened, trees, stones, gold, animals and enemies come back lik
 An entry also says where it is in the shop of the original and what the bubble there tells (`api/shelves.py`): `shelf` (tab), `group` (button under the tabs),
 `isNew`, `xp` for building it, and `info` = `{"text", "facts": [{"fact", "value"}], "trains": {"kind", "facts"} | null, "note"}`. `limitedDays` is for the group `limited`.
 
-`atlas/figure_<image>.webp` is a picture of the whole unit, for all that buildings train (`convert/figures.py`).
+`atlas/figure_<image>.webp` is the whole unit, walking on its place, for all that buildings train (`convert/figures.py`).
 
 ## GET pictures/<name>
 
@@ -101,7 +101,8 @@ Small picture of a kind for the user interface. 404 if there is none.
 - A nursery brings no resource: `ready` is null, the young animal comes out by itself with the next command or `open`.
 - At most 8 packs at once, more is refused with `limit`.
 - `skipGoal` is always refused: the game does not sell goals (`CAN_PAY_FOR_GOALS`).
-- The progress of goals is in `webGoals` of the save, Flash never sees it and keeps its own in memory.
+- The progress of goals is in `webGoals` of the save, Flash never sees it and keeps its own in memory. Every town has its own goals: those of the
+  second one are in `webTownGoals`, also the finished ones. Flash only knows the list of the first town and shows it in both.
 - The numbers in `accepts` are not in `kinds`, the lists can be long.
 
 ## Fights

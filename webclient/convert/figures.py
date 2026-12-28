@@ -1,6 +1,6 @@
 """
-Makes a picture of the whole unit for everything that buildings train, for the bubble of the shop: the photos in
-assets/buildingthumbs only show the head. The Flash client loads the unit itself there (InfoButtonOver.loadImage).
+Makes a moving picture of everything that buildings train, for the bubble of the shop: the photos in assets/buildingthumbs
+only show the head. In the Flash client the unit walks there without leaving its place (InfoButtonOver.previewAnimationLoaded).
 
 	python webclient/convert/figures.py			if something in atlas/ is newer
 	python webclient/convert/figures.py --force
@@ -8,26 +8,50 @@ assets/buildingthumbs only show the head. The Flash client loads the unit itself
 convert.py calls this at the end. Writes atlas/figure_<image>.webp
 """
 import argparse
+import gzip
+import json
+import math
 import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 
+from PIL import Image
+
 import convert
 import small
 
-LARGEST = 220	# px, twice the size in the bubble
-QUALITY = 80
+LARGEST = 160	# px, a bit more than the size in the bubble
+QUALITY = 70
+WALKING = 1 * 5 + small.DIRECTION	# state: to the lower right
+FPS = 15	# at most
 
 def path_of(name):
 	return os.path.join(small.OUT, f"figure_{name}.webp")
 
 def make(name):
 	small.SCALE = 1	# in this process only
-	(picture, _, _), = small.make(name, True)
-	factor = min(1, LARGEST / max(picture.size))
-	if factor < 1:
-		picture = small.resize(picture, round(picture.width * factor), round(picture.height * factor))
-	picture.save(path_of(name), quality=QUALITY, alpha_quality=QUALITY, method=6)
+	with open(os.path.join(small.OUT, name + ".json")) as f:
+		atlas = json.load(f)
+	sheets, states = small.Sheets(atlas), atlas["states"]
+	frames = [frame for frame in (states[WALKING] if len(states) > WALKING else states[-1]) if frame]
+	step = max(1, round(atlas["fps"] / FPS))
+	if atlas["kind"] == "rig":
+		with gzip.open(os.path.join(small.OUT, name + ".bin")) as f:
+			vertices = f.read()
+		pictures = [small.from_parts(*frame, sheets, vertices) for frame in frames[::step]]
+	else:
+		pictures = [small.from_frame(frame, sheets, atlas["scale"]) for frame in frames[::step]]
+	pictures = [picture for picture in pictures if picture]
+	left, top = math.floor(min(x for _, x, _ in pictures)), math.floor(min(y for _, _, y in pictures))
+	width, height = math.ceil(max(x + image.width for image, x, _ in pictures)) - left, math.ceil(max(y + image.height for image, _, y in pictures)) - top
+	factor = min(1, LARGEST / max(width, height))
+	moving = []
+	for image, x, y in pictures:
+		whole = Image.new("RGBA", (width, height))
+		whole.paste(image, (round(x) - left, round(y) - top))
+		moving.append(small.resize(whole, round(width * factor), round(height * factor)) if factor < 1 else whole)
+	moving[0].save(path_of(name), save_all=True, append_images=moving[1:], duration=round(1000 * step / atlas["fps"]), loop=0,
+		quality=QUALITY, alpha_quality=QUALITY, method=4)
 
 def is_done(name):
 	return os.path.exists(path_of(name)) and os.path.getmtime(path_of(name)) >= os.path.getmtime(os.path.join(small.OUT, name + ".json"))
