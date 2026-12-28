@@ -47,14 +47,12 @@ export function openGoal(windows: Windows, id: number) {
 	});
 }
 
-export function createGoals(windows: Windows, news: News, openDaily: () => void, openDarts: () => void, signal: AbortSignal) {
+export function createGoals(windows: Windows, news: News, openDaily: () => void, signal: AbortSignal) {
 	interface Row { readonly button: HTMLButtonElement; readonly update: (goal: Goal) => void }
 	const list = element("ul", "ui-goal-list");
 	const bonus = button("ui-goal", signal, openDaily, icon("bonus"), element("span", "ui-ribbon", texts.daily));
 	bonus.setAttribute("aria-label", texts.daily);
-	const darts = button("ui-goal ui-goal-darts", signal, openDarts, icon("dart"), element("span", "ui-ribbon", texts.house.darts));
-	darts.setAttribute("aria-label", texts.house.darts);
-	const box = element("nav", "ui-goals", bonus, darts, list);
+	const box = element("nav", "ui-goals", bonus, list);
 	box.setAttribute("aria-label", texts.goals);
 
 	const message = element("div", "ui-goal-done");
@@ -82,8 +80,7 @@ export function createGoals(windows: Windows, news: News, openDaily: () => void,
 		const status = windows.world()?.status, goals = status?.goals.slice(0, SHOWN) ?? [];
 		if (status) known ??= new Set(goals.map(({ id }) => id));
 		bonus.hidden = !status?.daily?.ready || status.readOnly;
-		darts.hidden = !status?.darts || status.readOnly;
-		box.hidden = !goals.length && bonus.hidden && darts.hidden;
+		box.hidden = !goals.length && bonus.hidden;
 		for (const id of rows.keys()) if (!goals.some(goal => goal.id === id)) rows.delete(id);
 		const shown = goals.map(goal => {
 			let row = rows.get(goal.id);

@@ -556,7 +556,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			store: thing.own,
 			train: isOurs(thing) && kind.trains !== null,
 			upgrade: isOurs(thing) && kind.upgrade,
-			leave: isOurs(thing), hours: isOurs(thing), hire: isOurs(thing), cancelTraining: isOurs(thing), speedUp: isOurs(thing), mix: isOurs(thing),
+			leave: isOurs(thing), hours: isOurs(thing), hire: isOurs(thing), cancelTraining: isOurs(thing), speedUp: isOurs(thing), mix: isOurs(thing), powerUp: isOurs(thing),
 		}[action.type];
 		if (!allowed) return refuse(refusal() ?? "notAllowed");
 		switch (action.type) {
@@ -572,8 +572,8 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			case "hire":
 				order("hire", thing, {}, {}, () => !!thing.activity?.helpers);
 				break;
-			case "mix":
-				order("mix", thing, {}, {}, () => !!thing.activity?.mix);
+			case "mix": case "powerUp":
+				order(action.type, thing, {}, {}, () => !!thing.activity?.mix);
 				break;
 			case "cancelTraining": case "speedUp":
 				order(action.type, thing, {}, {}, () => !!thing.activity?.training);
@@ -839,7 +839,7 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 				break;
 			}
 			case "collect": case "sell": case "store": case "leave": case "hours": case "hire":
-			case "train": case "cancelTraining": case "speedUp": case "upgrade": case "mix":
+			case "train": case "cancelTraining": case "speedUp": case "upgrade": case "mix": case "powerUp":
 				orderThing(action);
 				break;
 			case "startBuilding":
@@ -958,6 +958,13 @@ export const createWorld: CreateWorld = (village, { random = Math.random, now = 
 			case "place":
 				placing.place(Math.round(action.x), Math.round(action.y));
 				break;
+			case "turn": {
+				const thing = things.get(action.id);
+				if (!(thing instanceof Building) || !thing.server || !thing.own || thing.kind.orientations <= 1) break;
+				if (queue?.has(job => job.type === "move" && job.thing === thing)) break;
+				request({ type: "move", thing, x: thing.x, y: thing.y, orientation: (thing.orientation + 1) % thing.kind.orientations });
+				break;
+			}
 			case "rotate":
 				placing.rotate();
 				break;

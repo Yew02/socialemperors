@@ -103,6 +103,7 @@ _EVENTS = {	# type of the goal -> (event, steps)
 	"complete_social_subcat": ("opened", _of_subcat),
 	"store_subcatfuncs": ("stored", _of_subcat),
 	"soulmixer_mix_unit": ("mixed", _always),
+	"sacrifice_unit": ("sacrificed", _always),
 	"dragons_nest_feed": ("fed", _always),
 	"player_stats_modified": ("spent", _always),
 	"killed_enemy": ("killed", lambda goal, amount, data: amount if -1 in goal.kinds or int(data["id"]) in goal.kinds else 0),	# only units

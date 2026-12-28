@@ -30,8 +30,12 @@ test("the rock driller waits, stays where it is, dives after 15 seconds with a s
 	expect([worm!.x, worm!.y, of(world, SMALL).length]).toEqual([49, 49, 0]);
 	expect(at(world, 0).life).toBeLessThan(1e6);
 	expect(worm!.life).toBeLessThan(25000);
-	run(world, 8);
-	expect(of(world, SMALL).length).toBe(1);
+	let small = 0;	// the knight can kill it at once
+	for (let i = 0; i < 80; i++) {
+		run(world, 0.1);
+		small = Math.max(small, of(world, SMALL).length);
+	}
+	expect(small).toBe(1);
 	expect([worm!.x, worm!.y]).not.toEqual([49, 49]);
 	expect(worm!.x >= 39 && worm!.x <= 60 && worm!.y >= 39 && worm!.y <= 60).toBe(true);
 	run(world, 12);

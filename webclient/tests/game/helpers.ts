@@ -41,7 +41,7 @@ export const village = (items: Item[], more: Partial<VillageData> = {}): Village
 	land: [{ x: 0, y: 0, width: 100, height: 100 }], items: items.map(item), kinds: KINDS, ...more,
 });
 
-export const activity = (more: Partial<Activity> = {}): Activity => ({ inside: [], capacity: 0, hours: null, amount: null, started: null, mix: null, helpers: null, training: null, ...more });
+export const activity = (more: Partial<Activity> = {}): Activity => ({ inside: [], capacity: 0, hours: null, amount: null, started: null, mix: null, result: null, helpers: null, training: null, ...more });
 export const training = (ready: number, count = 1, kind = WORKER): Activity =>
 	activity({ training: { kind, count, limit: 5, started: TIME - 100, ready, speedUp: { resource: "cash", amount: 1 } } });
 

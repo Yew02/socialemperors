@@ -113,6 +113,14 @@ export function placesPart({ game, id, thing, windows, dispatch, signal, orders 
 	};
 }
 
+/** EP_SelfCustomActionBuilding.initDictionary: the word is in the picture. Others have a plain button. */
+const ENTRANCES: { readonly [K in NonNullable<Kind["window"]>]?: string } = {
+	market: "market", allies: "market", themes: "weather", time: "timemachine", recruits: "allies", table: "allies", wonder: "allies", knights: "allies",
+	spellbook: "magic", islands: "harbour", graveyard: "graveyard", altar: "graveyard", fallen: "graveyard", unitStorage: "warehouse", mixer: "soulmixer",
+	dragons: "dragonnest", monsters: "dragonnest", temple: "dragonnest", riders: "dragonnest", taming: "dragonnest",
+};
+const entrances = import.meta.glob<string>("./original/open-*.webp", { eager: true, import: "default", query: "?url" });
+
 /** The building has a window of its own. */
 export function windowPart({ game, id, thing, windows, signal }: PartContext): Part {
 	const { window, name } = thing().kind;
@@ -125,10 +133,20 @@ export function windowPart({ game, id, thing, windows, signal }: PartContext): P
 			case "spellbook": openSpellbook(windows); break;
 			case "mixer": openMixer(windows, id); break;
 			case "dragons": case "monsters": openNest(windows, window); break;
+			case "islands": windows.links.islands(); break;
 			case null: break;
 			default: openWindow(windows, window);
 		}
 	}, texts.open);
+	const entrance = window && ENTRANCES[window], address = entrance && entrances[`./original/open-${entrance}.webp`];
+	if (address) {
+		const picture = element("img");
+		picture.src = address;
+		picture.alt = "";
+		picture.draggable = false;
+		open.className = "ui-entrance";
+		open.replaceChildren(picture, element("span", "ui-hidden", texts.open));
+	}
 	const state = element("p", "ui-ready");
 	/** null until all helpers are hired */
 	function inside(): unknown {
@@ -137,6 +155,7 @@ export function windowPart({ game, id, thing, windows, signal }: PartContext): P
 			case "mixer": return thing().activity?.helpers ? null : thing().activity;
 			case "spellbook": return game.status.magic;
 			case null: return null;
+			case "islands": return true;
 			case "market": case "unitStorage": case "forge": case "dragons": case "monsters": return status[window];
 			default: return status.houses[window];
 		}

@@ -27,6 +27,19 @@ def _beside(village, item, kind, checked=True):
 		check_unit(village, get_item_from_id(kind))
 	return let_out(village, int(item[1]), int(item[2]), [kind])
 
+# the sacrifice altar --------------------------------------------------------------------------------------------------
+
+def _sacrifice(village, number):
+	"""IsoElement.collect: a part of the price comes back. There the unit walks in, waits a second and is gone."""
+	_building(village, "sacrifice")
+	if not houses.victims(village)[number]:
+		raise Refused("notFound")
+	unit, data = houses.temple_unit(village, number), get_item_from_id(number)
+	changes = [remove(village, unit)]
+	give(village, data["cost_type"], rules.refund(data)[1])
+	village.note("sacrificed", 1)
+	return changes
+
 # the dead, time and weather -------------------------------------------------------------------------------------------
 
 def _revive(village, number):
@@ -331,7 +344,7 @@ ORDERS = {
 	"revive": _revive, "buyPotions": _buy_potions, "summon": _summon, "reviveHero": _revive_hero, "buyTime": _buy_time, "useTime": _use_time, "theme": _theme,
 	"hire": _hire, "open": _open, "goods": _goods, "recruit": _recruit,
 	"chooseRider": _choose_rider, "trainRider": _train_rider, "skipRider": _skip_rider, "takeRider": _take_rider, "tame": _tame,
-	"offer": _offer, "skipTemple": _skip_temple, "takeSupreme": _take_supreme, "dart": _dart,
+	"sacrifice": _sacrifice, "offer": _offer, "skipTemple": _skip_temple, "takeSupreme": _take_supreme, "dart": _dart,
 }
 
 def use(village, command):

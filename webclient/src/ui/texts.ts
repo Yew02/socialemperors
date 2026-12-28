@@ -292,7 +292,9 @@ export interface Texts {
 		| "table" | "tableText" | "tableRewards" | "hero" | "riders" | "chooseRider" | "ridersFit" | "train" | "getRider" | "trainText" | "recovered" | "recoverNow"
 		| "taming" | "putRider" | "putDragon" | "takeOut" | "ride" | "rideNeeds" | "rideReady" | "rideWrong" | "gains" | "obtain"
 		| "temple" | "templeText" | "templeDone" | "offer" | "sacrifice" | "nextStep" | "getDragon" | "offered" | "missing"
-		| "darts" | "dartsText" | "dartsThrow" | "dartsPlay" | "dartsFree" | "dartsExtra" | "dartsEnd" | "dartsNew" | "balloon" | "rename" | "ok", string>>;
+		| "darts" | "dartsText" | "dartsThrow" | "dartsPlay" | "dartsFree" | "dartsExtra" | "dartsEnd" | "dartsNew" | "balloon" | "rename" | "ok" | "sacrificeAltar" | "sacrificeText" | "sacrificeGives" | "noVictims" | "powerUp" | "losePowerUps", string>>;
+	readonly tools: string;
+	readonly mixResult: string;
 	readonly forwards: (duration: string) => string;
 	readonly recruitsNeeded: (count: string) => string;
 	readonly wonderText: (each: string, needed: string) => string;
@@ -704,7 +706,10 @@ export const zhTW: Texts = {
 		taming: "馴龍", putRider: "請讓一位騎士進入這座建築", putDragon: "請讓一條龍進入這座建築", takeOut: "帶出", ride: "騎上龍", rideNeeds: "騎士與龍都要進入這座建築，結合後的龍會更強。", rideReady: "點「騎上龍」，讓騎士騎到龍背上。", rideWrong: "這位騎士不能駕馭這條龍，請到騎士學院查看哪些龍適合他。", gains: "龍的提升：", obtain: "你將得到：",
 		temple: "至尊巴哈姆特神殿", templeText: "完成所有步驟就能喚醒至尊巴哈姆特！步驟可依任意順序進行，每一步需要 48 小時。", templeDone: "點按鈕領取至尊巴哈姆特！", offer: "獻上", sacrifice: "獻祭", nextStep: "下一步：", getDragon: "領取巨龍", offered: "已獻上", missing: "你還沒有",
 		darts: "每日飛鏢", dartsText: "射破氣球，贏得稀有獎品！", dartsThrow: "對準一個氣球，點一下射出飛鏢！", dartsPlay: "射飛鏢", dartsFree: "免費！", dartsExtra: "集滿所有單位就能得到額外獎品！", dartsEnd: "下週再來贏取新的獎品！", dartsNew: "新獎品：", balloon: "氣球", rename: "為你的帝國命名", ok: "確定",
+		sacrificeAltar: "獻祭祭壇", sacrificeText: "獻祭單位，拿回一部分的資源", sacrificeGives: "可得到：", noVictims: "沒有可以獻祭的單位！", powerUp: "強化", losePowerUps: "這樣會失去已購買的強化，確定嗎？",
 	},
+	tools: "工具",
+	mixResult: "合成結果的影子",
 	forwards: duration => `前進 ${duration}`,
 	recruitsNeeded: count => `招募 ${count} 位新朋友，就能免費得到這個單位！`,
 	wonderText: (each, needed) => `每招募 ${needed} 位新朋友，人口上限就提高 ${each}！`,
@@ -1119,7 +1124,10 @@ export const en: Texts = {
 		taming: "Dragon Taming", putRider: "Put a rider in this building", putDragon: "Put a dragon in this building", takeOut: "Take out", ride: "Ride the Dragon", rideNeeds: "To mount a dragon with a rider, you have to put both units into this building. You will obtain the dragon with more power.", rideReady: "Click on 'Ride the Dragon' to mount the dragon with the rider.", rideWrong: "Your rider cannot mount this dragon. Check in the Rider Academy which dragons are a good match for him.", gains: "Dragon gains:", obtain: "You will obtain:",
 		temple: "Supreme Bahamut Dragon Temple", templeText: "Complete all steps to unleash the Supreme Bahamut Dragon, in the order you wish. Each step takes 48h.", templeDone: "Click the button to get the Supreme Bahamut Dragon!!", offer: "Offering", sacrifice: "Sacrifice", nextStep: "Next Step in:", getDragon: "Get Dragon", offered: "Already offered!", missing: "You don't have it yet",
 		darts: "Darts", dartsText: "Pop the balloons and win amazing RARE prizes!", dartsThrow: "Point a balloon and click to throw the dart!", dartsPlay: "Play", dartsFree: "FREE!", dartsExtra: "Collect all units to get the Bonus Reward!", dartsEnd: "Come back next week for new prizes!", dartsNew: "New prizes in:", balloon: "Balloon", rename: "Name your empire", ok: "OK",
+		sacrificeAltar: "Sacrifice Altar", sacrificeText: "Sacrifice a unit and obtain some resources back", sacrificeGives: "Earns:", noVictims: "There is no unit to sacrifice!", powerUp: "Powerup", losePowerUps: "You will lose your powerups. Are you sure?",
 	},
+	tools: "Tools",
+	mixResult: "Shadow of the new unit",
 	forwards: duration => `Forwards ${duration}`,
 	recruitsNeeded: count => count === "1" ? "Invite a NEW friend to get this unit for FREE!" : `Invite ${count} NEW friends to get this unit for FREE!`,
 	wonderText: (each, needed) => `Increase your population limit by ${each} each time you hire ${needed} new friends!`,

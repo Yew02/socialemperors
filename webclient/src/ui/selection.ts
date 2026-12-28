@@ -1,5 +1,5 @@
 // The panel at the bottom: what is selected, and what can be done with it.
-import { element, order, setText, tool } from "./dom.ts";
+import { button, element, order, setText, tool } from "./dom.ts";
 import { factsOf } from "./facts.ts";
 import { openHours } from "./hours.ts";
 import { icon } from "./icons.ts";
@@ -60,7 +60,7 @@ export function createSelectionPanel(windows: Windows) {
 	function toolsPart({ id, thing, signal, orders }: PartContext): Part {
 		const { kind } = thing(), tools: HTMLElement[] = [];
 		if (!kind.unit) tools.push(tool("move", signal, () => dispatch({ type: "startMoving", id }), texts.move));
-		if (kind.upgrade) tools.push(tool("upgrade", signal, () => openUpgrade(windows, id), texts.upgrade));
+		if (!kind.unit && kind.orientations > 1) tools.push(tool("rotate", signal, () => dispatch({ type: "turn", id }), texts.rotate));
 		if (kind.sell && !kind.unit) {
 			const store = tool("store", signal, () => dispatch({ type: "store", id }), texts.store, undefined, order);
 			store.classList.add("ui-lettered");
@@ -68,9 +68,20 @@ export function createSelectionPanel(windows: Windows) {
 			tools.push(store);
 		}
 		if (kind.sell && !thing().summoned) tools.push(tool("remove", signal, () => askToSell(thing()), texts.sell));
-		const box = element("div", "ui-tools", ...tools);
+		const box = element("div", "ui-tools");
+		// AbstractEpIsoElement.showHideTools: one button for them, the better building has its own
+		const menu = element("div", "ui-pennant ui-tool-menu", ...tools);
+		menu.hidden = true;
+		const toggle = button("ui-tool", signal, () => {
+			menu.hidden = !menu.hidden;
+			toggle.setAttribute("aria-expanded", String(!menu.hidden));
+		}, icon("tools"));
+		toggle.setAttribute("aria-label", texts.tools);
+		toggle.setAttribute("aria-expanded", "false");
+		if (tools.length) box.append(toggle, menu);
+		if (kind.upgrade) box.append(tool("upgrade", signal, () => openUpgrade(windows, id), texts.upgrade));
 		return {
-			nodes: orders && tools.length ? [box] : [],
+			nodes: orders && box.children.length ? [box] : [],
 			update() { box.hidden = !thing().own; },
 		};
 	}

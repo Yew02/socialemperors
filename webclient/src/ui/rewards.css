@@ -131,7 +131,9 @@
 .ui .ui-soul-paper .ui-arrow.ui-next { left: auto; right: 34px; }
 .ui-soul-name { min-height: 34px; display: grid; align-content: end; font: 14px/17px var(--title); overflow-wrap: anywhere; }
 .ui-souls > .ui-mix-middle { flex: 0 1 200px; width: auto; min-height: 220px; grid-template-rows: none; align-content: center; gap: 8px; }
-.ui-result { color: #674021; font: 64px var(--title); }
+.ui-result { height: 150px; display: grid; place-items: center; }
+.ui-result .ui-thumb { height: 150px; overflow: visible; }
+.ui-result .ui-thumb > * { width: auto; height: auto; max-width: 180px; max-height: 150px; object-fit: contain; filter: brightness(0) drop-shadow(0 0 6px #fff8); }
 .ui-mix-hint, .ui-mix-text { text-align: center; font-size: 15px; }
 .ui .ui-mix { width: 176px; height: 81px; padding: 4px 18px 12px; background: url("./original/mix.webp") 0 0 / 100% 100%; color: #fff; font: 15px/22px var(--title); text-shadow: 0 1px 2px #000; }
 .ui-mix:hover { filter: brightness(1.25); }

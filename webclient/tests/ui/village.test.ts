@@ -85,7 +85,8 @@ test("a building that counts down until it can be collected", () => {
 	expect(t.text(".ui-selection")).toContain("Earns:  250");
 	expect(t.text(".ui-selection")).not.toContain("Attack");
 	expect(t.find<HTMLImageElement>(".ui-selection .ui-thumb img")!.getAttribute("src")).toBe("thumbs/mill.jpg");
-	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Collect", "Move", "Put in storage", "Sell"]);
+	t.openTools();
+	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Collect", "", "Move", "Rotate", "Put in storage", "Sell"]);
 	const collect = t.button(".ui-selection", "Collect")!;
 	expect([t.text(".ui-ready"), collect.disabled]).toEqual(["Next Collection: 1 min 2 s", true]);
 	vi.advanceTimersByTime(1000);
@@ -112,10 +113,12 @@ test("a building that produces nothing and can not be sold", () => {
 	attach();
 	world.put(1, kind({ collect: null, sell: null }));
 	world.select(1);
-	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Move"]);
+	t.openTools();
+	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["", "Move", "Rotate"]);
+	t.button(".ui-selection", "Rotate")!.click();
 	expect(t.text(".ui-ready")).toBeNull();
 	t.button(".ui-selection", "Move")!.click();
-	expect(t.actions()).toEqual([{ type: "startMoving", id: 1 }]);
+	expect(t.actions()).toEqual([{ type: "turn", id: 1 }, { type: "startMoving", id: 1 }]);
 });
 
 test("one unit", () => {
@@ -143,7 +146,8 @@ test("what belongs to somebody else can only be looked at", () => {
 	world.select(2);
 	world.put(2, kind(), now() - 5);	// a building that was busy is free again
 	world.emit({ type: "status" });
-	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Collect", "Move", "Put in storage", "Sell"]);
+	t.openTools();
+	expect(t.buttons(".ui-selection").map(b => b.textContent)).toEqual(["Collect", "", "Move", "Rotate", "Put in storage", "Sell"]);
 });
 
 test("several things are counted by kind", () => {
@@ -181,6 +185,7 @@ test("selling asks first", () => {
 	attach();
 	world.put(1, kind({ name: EVIL }));
 	world.select(1);
+	t.openTools();
 	const sell = t.button(".ui-selection", "Sell")!;
 	sell.focus();
 	sell.click();
@@ -207,6 +212,7 @@ test("selling for nothing says so, and the question goes away with the building"
 	attach();
 	const thing = world.put(1, kind({ sell: { resource: "cash", amount: 0 } }));
 	world.select(1);
+	t.openTools();
 	t.button(".ui-selection", "Sell")!.click();
 	expect(t.dialog()!.textContent).toContain("You will not get anything for it!");
 	world.things.delete(1);
@@ -254,6 +260,7 @@ test("keys on a button of the interface work like on the map, but only once", ()
 	attach();
 	world.put(1, kind());
 	world.select(1);
+	t.openTools();
 	const button = t.button(".ui-selection", "Move")!;
 	expect(press(button, "r")).toBe(false);
 	expect(press(button, "Escape")).toBe(false);
@@ -340,6 +347,7 @@ test("the focus is not lost when the panel with the button goes away", () => {
 	attach();
 	world.put(1, kind());
 	world.select(1);
+	t.openTools();
 	t.button(".ui-selection", "Move")!.focus();
 	world.selection = new Set();
 	world.placement = { kind: kind(), thing: world.things.get(1)!, stored: false, x: 1, y: 1, orientation: 0, allowed: true, waiting: false };
@@ -348,6 +356,7 @@ test("the focus is not lost when the panel with the button goes away", () => {
 	expect(document.activeElement).toBe(t.find(".ui-placement"));
 	world.place(null);
 	world.select(1);
+	t.openTools();
 	t.button(".ui-selection", "Move")!.focus();
 	world.select();
 	expect(document.activeElement).toBe(t.find(".ui-build"));
@@ -369,6 +378,7 @@ test("destroy leaves no timer, listener or element", () => {
 	world.change({ resources: { ...STATUS.resources, gold: 7 } });
 	world.emit({ type: "collected", thing: world.things.get(1)!, gained: { resource: "food", amount: 1 } });
 	world.emit({ type: "refused", reason: "occupied" });
+	t.openTools();
 	const move = t.button(".ui-selection", "Move")!;
 	move.click();
 	expect(vi.getTimerCount()).toBe(4);

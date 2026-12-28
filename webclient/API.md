@@ -59,7 +59,8 @@ A refused command changes nothing, not even a part of it. A successful one is on
 | `skipGoal` | an active goal, price | the goal is finished |
 | `did` | an active goal with this `watch` | counts for it, otherwise nothing happens |
 | `buyPack`, `buyOffer` | price, level, how many are left | units go to the storage, `got` says what was in it |
-| `mix` | two units inside, price, level | `training` runs with `kind` null; the two stay inside and come out together with the new one, like in Flash |
+| `mix` | two units inside, level | free. `training` runs with `kind` null; the two stay inside and come out together with the new one, like in Flash. `activity.result` is what will come out, the client only shows its shadow |
+| `powerUp` | two units inside, price `activity.mix` | a better `result`; lost when one of the two is taken out |
 | `buyCollected` | `collection`, `kind`: a unit the player never had, for cash | it is in the storage |
 | `claimCollection` | `id`, all units of it were owned once | `got`: 1 cash |
 | `nest` | see `Nest` | `take`: the unit goes to the storage, the next one can be looked after |
@@ -202,7 +203,7 @@ counts all of them, those whose time in `back` is not over yet are used. The way
 ## Special buildings, darts, themes and names (`api/houses.py`, `api/house_orders.py`, `src/ui/houses.ts`, `friends.ts`, `dragons.ts`, `darts.ts`)
 
 `status.houses` has an entry for every special building that the player has, by the name in `Kind.window` (type `Houses`): `graveyard`, `altar`, `fallen` (dead heroes), `time`, `themes`,
-`recruits`, `wonder` (more population), `knights`, `allies`, `table`, `riders`, `taming`, `temple`. It is `{}` on an island. Command `house {do, id}`, see `HouseOrder` and `ORDERS`.
+`recruits`, `wonder` (more population), `knights`, `allies`, `table`, `riders`, `taming`, `temple`, `sacrifice` (units that give a part of their price back). It is `{}` on an island. Command `house {do, id}`, see `HouseOrder` and `ORDERS`.
 
 - Friends are villagers here, for the price of the original (`worker_cost`), so some buildings cost nothing.
 - The platform game of the rider training (`SagaOTDC.swf`) is left out. A step is done like with the original button "Fast train".

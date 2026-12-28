@@ -14,7 +14,7 @@ export const KIND: Omit<Kind, "id"> = {
 	worker: false, animal: false, home: false, harvest: false, window: "market",
 };
 export const ACTIVITY: Activity = {
-	inside: [1, 1], capacity: 3, hours: [{ choice: 0, seconds: 3600, amount: 20 }], amount: 20, started: 950, mix: { resource: "cash", amount: 3 },
+	inside: [1, 1], capacity: 3, hours: [{ choice: 0, seconds: 3600, amount: 20 }], amount: 20, started: 950, mix: { resource: "cash", amount: 3 }, result: 1,
 	helpers: { names: ["Ana"], hired: 0, price: { resource: "cash", amount: 1 } },
 	training: { kind: 1, count: 2, limit: 5, started: 900, ready: 1100, speedUp: { resource: "cash", amount: 2 } },
 };
@@ -49,6 +49,7 @@ export const STATUS: Omit<Status, "player" | "readOnly"> = {
 		table: { hired: 1, needed: 12, price: { resource: "cash", amount: 0 }, ready: 1700, rewards: [{ needed: 3, reward: { resource: "gold", amount: 1000 } }, { needed: 12, reward: null }], heroes: [1] },
 		riders: { list: [{ kind: 1, level: 10, attack: 20, life: 300, dragons: [1] }], training: { kind: 1, step: 1, steps: 5, ready: null, skip: { resource: "cash", amount: 1 } } },
 		taming: { rider: 1, dragon: null, result: null },
+		sacrifice: [{ kind: 1, count: 2, reward: { resource: "gold", amount: 5 } }],
 		temple: { kind: 1, steps: [{ offer: { resource: "mana", amount: 50 }, done: false, here: false }, { offer: { kind: 1 }, done: true, here: true }], ready: null, skip: { resource: "cash", amount: 1 } },
 	},
 	darts: { prizes: [1, 1, 1, 1, 1, 1], extra: 1, hasExtra: false, count: 25, shot: [{ balloon: 3, prize: 1 }], price: null, until: 1800 },

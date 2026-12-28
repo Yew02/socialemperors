@@ -11,6 +11,7 @@ const STRONG = 1000;	// life, IsoEngine.selectSpecialUnits
 export interface ToolsOptions {
 	readonly build: () => void;
 	readonly storage: () => void;
+	readonly darts: () => void;
 	readonly land: () => void;
 	readonly collections: () => void;
 	readonly pieces: () => void;
@@ -118,8 +119,9 @@ export function createTools(windows: Windows, options: ToolsOptions, signal: Abo
 	const world = menu("world", texts.world, null,
 		later("tourney", texts.tourney), later("pvp", texts.pvp), item("quests", texts.quests, options.islands), item("towns", texts.towns, options.towns), expand);
 	const count = element("span", "ui-gift-count");
+	const darts = item("dart", texts.house.darts, options.darts);
 	const gifts = menu("gift", texts.gifts, null,
-		item("pieces", texts.piecesShort, options.pieces), item("unit", texts.units, options.collections), item("gift", texts.gifts, options.storage));
+		item("pieces", texts.piecesShort, options.pieces), item("unit", texts.units, options.collections), item("gift", texts.gifts, options.storage), darts);
 	gifts.toggle.append(count);
 	const box = button("ui-box-button", signal, () => {
 		closeMenus();

@@ -85,7 +85,7 @@ export interface Kind {
 	/** Trees and so on: a worker who is sent there brings `collect`, then it disappears. */
 	readonly harvest: boolean;
 	/** Opens a window of the user interface. */
-	readonly window: "market" | "unitStorage" | "dragons" | "monsters" | "mixer" | "spellbook" | "forge" | keyof Houses | null;
+	readonly window: "market" | "unitStorage" | "dragons" | "monsters" | "mixer" | "spellbook" | "forge" | "islands" | keyof Houses | null;
 }
 
 /** What goes on in a building of the player (or in a tree). Changes with the answers of the server. */
@@ -98,8 +98,10 @@ export interface Activity {
 	/** Set while it works: what will be collected at `ready`, and when it began. */
 	readonly amount: number | null;
 	readonly started: Time | null;
-	/** Two units are inside a soul mixer: price to mix them. The result is in `training` then. */
+	/** Two units are inside a soul mixer: price of a better result, mixing itself is free */
 	readonly mix: Price | null;
+	/** What comes out of a soul mixer. The player only sees its shadow until it is there. */
+	readonly result: number | null;
 	/** Is not finished before enough helpers were hired. */
 	readonly helpers: { readonly names: readonly string[]; readonly hired: number; readonly price: Price } | null;
 	/** The first one is being trained. speedUp: price to finish it now. limit: longest queue. kind null: a surprise (soul mixer) */
@@ -250,6 +252,8 @@ export interface Houses {
 	/** here: a unit or the heart is there to be offered */
 	readonly temple?: { readonly kind: number; readonly steps: readonly { readonly offer: Extract<Reward, { amount: number }> | { readonly kind: number }; readonly done: boolean; readonly here: boolean }[];
 		readonly ready: Time | null; readonly skip: Price };
+	/** Units that can be given away for a part of their price */
+	readonly sacrifice?: readonly { readonly kind: number; readonly count: number; readonly reward: Price }[];
 }
 
 /** Balloons with one of `prizes` in each (shot: its index). extra: for who has all of them. price null: the next one is free */
@@ -267,7 +271,7 @@ export interface Darts {
 export interface HouseOrder {
 	readonly type: "house";
 	readonly do: "revive" | "buyPotions" | "summon" | "reviveHero" | "buyTime" | "useTime" | "theme" | "hire" | "open" | "goods" | "recruit"
-		| "chooseRider" | "trainRider" | "skipRider" | "takeRider" | "tame" | "offer" | "skipTemple" | "takeSupreme" | "dart";
+		| "chooseRider" | "trainRider" | "skipRider" | "takeRider" | "tame" | "offer" | "skipTemple" | "takeSupreme" | "sacrifice" | "dart";
 	readonly id: number;
 }
 
@@ -639,7 +643,7 @@ export type Command =
 	| { readonly type: "buyCollected"; readonly collection: number; readonly kind: number }
 	| { readonly type: "claimCollection"; readonly id: number }
 	| { readonly type: "finishPieces"; readonly id: number; readonly buy: boolean }
-	| { readonly type: "mix"; readonly item: ItemRef }
+	| { readonly type: "mix" | "powerUp"; readonly item: ItemRef }
 	/** activate: resource says how to pay. step: skip pays to do it before it is ready. take: what hatched goes to the storage. */
 	/** id: of a material or a prize */
 	| { readonly type: "forge"; readonly do: "buy" | "skip" | "take" | "prize" | "all"; readonly id: number }
@@ -750,7 +754,7 @@ export type Action =
 	| { readonly type: "repair"; readonly id: number }
 	/** The number in Skills.all */
 	| { readonly type: "skill"; readonly id: number; readonly skill: number | "limit" }
-	| { readonly type: "mix"; readonly id: number }
+	| { readonly type: "mix" | "powerUp"; readonly id: number }
 	| { readonly type: "skipGoal"; readonly goal: number }
 	/** Only sent to the server if there is a goal for it. */
 	| { readonly type: "did"; readonly watch: Watch }
@@ -771,6 +775,8 @@ export type Action =
 	| { readonly type: "startMoving"; readonly id: number }	// a building
 	| { readonly type: "place"; readonly x: Tile; readonly y: Tile }	// moves the placement there
 	| { readonly type: "rotate" }	// the placement
+	/** Shows another side of a building where it is. */
+	| { readonly type: "turn"; readonly id: number }
 	| { readonly type: "confirm" }
 	| { readonly type: "cancel" }
 	/** What the mouse does from now on. Starting a placement goes back to "select". */

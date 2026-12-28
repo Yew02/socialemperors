@@ -202,6 +202,7 @@ test("upgrade", () => {
 test("into the storage", () => {
 	world.put(1, kind());
 	world.select(1);
+	t.openTools();
 	t.button(PANEL, "Put in storage")!.click();
 	t.button(PANEL, "Put in storage")!.click();
 	expect(t.actions()).toEqual([{ type: "store", id: 1 }]);
@@ -332,6 +333,7 @@ test("a level does not disturb a placement or another window", () => {
 
 	world.put(1, kind());
 	world.select(1);
+	t.openTools();
 	t.button(PANEL, "Sell")!.click();
 	world.emit({ type: "levelUp", levels: [level({ level: 14 })] });
 	expect(t.dialog()!.textContent).toContain("Do you really");

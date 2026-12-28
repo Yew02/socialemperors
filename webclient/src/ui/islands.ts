@@ -234,6 +234,7 @@ export function createIslands(windows: Windows, { loadIslands, onDepart, onRetur
 	}
 
 	windows.links.forgeIslands = () => open(true);
+	windows.links.islands = () => open();
 	return {
 		panel, arena, open: () => open(),
 		retreat: () => windows.ask(texts.retreat, island()?.survival ? texts.leaveArena : texts.retreatText, () => windows.dispatch({ type: "leaveIsland" }), { valid: () => !!island() && !island()!.result }),

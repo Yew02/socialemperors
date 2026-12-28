@@ -8,6 +8,7 @@ import { openHouse } from "./house.ts";
 import type { Tools } from "./house.ts";
 import { largeIcon } from "./icons.ts";
 import { texts } from "./texts.ts";
+import { price } from "./windows.ts";
 import type { Windows } from "./windows.ts";
 import type { Houses, Kind, Price } from "../game/types.ts";
 
@@ -106,6 +107,16 @@ function openThemes(windows: Windows) {
 	});
 }
 
+/** The original has no window, a unit walks into the altar there and is gone. */
+function openSacrifice(windows: Windows) {
+	openHouse(windows, {
+		title: text.sacrificeAltar, className: "ui-graves", find: world => world.status.houses.sacrifice,
+		draw: (victims, tools) => [element("p", "", text.sacrificeText), victims.length ? element("ul", "ui-grid", ...victims.map(({ kind, count, reward }) => element("li", "ui-grave",
+			element("strong", "", tools.name(kind)), tools.unit(kind), element("b", "ui-house-count", `x${texts.number(count)}`), element("small", "", text.sacrificeGives, " ", price(reward)),
+			tools.order(text.sacrifice, "sacrifice", kind, { ask: [text.sacrifice, texts.sureToSacrifice(tools.name(kind))] })))) : element("p", "ui-empty-line", text.noVictims)],
+	});
+}
+
 /** The window of a building by the name in Kind.window */
 export function openWindow(windows: Windows, name: keyof Houses) {
 	switch (name) {
@@ -114,6 +125,7 @@ export function openWindow(windows: Windows, name: keyof Houses) {
 		case "fallen": return openFallen(windows);
 		case "time": return openTime(windows);
 		case "themes": return openThemes(windows);
+		case "sacrifice": return openSacrifice(windows);
 		case "riders": case "taming": case "temple": return openDragons(windows, name);
 		default: return openFriends(windows, name);
 	}

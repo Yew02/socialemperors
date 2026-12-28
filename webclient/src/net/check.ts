@@ -18,8 +18,8 @@ const FACTS: readonly ShopFact["fact"][] = ["life", "attack", "range", "interval
 const REWARDS: readonly string[] = [...RESOURCES, "xp", "mana", "potions"];
 const ACCEPTS = ["workers", "units"];
 const FIGHTS = ["seeker", "civilian", "tower", "healer"];
-const HOUSES: readonly (keyof Houses)[] = ["graveyard", "altar", "fallen", "time", "themes", "recruits", "wonder", "knights", "allies", "table", "riders", "taming", "temple"];
-const WINDOWS: readonly Kind["window"][] = ["market", "unitStorage", "dragons", "monsters", "mixer", "spellbook", "forge", ...HOUSES];
+const HOUSES: readonly (keyof Houses)[] = ["graveyard", "altar", "fallen", "time", "themes", "recruits", "wonder", "knights", "allies", "table", "riders", "taming", "temple", "sacrifice"];
+const WINDOWS: readonly Kind["window"][] = ["market", "unitStorage", "dragons", "monsters", "mixer", "spellbook", "forge", "islands", ...HOUSES];
 const WATCHES: readonly Watch[] = ["zoom", "doubleClick", "box", "repair", "heal", "scorpion", "islands"];
 /** Without "offline": only the client says that. */
 const BEHAVIORS = ["flees", "surrenders", "guarded"];
@@ -158,7 +158,7 @@ function checkActivity(activity: unknown, field: string) {
 	const { hours, helpers, training } = activity;
 	checkKindNumbers(activity.inside, `${field}.inside`);
 	checkNumbers(activity, field, ["capacity"]);
-	checkNullable(activity, field, ["amount", "started"]);
+	checkNullable(activity, field, ["amount", "started", "result"]);
 	checkPriceOrNull(activity.mix, `${field}.mix`);
 	if (hours !== null) checkList(hours, `${field}.hours`, checkHours);
 	if (helpers !== null) {
@@ -418,6 +418,10 @@ const HOUSE_CHECKS: { readonly [K in keyof Houses]-?: (house: Fields, field: str
 		checkPrice(training.skip, `${field}.training.skip`);
 	},
 	taming: (house, field) => checkNullable(house, field, ["rider", "dragon", "result"]),
+	sacrifice: (house, field) => checkList(house, field, (victim, place) => {
+		numbersIn(["kind", "count"])(victim, place);
+		checkPrice((victim as Fields).reward, `${place}.reward`);
+	}),
 	temple(house, field) {
 		checkNumbers(house, field, ["kind"]);
 		checkNullable(house, field, ["ready"]);
@@ -452,7 +456,7 @@ function checkDarts(darts: unknown, field: string) {
 }
 
 function* kindsOfHouses({ houses, darts }: Pick<Status, "houses" | "darts">) {
-	for (const list of [houses.graveyard?.units, houses.altar, houses.fallen, houses.riders?.list]) for (const { kind } of list ?? []) yield kind;
+	for (const list of [houses.graveyard?.units, houses.altar, houses.fallen, houses.sacrifice, houses.riders?.list]) for (const { kind } of list ?? []) yield kind;
 	for (const { kinds } of houses.recruits?.prizes ?? []) yield* kinds;
 	for (const { dragons } of houses.riders?.list ?? []) yield* dragons;
 	for (const { offer } of houses.temple?.steps ?? []) if ("kind" in offer) yield offer.kind;
@@ -557,6 +561,7 @@ function* namedKinds(status: Omit<Status, "player" | "readOnly">, items: Iterabl
 	for (const { activity } of items) {
 		if (!activity) continue;
 		yield* activity.inside;
+		if (activity.result) yield activity.result;
 		if (activity.training && activity.training.kind !== null) yield activity.training.kind;
 	}
 }

@@ -24,6 +24,7 @@ test.each<[Action, Command, Activity | null]>([
 	[{ type: "skipGoal", goal: 4 }, { type: "skipGoal", id: 4 }, null],
 	[{ type: "buyPack", pack: 3, count: 5 }, { type: "buyPack", id: 3, count: 5 }, null],
 	[{ type: "buyOffer", offer: 3, picks: [SOLDIER] }, { type: "buyOffer", id: 3, picks: [SOLDIER] }, null],
+	[{ type: "powerUp", id: 1 }, { type: "powerUp", item: here }, activity({ inside: [SOLDIER, SOLDIER], mix: gold })],
 	[{ type: "mix", id: 1 }, { type: "mix", item: here }, activity({ inside: [SOLDIER, SOLDIER], mix: gold })],
 	[{ type: "nest", nest: "dragons", do: "activate", resource: "cash" }, { type: "nest", nest: "dragons", do: "activate", resource: "cash" }, null],
 	[{ type: "nest", nest: "monsters", do: "step" }, { type: "nest", nest: "monsters", do: "step" }, null],

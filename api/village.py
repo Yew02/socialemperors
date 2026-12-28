@@ -15,6 +15,7 @@ from get_game_config import get_game_config, get_item_from_id
 from api import rules
 
 MAX_POPULATION = 175		# Config.MAX_POPULATION, without wonders
+MIXING = "webMixing"	# attribute of a soul mixer, the Flash client only looks for the names that it knows
 MAX_QUEUE = 5				# BuildingQueueManager.addUnit
 MAX_TRADES = 20				# Config.MARKET_MAX_NUM_TRADES
 MARKET_RESET = 20 * 3600	# version.save_reset_stuff
@@ -233,6 +234,16 @@ class Village:
 	def can_mix(self, item, data):
 		return (int(item[0]) == rules.MIXER and self.is_own(item, data) and not self.is_unfinished(item)
 			and self.queue(item) is None and len(self.inside(item)) == 2)
+
+	def mixing(self, item):
+		"""What will come out of a soul mixer, see units.prepare_mixing"""
+		return item[7].get(MIXING) or {"kind": None, "level": 0}
+
+	def mixed_kind(self, item, data):
+		if int(item[0]) != rules.MIXER:
+			return None
+		queue = self.queue(item)
+		return int(queue["unit"]) if queue else self.mixing(item)["kind"] if self.can_mix(item, data) else None
 
 	def speed_up_price(self, item, queue):
 		"""BuildingQueueData.speedUp: all of them are ready then."""

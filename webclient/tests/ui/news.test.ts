@@ -246,14 +246,30 @@ test("the soul mixer", () => {
 	expect([...t.parent.querySelectorAll(".ui-soul-name")].map(one => one.textContent)).toEqual(["Knight", "No Soul!"]);
 	expect(t.visible(t.find(".ui-mix"))).toBe(false);
 	t.button("[role=dialog] .ui-souls", "")!.click();
-	world.alter(1, { activity: activity({ capacity: 2, inside: [2, 3], mix: { resource: "gold", amount: 10 } }) });
+	world.alter(1, { activity: activity({ capacity: 2, inside: [2, 3], mix: { resource: "cash", amount: 1 }, result: 2 }) });
+	expect(t.find(".ui-result")!.querySelector("img, .ui-icon")).not.toBeNull();
+	inDialog("Powerup 1")!.click();
 	inDialog("START MIXING")!.click();
 	world.alter(1, { activity: activity({ capacity: 2, inside: [2, 3], training: { kind: null, count: 1, limit: 1, started: now(), ready: now() + 90, speedUp: { resource: "cash", amount: 1 } } }) });
-	expect([t.text(".ui-result"), t.text(".ui-remaining strong")]).toEqual(["?", "01:30"]);
+	expect(t.text(".ui-remaining strong")).toBe("01:30");
 	vi.advanceTimersByTime(1000);
 	expect(t.text(".ui-remaining strong")).toBe("01:29");
 	inDialog("SPEED UP")!.click();
-	expect(t.actions()).toEqual([{ type: "leave", id: 1, kind: 2 }, { type: "mix", id: 1 }, { type: "speedUp", id: 1 }]);
+	expect(t.actions()).toEqual([{ type: "leave", id: 1, kind: 2 }, { type: "powerUp", id: 1 }, { type: "mix", id: 1 }, { type: "speedUp", id: 1 }]);
+});
+
+test("powerups are not lost without a question", async () => {
+	world.put(1, kind({ collect: null, accepts: [2, 3], window: "mixer" }));
+	world.alter(1, { activity: activity({ capacity: 2, inside: [2, 3], mix: { resource: "cash", amount: 2 }, result: 2 }) });
+	t.ui.attach(world);
+	world.select(1);
+	t.button(".ui-selection", "Open")!.click();
+	t.find(".ui-soul-out")!.click();
+	expect(t.actions()).toEqual([]);
+	expect(t.dialog()!.textContent).toContain("You will lose your powerups");
+	t.button("[role=alertdialog]", "YES")!.click();
+	expect(t.actions()).toEqual([{ type: "leave", id: 1, kind: 2 }]);
+	await vi.waitFor(() => expect(t.find(".ui-souls")).not.toBeNull());
 });
 
 test("choosing a unit for the soul mixer", () => {

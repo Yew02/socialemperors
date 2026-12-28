@@ -144,7 +144,7 @@
 }
 @keyframes ui-rise { from { transform: translateY(100%); } }
 .ui .ui-placement:focus-visible { outline: none; box-shadow: none; filter: brightness(1.05); }
-.ui-info-box > .ui-title { grid-column: 1 / -1; color: #4e2f11; font: 13px/16px var(--title); text-transform: uppercase; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui-info-box > .ui-title { grid-column: 1 / -1; color: #4e2f11; font: 13px/16px var(--title); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui-portrait { position: relative; width: 92px; height: 87.5px; padding: 4px; }
 .ui-portrait::after { content: ""; position: absolute; inset: 0; background: url("./original/portrait.webp") 0 0 / 100% 100%; pointer-events: none; }
 .ui-portrait .ui-thumb { width: 100%; height: 100%; background: #ccc; }
@@ -176,8 +176,11 @@
 .ui .ui-limit[aria-disabled="false"] { cursor: pointer; animation: ui-limit .5s ease-in-out infinite alternate; }
 .ui-limit[aria-disabled="false"]::before { inset: -30.5px -8.8px 0 -11.6px; border: 0; background: url("./original/limit-full.webp") 0 0 / 100% 100%; }
 @keyframes ui-limit { to { filter: brightness(1.25); } }
-.ui-tools { display: grid; grid-auto-flow: column; align-content: center; align-items: center; gap: 4px; }
-.ui-tools:has(> :nth-child(3)) { grid-auto-flow: row; grid-template-columns: repeat(2, auto); gap: 0 4px; }
+.ui-tools { position: relative; display: grid; align-content: center; justify-items: center; gap: 2px; }
+.ui-tools > .ui-tool { height: auto; }
+.ui-tools > .ui-tool .ui-icon { height: 46px; }
+.ui-tools:has(> :nth-child(3)) > .ui-tool .ui-icon { height: 42px; }
+.ui-tools > .ui-tool .ui-word { display: none; }
 .ui-many { grid-template: 18px minmax(0, 1fr) auto / minmax(0, 1fr); }
 .ui-kinds { display: flex; flex-wrap: wrap; align-content: flex-start; gap: 3px; min-height: 0; overflow-y: auto; }
 .ui-kinds li { width: 48px; height: 48.5px; padding: 3px; background: url("./original/portrait-small.webp") 0 0 / 100% 100%; }
@@ -233,7 +236,7 @@
 	.ui-info-box { max-height: 330px; grid-template: 18px minmax(0, auto) auto / 92px minmax(0, 1fr); row-gap: 4px; }
 	.ui-info-box.ui-many { grid-template: 18px minmax(0, 1fr) auto / minmax(0, 1fr); }
 	.ui-info-box .ui-skills { flex-wrap: wrap; gap: 8px; }
-	.ui-info-box .ui-tools { grid-column: 1 / -1; grid-auto-flow: column; grid-template-columns: none; justify-content: center; gap: 10px; padding-top: 4px; }
+	.ui-info-box .ui-tools { grid-column: 1 / -1; grid-auto-flow: column; justify-content: center; gap: 10px; padding-top: 4px; }
 	.ui-dialog { padding-inline: 28px 32px; }
 	.ui-buttons { gap: 0 6px; }
 	.ui-buttons .ui-brown { min-width: 118px; }

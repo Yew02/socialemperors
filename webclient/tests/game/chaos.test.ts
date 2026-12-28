@@ -112,7 +112,7 @@ function server(items: ItemData[], random: () => number) {
 				left = command.kind === null ? old.activity!.inside : [command.kind];
 				const inside = [...old.activity!.inside];
 				for (const kind of left) inside.splice(inside.indexOf(kind), 1);
-				return { activity: { ...old.activity!, inside, mix: null }, ready: null };
+				return { activity: { ...old.activity!, inside, mix: null, result: null }, ready: null };
 			});
 			return [changed, ...left.map(comeOut)];
 		}

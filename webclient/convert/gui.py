@@ -70,6 +70,7 @@ PARTS = """
 
 	people		EP_House_MC/mcPop only=#3780
 	upgrade		BotonSell_MC only=#3687
+	tools		BotonPutInStorage_MC
 	store		EP_House_MC/menuTools/btPutInStorage
 	train		EP_NewBarracksMC/trainUnit only=#3794
 	place		EP_NewBarracksMC/queuePortrait1
@@ -221,6 +222,8 @@ LOADED = [
 	("monsters-none", "images_new/monsterNestInactive.jpg", 502),
 	("forge-back", "externalized/IslandForge/bg.jpg", 760),
 	("graves", "externalized/popup_elements/popup_graveyard/graveyard_bg.png", 702),
+	*((f"open-{name}", f"externalized/RecuadroInfo/{name}.png", 0) for name in
+		("allies", "dragonnest", "graveyard", "harbour", "magic", "market", "soulmixer", "timemachine", "warehouse", "weather")),
 	*((f"forge-{number}", f"externalized/IslandForge/{number}.jpg", 90) for number in range(1, 7)),
 ]
 LOADED_QUALITY = 72
@@ -280,6 +283,9 @@ def loaded(names=()):
 			continue
 		with Image.open(os.path.join(REPO, "assets", path)) as picture:
 			picture = picture.convert("RGBA" if picture.mode in ("P", "RGBA") else "RGB")
+			if width == 0:	# as large as it is, without the empty border
+				picture = picture.crop(picture.getbbox())
+				width = picture.width
 			picture = corners(picture.crop(FRAME), 100) if width is None else picture.resize((width, round(picture.height * width / picture.width)), Image.Resampling.LANCZOS)
 			data = io.BytesIO()
 			picture.save(data, "WEBP", method=6, quality=LOADED_QUALITY)

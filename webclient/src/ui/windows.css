@@ -23,9 +23,13 @@
 /* ---- panel ---- */
 .ui-middle-part { display: flex; align-items: center; justify-content: space-between; gap: 6px 10px; min-width: 0; }
 .ui-middle-part > .ui-info { flex: 0 1 auto; }
-.ui-tools:has(> :nth-child(3)) .ui-tool { height: 50px; }
-.ui-tools:has(> :nth-child(3)) .ui-icon { height: 39px; }
-.ui-tools:has(> :nth-child(3)) .ui-word { font-size: 11px; line-height: 14px; }
+.ui-info:has(> .ui-entrance:not([hidden])) { margin: 0 auto; align-items: center; }
+.ui .ui-entrance { flex: none; margin: -6px 0; }
+.ui .ui-entrance img { display: block; width: auto; height: 96px; max-width: none; }
+.ui-ready:not([hidden]) + .ui-entrance img { height: 80px; }
+.ui-entrance:hover { transform: scale(1.05); }
+.ui-entrance[aria-disabled="true"] { filter: grayscale(1); }
+.ui-tool-menu { animation: none; }
 .ui-lettered .ui-word { position: absolute !important; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }	/* it is in the picture */
 .ui-middle-part > .ui-tool .ui-icon { height: 58px; }
 .ui-middle-part > .ui-tool { height: auto; }

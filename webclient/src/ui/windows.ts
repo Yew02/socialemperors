@@ -15,7 +15,7 @@ export interface WindowOptions extends Omit<DialogOptions, "content"> {
 
 export type Windows = ReturnType<typeof createWindows>;
 
-export function createWindows(dialogs: Dialogs, thumbnail: Thumbnail, picture: Picture, dispatch: (action: Action) => void, world: () => World | null) {
+export function createWindows(dialogs: Dialogs, thumbnail: Thumbnail, picture: Picture, dispatch: (action: Action) => void, world: () => World | null, figure: Thumbnail) {
 	let current: { readonly update?: Update; readonly close: () => void } | null = null;
 	let timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -47,9 +47,9 @@ export function createWindows(dialogs: Dialogs, thumbnail: Thumbnail, picture: P
 		return close;
 	}
 	return {
-		thumbnail, picture, dispatch, world, open, update,
+		thumbnail, picture, figure, dispatch, world, open, update,
 		/** What other parts can open, set by createIslands */
-		links: { forgeIslands: () => {} },
+		links: { forgeIslands: () => {}, islands: () => {} },
 		/** Yes or no, no is the default. */
 		ask(title: string, name: string, onYes: () => void, options: { readonly valid?: () => boolean; readonly onClose?: () => void } = {}) {
 			return open({

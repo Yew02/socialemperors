@@ -120,7 +120,7 @@ class ApiTest(unittest.TestCase):
 		return {"type": "build", "kind": kind, "x": x, "y": y, "orientation": orientation}
 
 	def activity(self, **more):
-		return {"inside": [], "capacity": 0, "hours": None, "amount": None, "started": None, "mix": None, "helpers": None, "training": None, **more}
+		return {"inside": [], "capacity": 0, "hours": None, "amount": None, "started": None, "mix": None, "result": None, "helpers": None, "training": None, **more}
 
 	def put_training(self, kind, x, y, unit):
 		self.save["privateState"]["barracksQueues"]["1"] = {"ts": self.time, "amount": 1, "unit": unit, "r": {"1": {"g": 7}}}
@@ -1029,13 +1029,16 @@ class ApiTest(unittest.TestCase):
 		self.refused(mix, "notAllowed")
 		units = [{"kind": SOLDIER, "x": 60, "y": 45}, {"kind": ARCHER, "x": 61, "y": 45}]
 		result = self.done({"type": "enter", "units": units, "target": {"kind": MIXER, "x": 50, "y": 50}})
-		self.assertEqual(result["changes"][-1]["item"]["activity"]["mix"], {"resource": "cash", "amount": 0})
+		self.assertEqual(result["changes"][-1]["item"]["activity"]["mix"], {"resource": "cash", "amount": 1})
+		preview = result["changes"][-1]["item"]["activity"]["result"]
+		self.assertIn(str(preview), result["kinds"])
 		self.town["level"] = 7
 		self.refused(mix, "level")
 		self.town["level"] = 20
 		activity = self.done(mix)["changes"][0]["item"]["activity"]
 		unit = int(self.save["privateState"]["barracksQueues"][mixer[7]["bq"]]["unit"])
 		seconds = int(get_item_from_id(unit)["sm_training_time"])
+		self.assertEqual((unit, activity["result"]), (preview, preview))
 		self.assertEqual((activity["mix"], activity["training"]), (None, {"kind": None, "count": 1, "limit": 1, "started": self.time,
 			"ready": self.time + seconds, "speedUp": {"resource": "cash", "amount": -(-seconds // 3600)}}))
 		self.assertNotIn(unit, (SOLDIER, ARCHER))
@@ -1050,6 +1053,28 @@ class ApiTest(unittest.TestCase):
 		changes = self.done(self.on(MIXER, 50, 50, "finishTraining"))["changes"]
 		self.assertEqual([change["item"]["kind"] for change in changes], [unit, SOLDIER, ARCHER, MIXER])	# nobody is lost
 		self.assertEqual((mixer[6], mixer[7], self.save["privateState"]["barracksQueues"]), ([], {}, {}))
+
+	def test_power_up(self):
+		from api import units
+		mixer = self.put(MIXER, 50, 50, [SOLDIER, ARCHER])
+		self.save["playerInfo"]["cash"] = 100
+		order = lambda kind: int(get_item_from_id(kind)["breeding_order"])
+		activity = next(item["activity"] for item in self.open()["items"] if item["kind"] == MIXER)
+		seen, prices, breeds = [activity["result"]], [activity["mix"]["amount"]], [kind for _, kind in units._breeds()]
+		for _ in range(7):
+			activity = self.done(self.on(MIXER, 50, 50, "powerUp"))["changes"][-1]["item"]["activity"]
+			seen.append(activity["result"])
+			prices.append(activity["mix"]["amount"])
+		self.assertEqual((prices, self.save["playerInfo"]["cash"]), ([1, 2, 4, 8, 15, 20, 20, 20], 100 - 70))
+		self.assertEqual((len(set(seen)), sorted(seen, key=order)), (8, seen))
+		self.assertGreaterEqual(breeds.index(seen[1]) - breeds.index(seen[0]), 1)
+		again = self.done({"type": "did", "watch": "zoom", "count": 1})
+		self.assertEqual((again["changes"], mixer[7]["webMixing"]["kind"]), ([], seen[-1]))	# it stays the same
+		self.save["playerInfo"]["cash"] = 19
+		self.refused(self.on(MIXER, 50, 50, "powerUp"), "notEnough", "cash")
+		self.done({"type": "leave", "item": {"kind": MIXER, "x": 50, "y": 50}, "kind": ARCHER})
+		self.assertEqual(mixer[7], {})
+		self.refused(self.on(MIXER, 50, 50, "powerUp"), "notAllowed")
 
 	def test_mixed_kinds(self):
 		from api import units
@@ -2345,6 +2370,25 @@ class ApiTest(unittest.TestCase):
 
 	def units(self, kind):
 		return [item[0] for item in self.town["items"]].count(kind)
+
+	def test_sacrifice(self):
+		from constants import Constant
+		self.put(SOLDIER, 60, 45)
+		self.put(SOLDIER, 61, 45)
+		data = get_item_from_id(SOLDIER)
+		siege, free = (next(int(one["id"]) for one in get_game_config()["items"] if one["type"] == "u" and one["race"] == "h" and test(one)) for test in
+			(lambda one: int(one["subcat_functional"]) == Constant.SUBCATFUNC_UNIT_SIEGE, lambda one: one["cost_type"] == "c"))
+		self.put(siege, 62, 45)
+		self.put(free, 63, 45)
+		_, shown, do = self.house("sacrifice", Constant.ID_BUILDING_SACRIFICE)
+		amount = int(data["cost"]) // 20
+		self.assertEqual(shown, [{"kind": SOLDIER, "count": 2, "reward": {"resource": "gold", "amount": amount}}])
+		gold = self.town["coins"]
+		self.assertEqual(do("sacrifice", SOLDIER)[0]["count"], 1)
+		self.assertEqual((self.units(SOLDIER), self.town["coins"]), (1, gold + amount))
+		for kind in (siege, free):
+			self.refused(self.use("sacrifice", kind), "notFound")
+		self.assertEqual(do("sacrifice", SOLDIER), [])
 
 	def test_houses_need_their_building(self):
 		from api.house_orders import ORDERS

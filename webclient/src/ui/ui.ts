@@ -101,9 +101,9 @@ export const createUi: CreateUi = (parent, options) => {
 	over.setAttribute("role", "log");
 	over.setAttribute("aria-live", "polite");
 	const dialogs = createDialogs([main], () => tools.build, signal, () => { news.next(); goals.next(); });
-	const windows = createWindows(dialogs, thumbnail, createPictures(options.picture, signal), dispatch, () => world);
+	const windows = createWindows(dialogs, thumbnail, createPictures(options.picture, signal), dispatch, () => world, createThumbnails(options.figure, signal));
 	const news = createNews(windows, dialogs);
-	const goals = createGoals(windows, news, () => openDaily(windows), () => openDarts(windows), signal);
+	const goals = createGoals(windows, news, () => openDaily(windows), signal);
 	const magic = createMagic(windows, signal);
 	side.prepend(goals.box, magic.box);
 	main.append(goals.message, magic.marquee);
@@ -111,13 +111,13 @@ export const createUi: CreateUi = (parent, options) => {
 	const shop = createShop(windows, async () => options.loadCatalog(), ({ kind, price }) => {
 		prices.set(kind.id, price);
 		dispatch({ type: "startBuilding", kind });
-	}, () => openLand(windows), createThumbnails(options.figure, signal));
+	}, () => openLand(windows), windows.figure);
 	const selection = createSelectionPanel(windows);
 	const placement = createPlacementBar(thumbnail, kind => prices.get(kind.id), dispatch, signal);
 	const notices = createNotices(dialogs, over, options.onReload);
 	const collections = createCollections(windows, async () => options.loadCollections(), () => openUnits(windows));
 	const pieces = createPieces(windows, async () => options.loadCollections());
-	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, islands: () => islands.open(), retreat: () => islands.retreat(), build: () => shop.open(), storage: () => shop.openStorage(), land: () => openLand(windows), towns: () => openTowns(windows, options.onTravel) }, signal);
+	const tools = createTools(windows, { collections: collections.open, pieces: pieces.open, islands: () => islands.open(), retreat: () => islands.retreat(), build: () => shop.open(), storage: () => shop.openStorage(), darts: () => openDarts(windows), land: () => openLand(windows), towns: () => openTowns(windows, options.onTravel) }, signal);
 	const quest = createQuest(windows, options, signal);
 	const islands = createIslands(windows, options, reason => notices.refuse(reason), signal);
 	resources.bar.after(islands.panel, islands.arena.panel);

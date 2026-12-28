@@ -22,13 +22,13 @@ interface ButtonOptions {
 
 export type Tools = ReturnType<typeof createTools>;
 
-function createTools(windows: Windows, signal: AbortSignal, world: World, bubble: ReturnType<typeof withBubble>, redraw: () => void) {
+function createTools(windows: Windows, signal: AbortSignal, world: World, bubble: ReturnType<typeof withBubble>, redraw: () => void, reopen: () => void) {
 	const waits: { readonly node: HTMLElement; readonly until: number }[] = [];
 	return {
 		world, waits, redraw, signal,
 		order(label: string, what: Do, id = 0, { price: cost, reason = null, className = "ui-blue", ask }: ButtonOptions = {}) {
 			const send = () => windows.dispatch({ type: "house", do: what, id });
-			const result = order(className, signal, () => ask ? windows.ask(ask[0], ask[1], send) : send(), label, ...cost?.amount ? [" ", price(cost)] : []);
+			const result = order(className, signal, () => ask ? windows.ask(ask[0], ask[1], send, { onClose: () => queueMicrotask(reopen) }) : send(), label, ...cost?.amount ? [" ", price(cost)] : []);
 			block(result, world.status.readOnly ? texts.readOnly : reason ?? (cost ? tooExpensive(world, [cost]) : null));
 			return result;
 		},
@@ -70,7 +70,8 @@ export interface HouseOptions<T> {
 	readonly draw: (now: T, tools: Tools) => readonly Node[];
 }
 
-export function openHouse<T>(windows: Windows, { title, className, find, draw }: HouseOptions<T>) {
+export function openHouse<T>(windows: Windows, options: HouseOptions<T>) {
+	const { title, className, find, draw } = options;
 	const first = windows.world();
 	if (!first || find(first) == null) return;
 	windows.open({
@@ -92,7 +93,7 @@ export function openHouse<T>(windows: Windows, { title, className, find, draw }:
 						const buttons = () => [...box.querySelectorAll("button")], at = buttons().indexOf(document.activeElement as HTMLButtonElement);
 						shown = key;
 						bubble.hide();
-						tools = createTools(windows, signal, world, bubble, redraw);
+						tools = createTools(windows, signal, world, bubble, redraw, () => openHouse(windows, options));
 						box.replaceChildren(...draw(now, tools));
 						if (at >= 0) (buttons()[at] ?? buttons()[0])?.focus();
 					}

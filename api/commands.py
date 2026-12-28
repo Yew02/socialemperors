@@ -35,6 +35,7 @@ _COMMANDS = {
 	"fight": (units.fight, {"killed": list, "lost": list}),
 	"capture": (units.capture, {"unit": dict, "target": dict}),
 	"mix": (units.mix, {"item": dict}),
+	"powerUp": (units.power_up, {"item": dict}),
 	"enlargeStorage": (buildings.enlarge_storage, {}),
 	"claimDaily": (bonuses.claim_daily, {}),
 	"skipGoal": (bonuses.skip_goal, {"id": int}),
@@ -121,6 +122,7 @@ def regenerate(village):
 		for item in [item for item, _ in village.items() if item[0] == kind]:
 			if data and village.now >= int(item[4]) + rules.number(data, "activation"):
 				changes += [remove(village, item), add(village, first + random.randrange(4), int(item[1]), int(item[2]), 1)]
+	units.prepare_mixing(village)
 	return changes + units.breed(village)
 
 def _level_up(village):

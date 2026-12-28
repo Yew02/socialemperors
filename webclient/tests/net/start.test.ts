@@ -207,7 +207,7 @@ test("a read-only village needs no player and no session", async () => {
 });
 
 test("everything that can be null in an activity, the market, a goal and a nest", async () => {
-	const activity: Activity = { inside: [], capacity: 0, hours: null, amount: null, started: null, mix: null, helpers: null, training: null };
+	const activity: Activity = { inside: [], capacity: 0, hours: null, amount: null, started: null, mix: null, result: null, helpers: null, training: null };
 	const surprise: Activity = { ...ACTIVITY, training: { ...ACTIVITY.training!, kind: null } };
 	const nest: Nest = { ...NEST, kind: null, activate: null, ready: null, skip: null };
 	const village = {

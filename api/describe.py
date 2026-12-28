@@ -73,6 +73,8 @@ def named_kinds(status, items):
 		numbers.add(item["kind"])
 		if item["activity"]:
 			numbers.update(item["activity"]["inside"])
+			if item["activity"]["result"]:
+				numbers.add(item["activity"]["result"])
 			if item["activity"]["training"] and item["activity"]["training"]["kind"] is not None:
 				numbers.add(item["activity"]["training"]["kind"])
 	return numbers
@@ -100,7 +102,7 @@ def _activity(village, item, data, working):
 		harvest = village.harvests.get((int(item[0]), int(item[1]), int(item[2])))
 		return harvest and {"inside": [kind for kind, _, _ in harvest["workers"]], "capacity": rules.capacity(data),
 			"hours": None, "amount": amount, "started": harvest["started"],
-			"mix": None, "helpers": None, "training": None}
+			"mix": None, "result": None, "helpers": None, "training": None}
 	if rules.is_unit(data) or not village.is_own(item, data):
 		return None
 	helpers = _helpers(village, item, data)
@@ -118,7 +120,8 @@ def _activity(village, item, data, working):
 		"hours": hours and [{"choice": choice, "seconds": seconds, "amount": brings} for choice, seconds, brings in hours],
 		"amount": amount,
 		"started": int(item[4]) if working else None,
-		"mix": price("cash", 0) if village.can_mix(item, data) else None,	# only better results have a price in the Flash client
+		"mix": price("cash", rules.power_up(village.mixing(item)["level"])[0]) if village.can_mix(item, data) else None,
+		"result": village.mixed_kind(item, data),
 		"helpers": helpers,
 		"training": training,
 	}

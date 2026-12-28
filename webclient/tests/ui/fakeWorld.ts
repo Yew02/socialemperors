@@ -15,7 +15,7 @@ export const kind = (part: Partial<Kind> = {}): Kind => ({
 export const knight = kind({ id: 2, name: "Knight", image: "knight", unit: true, attack: 35, life: 90, collect: null, sell: null });
 export const villager = kind({ id: 3, name: "Villager", image: "villager", unit: true, worker: true, collect: null });
 export const activity = (part: Partial<Activity> = {}): Activity => ({
-	inside: [], capacity: 0, hours: null, amount: null, started: null, helpers: null, training: null, mix: null, ...part,
+	inside: [], capacity: 0, hours: null, amount: null, started: null, helpers: null, training: null, mix: null, result: null, ...part,
 });
 export const entry = (part: Partial<CatalogEntry> = {}): CatalogEntry => ({
 	kind: kind(), price: { resource: "gold", amount: 100 }, level: 1, shelf: "buildings", group: "houses", isNew: false, xp: 3, info: { text: "", facts: [], trains: null, note: "" }, left: null, ...part,
@@ -84,6 +84,8 @@ export function setup(options: Partial<UiOptions> = {}) {
 	const buttons = (selector: string) => [...parent.querySelectorAll<HTMLButtonElement>(`${selector} button`)].filter(visible);
 	return {
 		parent, ui, dispatch, onReload, find, visible, buttons,
+		/** Opens the menu with the tools of the selected building. */
+		openTools: () => find(".ui-selection [aria-label=Tools]")!.click(),
 		button: (selector: string, text: string) => buttons(selector).find(one => one.textContent!.startsWith(text)),
 		text: (selector: string) => { const node = find(selector); return visible(node) ? node!.textContent! : null; },
 		dialog: () => find("[role=dialog], [role=alertdialog]"),

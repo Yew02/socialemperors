@@ -10,7 +10,7 @@ from get_game_config import get_game_config, get_item_from_id
 from api import buildings, describe, drops, forge, houses, quests, rules
 from api.orders import (Refused, add, are_neighbors, changed, check_price, check_unit, find, find_building, give, let_out, pay, places_near, ref_key,
 	remove)
-from api.village import MAX_QUEUE, item_ref
+from api.village import MAX_QUEUE, MIXING, item_ref
 
 _REGENERATING = {rules.STONE: Constant.ID_BUILDING_REGEN_STONE, rules.GOLD: Constant.ID_BUILDING_REGEN_GOLD}
 
@@ -71,6 +71,7 @@ def enter(village, command):
 		if int(target[0]) == rules.NURSERY and len(village.inside(target)) == 2:
 			building_activate(target, 0)
 			target[4] = village.now
+		prepare_mixing(village)
 	return [*changes, changed(village, target, data)]
 
 def _mount(village, stable, data, units):
@@ -321,31 +322,70 @@ def speed_up(village, command):
 # PopupSoulMixer.checkLegacy
 _LEGACY = {Constant.ID_UNIT_GALAXY_DRAGON, Constant.ID_UNIT_RAINBOW_DRAGON, Constant.ID_UNIT_CRYSTAL_DRAGON, Constant.ID_UNIT_INFERNAL_DRAGON}
 _LEGACY_LEVEL = 20
+_STRONG = 400	# breeding_order
+
+def _breeds():
+	return sorted((rules.number(data, "breeding_order"), int(data["id"])) for data in get_game_config()["items"]
+		if rules.is_unit(data) and rules.number(data, "breeding_order") > 0)
+
+def _stronger(units, power, excluded):
+	return next((place for place, (order, kind) in enumerate(units) if kind not in excluded and order >= power), len(units) - 1)
 
 def _mixed(parents):
 	"""PopupSoulMixer.generateResultUnit: the first one that is a bit stronger than the parents, with some luck"""
-	units = sorted((rules.number(data, "breeding_order"), int(data["id"])) for data in get_game_config()["items"]
-		if rules.is_unit(data) and rules.number(data, "breeding_order") > 0)
+	units = _breeds()
 	powers = [rules.number(get_item_from_id(unit), "breeding_order") for unit in parents]
 	power = max(10, math.ceil(min(powers) * 0.3 + max(powers) * 0.7)) + random.randrange(12)
 	if power == max(powers):
 		power += 1
-	if power > 400:
-		power = random.randrange(400, max(401, units[-1][0]))
-	return next((kind for order, kind in units if kind not in parents and order >= power), units[-1][1])
+	if power > _STRONG:
+		power = random.randrange(_STRONG, max(_STRONG + 1, units[-1][0]))
+	return units[_stronger(units, power, parents)][1]
 
-def mix(village, command):
-	"""The result is known from the beginning, like in the save of the Flash client."""
+def prepare_mixing(village):
+	"""The player sees the shadow of what will come out, as soon as two are inside."""
+	for item, data in village.own_buildings((rules.MIXER,)):
+		if not village.can_mix(item, data):
+			item[7].pop(MIXING, None)
+			continue
+		parents = sorted(village.inside(item))
+		if village.mixing(item).get("of") != parents:
+			item[7][MIXING] = {"kind": _mixed(parents), "level": 0, "of": parents, "not": parents}
+
+def _find_mixer(village, command):
 	item, data = find_building(village, command["item"])
 	if not village.can_mix(item, data):
 		raise Refused("notAllowed")
-	parents, level = village.inside(item), village.town["level"]
-	if level < get_game_config()["globals"]["SOUL_MIXER_MIN_LEVEL"] or level < _LEGACY_LEVEL and _LEGACY.intersection(parents):
+	level = village.town["level"]
+	if level < get_game_config()["globals"]["SOUL_MIXER_MIN_LEVEL"] or level < _LEGACY_LEVEL and _LEGACY.intersection(village.inside(item)):
 		raise Refused("level")
-	kind = _mixed(parents)
-	if village.is_unit_limit_reached(get_item_from_id(kind)):
+	prepare_mixing(village)
+	return item, data, village.mixing(item)
+
+def power_up(village, command):
+	"""PopupSoulMixer.applyPowerup. The Flash client takes the step of the next level, and so do we."""
+	item, data, mixing = _find_mixer(village, command)
+	costs = {"c": rules.power_up(mixing["level"])[0]}
+	check_price(village, costs)
+	pay(village, costs)
+	units, level = _breeds(), mixing["level"] + 1
+	excluded, power = [*mixing["not"], mixing["kind"]], rules.number(get_item_from_id(mixing["kind"]), "breeding_order")
+	if power >= _STRONG:
+		place = _stronger(units, random.randrange(_STRONG, max(_STRONG + 1, units[-1][0])), excluded)
+	else:
+		place = _stronger(units, power, excluded) + rules.power_up(level)[1]
+		while place < len(units) - 1 and units[place][1] in excluded:
+			place += 1
+	item[7][MIXING] = {**mixing, "kind": units[min(place, len(units) - 1)][1], "level": level, "not": excluded}
+	return [changed(village, item, data)]
+
+def mix(village, command):
+	"""The result is known from the beginning, like in the save of the Flash client."""
+	item, data, mixing = _find_mixer(village, command)
+	if village.is_unit_limit_reached(get_item_from_id(mixing["kind"])):
 		raise Refused("limit")
-	player_push_queue_unit(village.save, item, kind, _new_queue_id(village), True)
+	del item[7][MIXING]
+	player_push_queue_unit(village.save, item, mixing["kind"], _new_queue_id(village), True)
 	village.queue(item)["ts"] = village.now
 	village.note("mixed", 1)
 	return [changed(village, item, data)]

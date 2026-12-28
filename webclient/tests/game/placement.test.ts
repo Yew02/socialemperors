@@ -145,6 +145,15 @@ test("a building can be turned in place, whatever is there", () => {
 	expect(commands).toMatchObject([{ moves: [{ x: 30, y: 30, orientation: 1 }] }]);
 });
 
+test("a building turns without a placement, one step after the other", () => {
+	const { world, commands } = connected([[HOUSE, 30, 30], [SOLDIER, 35, 35]], { land: [] });
+	world.dispatch({ type: "turn", id: 1 });
+	world.dispatch({ type: "turn", id: 1 });
+	world.dispatch({ type: "turn", id: 2 });
+	expect(world.placement).toBeNull();
+	expect(commands).toMatchObject([{ type: "move", moves: [{ x: 30, y: 30, orientation: 1 }] }]);
+});
+
 test("place and rotate tell only about changes", () => {
 	const { world, events } = connected([]);
 	world.dispatch({ type: "place", x: 5, y: 5 });

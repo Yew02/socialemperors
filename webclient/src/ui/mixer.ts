@@ -47,11 +47,18 @@ export function openMixer(windows: Windows, id: number) {
 			const chooser = createSoulChooser(windows, signal, () => thing()?.kind.accepts ?? null,
 				kind => windows.dispatch({ type: "put", id, kind, instead: places[wanted] ?? null }));
 			hideChooser = chooser.hide;
+			/** Asks first if better results were bought, then this one comes out. */
+			function loses(kind: number) {
+				if ((thing()?.activity?.mix?.amount ?? 0) <= 1) return false;	// the price of the first one
+				windows.ask(texts.house.powerUp, texts.house.losePowerUps, () => windows.dispatch({ type: "leave", id, kind }), { onClose: () => queueMicrotask(() => openMixer(windows, id)) });
+				return true;
+			}
 			const souls = [0, 1].map(i => {
 				let shown: number | null | undefined;
 				const name = element("span", "ui-soul-name"), frame = element("span", "ui-soul");
-				const out = order("ui-soul-out", signal, () => { if (shown != null) windows.dispatch({ type: "leave", id, kind: shown }); });
+				const out = order("ui-soul-out", signal, () => { if (shown != null && !loses(shown)) windows.dispatch({ type: "leave", id, kind: shown }); });
 				const choose = order("ui-soul-choose", signal, () => {
+					if (shown != null && loses(shown)) return;
 					wanted = i;
 					chooser.open(choose);
 				}, texts.selectSoul);
@@ -73,13 +80,15 @@ export function openMixer(windows: Windows, id: number) {
 					},
 				};
 			});
-			const result = element("div", "ui-soul ui-result", "?"), hint = element("p", "ui-mix-hint", texts.chooseSouls), time = element("strong");
+			const result = element("div", "ui-result"), hint = element("p", "ui-mix-hint", texts.chooseSouls), time = element("strong");
 			const mix = order("ui-mix", signal, () => windows.dispatch({ type: "mix", id }), texts.startMixing);
+			const powerUp = order("ui-green ui-power-up", signal, () => windows.dispatch({ type: "powerUp", id }), texts.house.powerUp);
+			let shadow: number | null = null;
 			const speedUp = order("ui-green", signal, () => windows.dispatch({ type: "speedUp", id }), texts.speedUp);
-			const mixPrice = withPrice(mix), speedPrice = withPrice(speedUp);
+			const powerPrice = withPrice(powerUp), speedPrice = withPrice(speedUp);
 			const remaining = element("div", "ui-remaining", element("span", "", texts.remaining), time, speedUp);
 			return {
-				nodes: [element("div", "ui-souls", souls[0]!.box, element("div", "ui-mix-middle", result, hint, mix, remaining), souls[1]!.box), element("p", "ui-mix-text", texts.mixerHint), chooser.box],
+				nodes: [element("div", "ui-souls", souls[0]!.box, element("div", "ui-mix-middle", result, hint, powerUp, mix, remaining), souls[1]!.box), element("p", "ui-mix-text", texts.mixerHint), chooser.box],
 				update() {
 					const world = windows.world(), activity = thing()?.activity;
 					if (!world || !activity) return false;
@@ -89,12 +98,19 @@ export function openMixer(windows: Windows, id: number) {
 					souls.forEach((soul, i) => soul.show(places[i]!, busy));
 					if (busy) chooser.hide();
 					else chooser.update();
-					result.hidden = remaining.hidden = !training;
-					mix.hidden = !cost || training !== null;
+					const kind = activity.result === null ? null : world.kind(activity.result);
+					if (activity.result !== shadow) {
+						shadow = activity.result;
+						result.replaceChildren(...kind ? [windows.figure(kind, texts.mixResult)] : []);
+					}
+					result.hidden = !kind;
+					remaining.hidden = !training;
+					powerUp.hidden = mix.hidden = !cost || training !== null;
 					hint.hidden = training !== null || cost !== null;
 					if (cost) {
-						mixPrice(cost);
-						block(mix, world.status.readOnly ? texts.readOnly : tooExpensive(world, [cost]));
+						powerPrice(cost);
+						block(mix, world.status.readOnly ? texts.readOnly : null);
+						block(powerUp, world.status.readOnly ? texts.readOnly : tooExpensive(world, [cost]));
 					}
 					if (!training) return;
 					speedPrice(training.speedUp);

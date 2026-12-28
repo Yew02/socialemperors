@@ -98,11 +98,20 @@ test("a sacrifice asks first", () => {
 
 const DARTS: NonNullable<Status["darts"]> = { prizes: [2, 2, 2, 2, 2, 2], extra: 2, hasExtra: false, count: 25, shot: [{ balloon: 3, prize: 1 }], price: null, until: null };
 
+test("a unit is sacrificed after a question, and the window comes back", async () => {
+	const { press, orders, find, dialog } = open("sacrifice", [{ kind: 2, count: 2, reward: { resource: "gold", amount: 5 } }]);
+	press("Sacrifice");
+	expect(orders()).toEqual([]);
+	[...find("[role=alertdialog]")!.querySelectorAll("button")].find(node => node.textContent === texts.yes)!.click();
+	expect(orders()).toEqual([{ type: "house", do: "sacrifice", id: 2 }]);
+	await vi.waitFor(() => expect(dialog()!.textContent).toContain("Sacrifice Altar"));
+});
+
 test("a dart is thrown at one balloon", () => {
 	const page = setup(), world = fakeWorld({ resources, darts: DARTS });
 	page.ui.attach(world);
 	page.ui.showMessage({ type: "loaded", seconds: 1, missing: [] });
-	page.find(".ui-goal-darts")!.click();
+	page.find("[data-tool=dart], .ui-menu-gift .ui-tool:last-child")!.click();
 	const balloons = page.buttons(".ui-darts-board"), thrown = () => page.actions().filter(({ type }) => type === "house");
 	expect(balloons).toHaveLength(25);
 	balloons[0]!.click();

@@ -333,7 +333,7 @@ const FIGHTERS = [
 	thing(TROLL, kind(true, { id: 32 }), { own: false, enemy: true }), thing(ENEMY_TOWER, kind(false, { id: 33 }), { own: false, enemy: true }),
 	thing(HURT, kind(false, { life: 10 }), { life: 4 }), thing(HURT_MINE, kind(false, { life: 10, accepts: "workers" }), { life: 4 }),
 	thing(HURT_ENEMY, kind(false, { life: 10 }), { life: 4, own: false, enemy: true }),
-	thing(BUSY, kind(false, { life: 10 }), { life: 4, own: false, activity: { inside: [], capacity: 0, hours: null, amount: null, started: null, helpers: null, training: null, mix: null } }),
+	thing(BUSY, kind(false, { life: 10 }), { life: 4, own: false, activity: { inside: [], capacity: 0, hours: null, amount: null, started: null, helpers: null, training: null, mix: null, result: null } }),
 	thing(HURT_TREE, kind(false, { life: 10, harvest: true }), { life: 4, own: false }),
 ];
 function battle(selection: number[]) {

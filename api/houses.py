@@ -5,6 +5,7 @@ dragon riders, the temple of the Supreme Dragon. And the darts. What they show; 
 Friends are villagers here, for the price that the original has for those. Where it has none (`worker_cost` 0) they are free.
 """
 import time
+from collections import Counter
 
 from constants import Constant
 from engine import RESURRECT_MULTIPLIER, get_rider, get_sb_temple
@@ -16,7 +17,7 @@ _ID = "ID_BUILDING_"
 KINDS = {name: tuple(getattr(Constant, _ID + kind) for kind in kinds.split()) for name, kinds in {
 	"graveyard": "GRAVEYARD", "altar": "HEROES_ALTAR", "fallen": "HEROES_GRAVEYARD", "time": "TIME_MACHINE", "themes": "WEATHER_MACHINE",
 	"recruits": "ALLIES_RECRUITMENT", "wonder": "WONDER_SOCIAL", "knights": "SUMMIT TROLL_SUMMIT", "allies": "MARKET_ALLIES TROLL_MARKET_ALLIES",
-	"table": "ROUND_TABLE", "riders": "DRAGON_RIDER_TRAINING", "taming": "DRAGON_TAMING", "temple": "BAHAMUT_SUPREME_INVOCATION_TEMPLE",
+	"table": "ROUND_TABLE", "riders": "DRAGON_RIDER_TRAINING", "taming": "DRAGON_TAMING", "temple": "BAHAMUT_SUPREME_INVOCATION_TEMPLE", "sacrifice": "SACRIFICE",
 }.items()}
 WINDOWS = {kind: name for name, kinds in KINDS.items() for kind in kinds}
 
@@ -221,6 +222,19 @@ def temple_state(village):
 def has_heart(village):
 	return HEART_PIECES in village.save["privateState"]["collectionsCompleted"] and int(village.town["store"].get(str(HEART), 0)) > 0
 
+def _is_victim(village, item, data):
+	return (rules.is_unit(data) and village.is_own(item, data) and rules.subcat(data) != Constant.SUBCATFUNC_UNIT_SIEGE
+		and rules.refund(data)[1] > 0)
+
+def victims(village):
+	"""{kind: number of units} for the sacrifice altar. In the Flash client those that did not cost gold (or food) die for nothing,
+	here they can not be chosen."""
+	return Counter(int(item[0]) for item, data in village.items() if _is_victim(village, item, data))
+
+def _sacrifice(village, item, data):
+	counts = victims(village)
+	return [{"kind": kind, "count": counts[kind], "reward": rules.price(*rules.refund(get_item_from_id(kind)))} for kind in sorted(counts)]
+
 def temple_unit(village, kind):
 	return next((item for item, data in village.items() if int(item[0]) == kind and village.is_own(item, data)), None)
 
@@ -291,7 +305,7 @@ def describe_darts(village):
 # ----------------------------------------------------------------------------------------------------------------------
 
 _DESCRIBE = {"graveyard": _graveyard, "altar": _altar, "fallen": _fallen, "time": _time, "themes": _themes, "recruits": _recruits, "wonder": _wonder,
-	"knights": _knights, "allies": _allies, "table": _table, "riders": _riders, "taming": _taming, "temple": _temple}
+	"knights": _knights, "allies": _allies, "table": _table, "riders": _riders, "taming": _taming, "temple": _temple, "sacrifice": _sacrifice}
 
 def describe_houses(village):
 	"""Only those that the player has"""
@@ -303,7 +317,7 @@ def describe_houses(village):
 def kinds(status):
 	"""Every kind that is named in these"""
 	houses, darts = status["houses"], status["darts"]
-	numbers = {one["kind"] for one in houses.get("altar", []) + houses.get("fallen", []) + houses.get("graveyard", {}).get("units", [])}
+	numbers = {one["kind"] for one in houses.get("altar", []) + houses.get("sacrifice", []) + houses.get("fallen", []) + houses.get("graveyard", {}).get("units", [])}
 	numbers |= {kind for prize in houses.get("recruits", {}).get("prizes", []) for kind in prize["kinds"]}
 	numbers |= {kind for rider in houses.get("riders", {}).get("list", []) for kind in (rider["kind"], *rider["dragons"])}
 	numbers |= {kind for kind in houses.get("taming", {}).values() if kind}

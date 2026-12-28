@@ -28,4 +28,4 @@ export const makeKind = (values: Partial<Kind> = {}): Kind => ({
 	id: 1, name: "", image: "", unit: false, width: 1, height: 1, orientations: 1, velocity: 0, life: 1, attack: 0, defense: 0, range: 1, interval: 1, fights: null, siege: false, freezes: 0, population: 1, boss: false, summons: [], projectile: null, sell: null, collect: null,
 	accepts: null, trains: null, upgrade: null, worker: false, animal: false, home: false, harvest: false, window: null, ...values,
 });
-export const makeActivity = (values: Partial<Activity> = {}): Activity => ({ inside: [], capacity: 0, hours: null, amount: null, started: null, mix: null, helpers: null, training: null, ...values });
+export const makeActivity = (values: Partial<Activity> = {}): Activity => ({ inside: [], capacity: 0, hours: null, amount: null, started: null, mix: null, result: null, helpers: null, training: null, ...values });

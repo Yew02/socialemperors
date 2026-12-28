@@ -248,7 +248,15 @@ def window(data, race):
 		return None
 	if subcat(data) == Constant.SUBCATFUNC_BUILDING_MARKET and int(data["id"]) in MARKET_AMOUNTS:
 		return "market"
+	if int(data["id"]) in (Constant.ID_BUILDING_DOCK, Constant.ID_BUILDING_TROLL_HARBOUR):
+		return "islands"
 	return houses.WINDOWS.get(int(data["id"])) or {WAREHOUSE: "unitStorage", DRAGONS: "dragons", MONSTERS: "monsters", MIXER: "mixer", Constant.ID_BUILDING_WIZARDRY: "spellbook"}.get(int(data["id"]))
+
+def power_up(level):
+	"""(cash, how many places further) of the next one, SOUL_MIXER_POWERUPS_LEVELS"""
+	levels = get_game_config()["globals"]["SOUL_MIXER_POWERUPS_LEVELS"]
+	one = levels[min(level, len(levels) - 1)]
+	return int(one["cash_cost"]), int(one["order_increment"])
 
 def farm_cost(data):
 	"""Wood to plant a field again after collecting it."""

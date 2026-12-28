@@ -1,5 +1,5 @@
 """
-Makes a moving picture of everything that buildings train, for the bubble of the shop: the photos in assets/buildingthumbs
+Makes a moving picture of everything that buildings train or the soul mixer makes, for the bubble of the shop and the mixer: the photos in assets/buildingthumbs
 only show the head. In the Flash client the unit walks there without leaving its place (InfoButtonOver.previewAnimationLoaded).
 
 	python webclient/convert/figures.py			if something in atlas/ is newer
@@ -60,6 +60,7 @@ def update(jobs=1, force=False):
 	"""Returns how many pictures could not be made."""
 	items, failed = {int(number): item for number, item in convert.load_config().items()}, 0
 	names = {items[int(item["trains"])]["img_name"] for item in items.values() if item["type"] == "b" and int(item["trains"] or 0) in items}
+	names |= {item["img_name"] for item in items.values() if item["type"] == "u" and int(item.get("breeding_order") or 0) > 0}
 	names = [name for name in sorted(names) if os.path.exists(os.path.join(small.OUT, name + ".json")) and (force or not is_done(name))]
 	if not names:
 		return 0
