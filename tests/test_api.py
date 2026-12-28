@@ -2009,6 +2009,10 @@ class ApiTest(unittest.TestCase):
 			private[name] = [number for number in private[name] if number not in (44, 102)]
 		self.written()
 		self.assertIn("Visit Arthur!", [goal["title"] for goal in self.open()["goals"]])
+		friend = self.friend()	# another save, its id is no number
+		self.assertEqual(self.done({"type": "visit", "neighbor": friend})["village"]["visit"]["id"], friend)
+		self.assertNotIn("44", self.save.get("webGoals", {}))
+		self.open()
 		village = self.done({"type": "visit", "neighbor": "100000030"})["village"]
 		self.assertEqual(village["goals"], [])
 		buildings, finished = village["visit"]["buildings"], []

@@ -109,7 +109,7 @@ _EVENTS = {	# type of the goal -> (event, steps)
 	"player_stats_modified": ("spent", _always),
 	"killed_enemy": ("killed", lambda goal, amount, data: amount if -1 in goal.kinds or int(data["id"]) in goal.kinds else 0),	# only units
 	"market_trade": ("traded", lambda goal, amount, resource: abs(amount) if resource == goal.params["cost_type"] and (amount < 0) == goal.sells else 0),
-	"help_friend_id": ("visited", lambda goal, amount, neighbor: amount if int(neighbor) in goal.kinds else 0),
+	"help_friend_id": ("visited", lambda goal, amount, neighbor: amount if str(neighbor) in map(str, goal.kinds) else 0),	# other saves have an id of letters
 	"assist_neighbour_buildings": ("helped", _always),
 	"attack_player": ("raided", _always),
 	"assaults_won": ("raidWon", _always),
