@@ -1,5 +1,4 @@
 import importlib.util
-import json
 import os
 import struct
 import sys
@@ -13,62 +12,6 @@ def load(name, *path):
 	module = importlib.util.module_from_spec(spec)
 	spec.loader.exec_module(module)
 	return module
-
-class TestServe(unittest.TestCase):
-	"""The read-only server."""
-	def setUp(self):
-		self.serve = load("webclient_serve", "serve.py")
-		self.client = self.serve.app.test_client()
-		tmp = tempfile.TemporaryDirectory()
-		self.addCleanup(tmp.cleanup)
-		self.serve.SAVES = tmp.name
-
-	def write(self, player, time):
-		save = {
-			"playerInfo": {"pid": player, "name": "Tester", "cash": 5, "last_logged_in": time},
-			"maps": [{"level": 3, "xp": 50, "coins": 1, "wood": 2, "stone": 3, "food": 4, "race": "h", "expansions": [13],
-				"items": [[26, 52, 51, 1, 0, 0, [], {}], [99999, 1, 1, 0, 0, 0, [], {}]]}],
-			"privateState": {},
-		}
-		with open(os.path.join(self.serve.SAVES, player + ".save.json"), "w") as f:
-			json.dump(save, f)
-
-	def test_village(self):
-		self.write("old", 1)
-		self.write("new", 2)
-		with open(os.path.join(self.serve.SAVES, "broken.save.json"), "w") as f:
-			f.write("{")
-		before = {name: os.stat(os.path.join(self.serve.SAVES, name)).st_mtime_ns for name in os.listdir(self.serve.SAVES)}
-		self.assertEqual([player["id"] for player in self.client.get("/api/players").json["players"]], ["new", "old"])
-		for player, expected in (("", "new"), ("old", "old")):
-			answer = self.client.post("/api/open", json={"player": player}).json
-			village = answer["village"]
-			self.assertEqual((answer["session"], village["player"]["id"], village["readOnly"]), ("", expected, True))
-			self.assertEqual(village["items"], [{"kind": 26, "x": 52, "y": 51, "orientation": 1, "ready": None, "own": True, "enemy": False,
-				"activity": {"inside": [], "capacity": 0, "hours": None, "amount": None, "started": None, "mix": None, "result": None, "helpers": None, "training": None}}])	# unknown items are skipped
-			self.assertEqual((village["population"], village["storage"], village["market"]), ({"used": 0, "limit": 5}, [], None))
-			self.assertEqual((village["kinds"]["26"]["width"], village["kinds"]["26"]["unit"]), (4, False))
-			self.assertEqual((village["daily"], village["dragons"], len(village["goals"])), (None, None, 15 + 3))
-			catalog = self.client.get("/api/catalog?player=" + player).json
-			self.assertTrue(catalog["entries"] and catalog["packs"] and catalog["offers"])
-		self.assertEqual(self.client.get("/late/api/catalog").json, {"entries": [], "packs": [], "offers": [], "kinds": {}})
-		self.assertEqual(self.client.get("/late/api/pictures/nobody.png").status_code, 404)
-		self.assertEqual(self.client.post("/api/open", json={"player": "nobody"}).status_code, 404)
-		self.assertEqual(self.client.post("/api/command", json={}).json["reason"], "readOnly")
-		self.assertEqual(self.client.get("/village.json").json["items"], [[26, 52, 51, 1]])
-		self.assertEqual({name: os.stat(os.path.join(self.serve.SAVES, name)).st_mtime_ns for name in os.listdir(self.serve.SAVES)}, before)
-
-	def test_late_village(self):
-		items = [{"id": str(i), "name": "x", "img_name": f"image{i // 2}", "type": "u" if i < 20 else "b", "race": "h", "width": "1",
-			"height": "1", "velocity": "1", "cost": "1", "cost_type": "g", "subcat_functional": "411", "trains": "0", "upgrades_to": "0", "unit_capacity": "0"} for i in range(30)]
-		make = lambda: self.serve.late_village(items, lambda image: image != "image0", units=5, buildings=100, each=2)
-		result = make()
-		self.assertEqual((result["items"], result["kinds"]), (make()["items"], make()["kinds"]))
-		images = [result["kinds"][number]["image"] for number in {str(item["kind"]) for item in result["items"]}]
-		self.assertEqual((len(images), len(set(images))), (5 + 5, 5 + 5))	# every picture once, only 5 buildings exist
-		self.assertNotIn("image0", images)
-		self.assertEqual(len(result["items"]), 20)
-		self.assertTrue(self.client.post("/late/api/open", json={}).json["village"]["readOnly"])
 
 class TestPacking(unittest.TestCase):
 	def setUp(self):

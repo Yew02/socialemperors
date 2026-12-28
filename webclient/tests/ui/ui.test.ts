@@ -161,7 +161,7 @@ test.each<[Message, RegExp]>([
 	[{ type: "loaded", seconds: 2, missing: ["a", "b", "c", "d", "e"] }, /a, b, c, d, e$/],
 	[{ type: "loaded", seconds: 2, missing: ["a", "b", "c", "d", "e", "f", "g"] }, /a, b, c, d, e and 2 more$/],
 	[{ type: "retrying", attempt: 3 }, /trying again \(attempt 3\)/],
-	[error("offline"), /python webclient\/serve\.py.*HTTP <b>500<\/b>$/],
+	[error("offline"), /python server\.py.*HTTP <b>500<\/b>$/],
 	[error("noVillage"), /no saved village.*Create one/],
 	[error("badData"), /do not match.*Reload.*update/],
 	[error("graphics"), /WebGL 2.*hardware acceleration/],
@@ -183,7 +183,7 @@ test("the timer of an old message does not remove a new one", () => {
 	vi.advanceTimersByTime(1000);
 	ui.showMessage(error("offline"));
 	vi.advanceTimersByTime(60_000);
-	expect(status().textContent).toContain("serve.py");
+	expect(status().textContent).toContain("server.py");
 });
 
 test("names from outside are never HTML", () => {

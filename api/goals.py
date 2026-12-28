@@ -158,7 +158,7 @@ def _steps(village):
 def _finished(village):
 	if village.number:
 		return set(_own(village).get("finished", ()))
-	private = village.save["privateState"]	# serve.py reads saves that were not converted yet, they can be without the lists
+	private = village.save["privateState"]	# a save that was not converted yet can be without the lists
 	return {*(private.get("completedMissions") or ()), *(private.get("rewardedMissions") or ())}
 
 def _keep_steps(village, steps):

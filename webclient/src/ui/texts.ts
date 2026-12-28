@@ -473,7 +473,7 @@ export const zhTW: Texts = {
 	missing: (names, more) => `，缺少素材：${names.join("、")}${more ? `，還有 ${more} 個` : ""}`,
 	retrying: attempt => `連不上伺服器，正在重試（第 ${attempt} 次）…`,
 	errors: {
-		offline: "連不上伺服器。請先執行 python webclient/serve.py 啟動伺服器，再重新載入這個頁面。",
+		offline: "連不上伺服器。請先執行 python server.py 啟動伺服器，再重新載入這個頁面。",
 		noVillage: "找不到存檔。請先在遊戲裡建立一座村莊，再重新載入這個頁面。",
 		badData: "伺服器與網頁的版本不相符。請重新載入這個頁面；如果還是不行，請把伺服器和網頁都更新到最新版。",
 		graphics: "瀏覽器無法啟動 WebGL 2，所以不能顯示遊戲畫面。請在瀏覽器設定中開啟硬體加速，並更新瀏覽器和顯示卡驅動程式，再重新載入這個頁面。",
@@ -930,7 +930,7 @@ export const en: Texts = {
 	missing: (names, more) => `, missing pictures: ${names.join(", ")}${more ? ` and ${more} more` : ""}`,
 	retrying: attempt => `No connection to the server, trying again (attempt ${attempt})...`,
 	errors: {
-		offline: "No connection to the server. Start it with python webclient/serve.py, then reload this page.",
+		offline: "No connection to the server. Start it with python server.py, then reload this page.",
 		noVillage: "There is no saved village. Create one in the game first, then reload this page.",
 		badData: "The versions of the server and this page do not match. Reload this page. If that does not help, update both to the newest version.",
 		graphics: "The browser can not start WebGL 2, so the game can not be drawn. Turn on hardware acceleration in the settings of the browser, update the browser and the graphics driver, then reload this page.",

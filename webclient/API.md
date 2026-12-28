@@ -1,6 +1,6 @@
 # API of the web client
 
-JSON over HTTP, relative to the page: the game server has it at `/web/api/`, `serve.py` (read only) at `/api/`.
+JSON over HTTP, relative to the page: the game server has it at `/web/api/`.
 The types are in `src/game/types.ts` and `src/net/types.ts`, this file says what they mean. All times are seconds since 1970, server clock.
 
 The client only says what the player wants. The server checks it, calculates prices, times and rewards, and answers with what changed.

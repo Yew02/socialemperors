@@ -1,5 +1,5 @@
 """
-Converts the SWF graphics of buildings and units to texture atlases (WebP + JSON) for the web client prototype.
+Converts the SWF graphics of buildings and units to texture atlases (WebP + JSON) for the web client.
 
 	python webclient/convert/convert.py --saves			everything placed or stored in the villages in saves/
 	python webclient/convert/convert.py --all			everything in the game

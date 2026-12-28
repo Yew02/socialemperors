@@ -1,4 +1,4 @@
-"""The files of the web client, for server.py and webclient/serve.py."""
+"""The files of the web client, for server.py."""
 import os
 
 from flask import abort, request, send_from_directory

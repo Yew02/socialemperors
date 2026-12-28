@@ -19,7 +19,7 @@ def _is_ready(state):
 def describe(save):
 	state = save["privateState"]
 	if "lastDayRewarded" not in state:
-		return None	# an old save, serve.py does not convert it
+		return None	# an old save that was not converted
 	ready = _is_ready(state)
 	following = state["numDayLogged"] if ready else state["lastDayRewarded"] + 1
 	if following > DAYS:
