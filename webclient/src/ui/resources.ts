@@ -32,7 +32,7 @@ export function createResourceBar(badge: HTMLElement, onRename: () => void, onCa
 	people.dataset.tip = texts.populationHint;
 	const bar = element("section", "ui-bar",
 		element("ul", "ui-resources", ...counters.filter(counter => counter !== cash).map(({ item }) => item)),
-		element("div", "ui-middle", element("div", "ui-experience", progress, star), element("ul", "ui-wealth", cash.item), more),
+		element("div", "ui-middle", element("div", "ui-experience", progress, star), element("div", "ui-purse", more, element("ul", "ui-wealth", cash.item))),
 		element("div", "ui-empire", name, people, badge));
 	bar.setAttribute("aria-label", texts.status);
 	bar.hidden = true;
